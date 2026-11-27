@@ -11,6 +11,5 @@
 ## Next
 
 - Andre picks the next task.
-- On the PC: pull and run `make test` (the palette and `cmake/fortuna.cmake` changed; SDL3 isn't installed on the bench Pi, so the PC tests weren't run there).
 - The Pico firmware has USB stdio on; it goes away when TinyUSB host mode arrives (task 2), leaving UART0 stdio.
 - Playwright's Chrome is not installed on the PC machine (`npx playwright install chrome`); headless system Chromium works meanwhile.
