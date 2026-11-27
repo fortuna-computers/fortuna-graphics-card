@@ -10,3 +10,4 @@
 - **2026-11-27 — Tests:** no framework; small test executables with an in-house check macro, registered with CTest.
 - **2026-11-27 — PNG/JPG/BMP:** stb_image + stb_image_write, vendored (single headers, public domain).
 - **2026-11-27 — Language:** C23 everywhere, including the PC tools (they share format code and the client library). Toolchains checked: GCC 16, Clang 23, arm-none-eabi-gcc 16, Emscripten 6.
+- **2026-11-27 — Branching:** commit straight to `master` for now.
