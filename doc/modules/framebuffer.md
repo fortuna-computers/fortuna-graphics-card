@@ -14,8 +14,9 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 Framebuffer design:
 
 - Memory layout: same as FVB format 0 — two pixels per byte, first pixel in the upper 4 bits, row by row. Copying an uncompressed FVB image is close to a straight memory copy.
-- Written in C: the framebuffer owns the raw pixel data as a `uint8_t` array. Two function pointers, one to draw a pixel and one to draw a horizontal line, are implemented and heavily optimized per pixel format (4 bpp now, 8 bpp later) and swapped when the mode changes.
-- All primitives are built on these two functions; fills, filled shapes, clear and scroll go through the horizontal line, which works on whole bytes. A call through a function pointer cannot be inlined, so per-pixel calls cost one indirect call each; this mainly affects outlines and lines, not fills.
+- Written in C: the framebuffer owns the raw pixel data as a `uint8_t` array. The pixel format (4 bpp now, 8 bpp later) is fixed per binary by the CMake setting `FORTUNA_BPP`; a binary never switches format at run time. So setting and reading a pixel (`fb_set_pixel`, `fb_get_pixel`) are `static inline` functions with no function pointers, as fast as possible.
+- All primitives are built on the pixel functions and the horizontal line (`fb_hline(fb, x, y, len, color)`); fills, filled shapes, clear and scroll go through the horizontal line, which works on whole bytes.
+- Clipping: coordinates are signed 16-bit; `fb_set_pixel` and `fb_hline` clip to the framebuffer bounds (no clip rectangle). Reading outside returns 0. Colors are masked to the low 4 bits; the SPI dispatcher validates colors at the protocol boundary.
 - Double buffering: the framebuffer holds two arrays and an index saying which one is being drawn and which one is on screen; swap buffers flips the index at the next VSync.
 - Memory is allocated on demand when the mode is switched, sized for the chosen resolution and buffering; the previous buffers are freed first.
 - A mode switch clears everything: uploaded images and fonts are removed from their slots (built-in fonts remain). This also keeps memory from fragmenting.

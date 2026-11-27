@@ -38,7 +38,7 @@ Before revisiting a topic, check `doc/DECISIONS.md`.
 - **Virtual modules** (prototypes implemented per platform, chosen at build time): communication, input, output, configuration and storage, system information.
 - Platforms: Pico 2 + VGA (later DVI), visual emulator (SDL3, two threads mirroring the two cores, TCP to host), test emulator (headless, single-threaded, deterministic, PNG + hex-text framebuffer capture), WebAssembly.
 - Pico 2 cores: Core 1 = video output + input; Core 0 = communication + drawing.
-- Framebuffer: 4 bpp, two pixels per byte, high nibble first (same as FVB format 0). Pixel and hline are function pointers per pixel format; all primitives build on them.
+- Framebuffer: 4 bpp, two pixels per byte, high nibble first (same as FVB format 0). Pixel format fixed per binary (`FORTUNA_BPP` in CMake), so `fb_set_pixel`/`fb_get_pixel` are inline; all primitives build on them and `fb_hline`, clipped to the framebuffer bounds.
 
 ## Source layout
 
@@ -70,7 +70,7 @@ make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
 ```
 
-A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text) land in `build/pc/tests/`.
+A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text, `<name>.fail.png` reports) land in `build/pc/tests/`. Reference images are PNGs in `tests/reference/`; `make update-refs` rewrites them (look at them before committing).
 
 Pico 2 (on the bench Pi; Pico SDK in `~/pico/pico-sdk`): a separate Pico SDK project with its own Makefile (adapted from `~/digital-bench/sample/pico/`), run from `platforms/pico2/`:
 

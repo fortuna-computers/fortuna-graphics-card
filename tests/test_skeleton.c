@@ -14,9 +14,9 @@ static void test_pixel_packing(void)
     Framebuffer fb;
     CHECK(fb_init(&fb, 4, 2));
     CHECK(fb.stride == 2);
-    fb_pixel(&fb, 0, 0, 0xA);
-    fb_pixel(&fb, 1, 0, 0x5);
-    fb_pixel(&fb, 3, 1, 0xF);
+    fb_set_pixel(&fb, 0, 0, 0xA);
+    fb_set_pixel(&fb, 1, 0, 0x5);
+    fb_set_pixel(&fb, 3, 1, 0xF);
     CHECK(fb.pixels[0] == 0xA5); // first pixel in the high nibble
     CHECK(fb.pixels[3] == 0x0F);
     CHECK(fb_get_pixel(&fb, 0, 0) == 0xA);
@@ -29,7 +29,7 @@ static void test_odd_width(void)
     Framebuffer fb;
     CHECK(fb_init(&fb, 3, 1));
     CHECK(fb.stride == 2);
-    fb_pixel(&fb, 2, 0, 7);
+    fb_set_pixel(&fb, 2, 0, 7);
     CHECK(fb_get_pixel(&fb, 2, 0) == 7);
     fb_free(&fb);
 }
@@ -38,9 +38,9 @@ static void test_out_of_bounds(void)
 {
     Framebuffer fb;
     CHECK(fb_init(&fb, 4, 2));
-    fb_pixel(&fb, -1, 0, 15);
-    fb_pixel(&fb, 4, 0, 15);
-    fb_pixel(&fb, 0, 2, 15);
+    fb_set_pixel(&fb, -1, 0, 15);
+    fb_set_pixel(&fb, 4, 0, 15);
+    fb_set_pixel(&fb, 0, 2, 15);
     for (int i = 0; i < fb.stride * fb.height; i++)
         CHECK(fb.pixels[i] == 0);
     CHECK(fb_get_pixel(&fb, -1, -1) == 0);

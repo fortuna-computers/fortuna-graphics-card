@@ -4,6 +4,7 @@
 #   make            build the SDL and test emulators and the tests (build/pc)
 #   make test       build, then run the tests (CTest)
 #   make run        build, then start the SDL visual emulator
+#   make update-refs  rewrite tests/reference/*.png from the current output
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
 #   make clean      remove build/pc and build/wasm
@@ -17,7 +18,7 @@ PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
 
-.PHONY: all test run wasm serve clean
+.PHONY: all test update-refs run wasm serve clean
 
 all:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
@@ -25,6 +26,9 @@ all:
 
 test: all
 	ctest --test-dir $(PC_DIR) --output-on-failure
+
+update-refs: all
+	FORTUNA_UPDATE_REFS=1 ctest --test-dir $(PC_DIR) --output-on-failure
 
 run: all
 	$(PC_DIR)/platforms/sdl/fortuna-sdl

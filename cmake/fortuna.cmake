@@ -9,3 +9,10 @@ set(FORTUNA_WARNINGS -Wall -Wextra -Wpedantic -Werror)
 function(fortuna_warnings target)
     target_compile_options(${target} PRIVATE ${FORTUNA_WARNINGS})
 endfunction()
+
+# Pixel format, fixed per binary so pixel access can be inlined.
+# Version 1 supports only 4 bpp; 8 bpp comes later.
+set(FORTUNA_BPP 4 CACHE STRING "Framebuffer bits per pixel")
+if (NOT FORTUNA_BPP STREQUAL "4")
+    message(FATAL_ERROR "FORTUNA_BPP=${FORTUNA_BPP} is not supported (only 4)")
+endif ()

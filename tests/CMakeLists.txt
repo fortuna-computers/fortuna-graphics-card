@@ -1,8 +1,22 @@
+# Vendored code is compiled without our warning flags.
+add_library(stb_image STATIC stb_image.c)
+target_include_directories(stb_image PUBLIC ${CMAKE_SOURCE_DIR}/third_party/stb)
+
+# Reference-image comparison (task 10.2).
+add_library(fortuna_reference STATIC reference.c)
+target_include_directories(fortuna_reference PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(fortuna_reference PRIVATE
+    FORTUNA_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/reference")
+target_link_libraries(fortuna_reference PUBLIC fortuna_framebuffer stb_image stb_image_write)
+fortuna_warnings(fortuna_reference)
+
 function(fortuna_test name)
     add_executable(${name} ${name}.c)
-    target_link_libraries(${name} PRIVATE fortuna_test_emulator fortuna_skeleton)
+    target_link_libraries(${name} PRIVATE fortuna_test_emulator fortuna_skeleton fortuna_reference)
     fortuna_warnings(${name})
     add_test(NAME ${name} COMMAND ${name} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
 
 fortuna_test(test_skeleton)
+fortuna_test(test_framebuffer)
+fortuna_test(test_reference)

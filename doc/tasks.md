@@ -59,8 +59,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 6. Framebuffer — [requirements](modules/framebuffer.md)
 
-- [ ] 6.1 Pixel and horizontal-line function pointers per format
-- [ ] 6.2 Clipping, signed 16-bit coordinates
+- [x] 6.1 Inline pixel access and horizontal line, pixel format fixed per binary (CMake)
+- [x] 6.2 Clipping, signed 16-bit coordinates
 - [ ] 6.3 Primitives: clear, pixel, pixel lists, line, polyline/polygon, circle, rectangle
 - [ ] 6.4 Resolutions and allocation on mode switch
 - [ ] 6.5 Double buffering with swap at VSync
@@ -104,7 +104,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 ### 10. Build and test infrastructure — [overview](overview.md#implementation)
 
 - [x] 10.1 Build system: CMake with one target per platform
-- [ ] 10.2 Test infrastructure: reference images and failure report
+- [x] 10.2 Test infrastructure: reference images and failure report
 
 ### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)
 
