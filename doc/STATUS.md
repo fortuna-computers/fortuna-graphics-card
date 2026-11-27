@@ -7,5 +7,5 @@
 
 ## Next
 
-- Answer the open questions in `OPEN_QUESTIONS.md`, especially module development order and code layout.
+- Answer the open questions in `OPEN_QUESTIONS.md`, especially code layout and dependencies.
 - Walking skeleton (see `overview.md` § Development order).
