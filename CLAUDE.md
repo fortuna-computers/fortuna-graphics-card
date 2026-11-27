@@ -60,4 +60,16 @@ tests/                   tests (test emulator)
 
 ## Build and test
 
-Not set up yet (task 10.1). Development starts with a walking skeleton building all four targets (see `doc/overview.md`). Update this section with the real commands once they exist.
+PC side (`Makefile` in the root, a thin wrapper over CMake/Ninja):
+
+```
+make          # build SDL + test emulators and tests (build/pc)
+make test     # build, then run CTest
+make run      # start the SDL visual emulator
+make wasm     # build WebAssembly with emcmake (build/wasm)
+make serve    # serve the wasm build on http://localhost:8000/fortuna.html
+```
+
+A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text) land in `build/pc/tests/`.
+
+Pico 2: separate Pico SDK project in `platforms/pico2/` with its own Makefile (adapted from `../digital-bench/sample/pico/`), built on the bench Pi; not set up yet.

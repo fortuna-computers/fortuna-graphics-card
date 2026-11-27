@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------------------
+# Fortuna, PC side. Thin wrapper over CMake/Ninja.
+#
+#   make            build the SDL and test emulators and the tests (build/pc)
+#   make test       build, then run the tests (CTest)
+#   make run        build, then start the SDL visual emulator
+#   make wasm       build the WebAssembly target (build/wasm)
+#   make serve      build wasm, then serve it on http://localhost:$(PORT)
+#   make clean      remove build/pc and build/wasm
+#
+# The Pico 2 firmware will be a separate Pico SDK project with its own
+# Makefile in platforms/pico2 (not built on the PC).
+# ---------------------------------------------------------------------------
+
+BUILD_TYPE = Debug
+PC_DIR     = build/pc
+WASM_DIR   = build/wasm
+PORT       = 8000
+
+.PHONY: all test run wasm serve clean
+
+all:
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	cmake --build $(PC_DIR)
+
+test: all
+	ctest --test-dir $(PC_DIR) --output-on-failure
+
+run: all
+	$(PC_DIR)/platforms/sdl/fortuna-sdl
+
+wasm:
+	emcmake cmake -S . -B $(WASM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	cmake --build $(WASM_DIR)
+
+serve: wasm
+	@echo "Open http://localhost:$(PORT)/fortuna.html"
+	python3 -m http.server $(PORT) -d $(WASM_DIR)/platforms/wasm
+
+clean:
+	rm -rf $(PC_DIR) $(WASM_DIR)

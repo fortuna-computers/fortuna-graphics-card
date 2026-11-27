@@ -17,3 +17,6 @@
 - **2026-11-27 — Demo (0xF0):** runs until reset; no way to leave it.
 - **2026-11-27 — Image converter input:** PNG, JPG and BMP (stb_image).
 - **2026-11-27 — Keyboard layouts belong to the input module** (used in both terminal and graphics mode); terminal only selects the layout in the setup menu.
+- **2026-11-27 — Walking-skeleton interfaces are provisional:** minimal `framebuffer.h` and `output.h` for task 10.1 only; the real ones are designed in tasks 6.x and 3.1.
+- **2026-11-27 — Build layout:** one top-level CMake project for the PC side, wrapped by a `Makefile` (`make`, `make test`, `make run`, `make wasm`, `make serve`); the toolchain picks the targets (native = sdl + test, emcmake = wasm). The Pico 2 is its own Pico SDK project in `platforms/pico2/` with the Makefile from `digital-bench/sample/pico` (SWD flash, serial), built on the bench Pi.
+- **2026-11-27 — Vendored code in `third_party/`** (stb now), compiled without our warning flags.
