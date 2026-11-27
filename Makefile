@@ -8,8 +8,8 @@
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
 #   make clean      remove build/pc and build/wasm
 #
-# The Pico 2 firmware will be a separate Pico SDK project with its own
-# Makefile in platforms/pico2 (not built on the PC).
+# The Pico 2 firmware is a separate Pico SDK project with its own
+# Makefile in platforms/pico2 (built on the bench Pi).
 # ---------------------------------------------------------------------------
 
 BUILD_TYPE = Debug

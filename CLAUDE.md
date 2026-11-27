@@ -72,4 +72,13 @@ make serve    # serve the wasm build on http://localhost:8000/fortuna.html
 
 A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text) land in `build/pc/tests/`.
 
-Pico 2: separate Pico SDK project in `platforms/pico2/` with its own Makefile (adapted from `../digital-bench/sample/pico/`), built on the bench Pi; not set up yet.
+Pico 2 (on the bench Pi; Pico SDK in `~/pico/pico-sdk`): a separate Pico SDK project with its own Makefile (adapted from `~/digital-bench/sample/pico/`), run from `platforms/pico2/`:
+
+```
+make          # build build/pico2/fortuna.elf (.uf2, .bin)
+make check    # check the SWD connection (writes nothing)
+make flash    # build, program over SWD, run
+make serial   # USB serial console (printf); make uart = Pi UART pins
+```
+
+The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit).

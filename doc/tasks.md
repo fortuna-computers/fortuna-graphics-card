@@ -103,7 +103,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 10. Build and test infrastructure — [overview](overview.md#implementation)
 
-- [ ] 10.1 Build system: CMake with one target per platform
+- [x] 10.1 Build system: CMake with one target per platform
 - [ ] 10.2 Test infrastructure: reference images and failure report
 
 ### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)

@@ -1,0 +1,41 @@
+# Pico 2 firmware: a Pico SDK project of its own (the SDK brings its own
+# toolchain), separate from the PC/wasm build in the root. Use the Makefile in
+# this directory. Adapted from digital-bench's sample/pico.
+cmake_minimum_required(VERSION 3.25)
+
+set(PICO_BOARD pico2 CACHE STRING "Board type")
+include(pico_sdk_import.cmake)
+
+project(fortuna C CXX ASM)
+pico_sdk_init()
+
+set(FORTUNA_ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
+set(FORTUNA_SRC ${FORTUNA_ROOT}/src)
+include(${FORTUNA_ROOT}/cmake/fortuna.cmake)
+# The SDK's sources use GNU extensions (asm). Our own code still gets
+# -Wpedantic, which flags them.
+set(CMAKE_C_EXTENSIONS ON)
+
+# Portable modules (framebuffer, skeleton), shared with the PC build.
+add_subdirectory(${FORTUNA_SRC} fortuna_src)
+
+set(FORTUNA_PICO_SOURCES main.c ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c)
+add_executable(fortuna ${FORTUNA_PICO_SOURCES})
+target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})
+target_link_libraries(fortuna PRIVATE
+    fortuna_skeleton fortuna_framebuffer
+    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq)
+# The SDK's libraries are INTERFACE libraries: their sources compile inside
+# this target, so warnings go on our own source files, not the target.
+set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "${FORTUNA_WARNINGS}")
+
+foreach (program hsync vsync rgb640)
+    pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)
+endforeach ()
+
+# printf goes to USB (CDC serial: make serial) and UART0 on GP0/GP1 (make uart).
+pico_enable_stdio_usb(fortuna 1)
+pico_enable_stdio_uart(fortuna 1)
+
+pico_add_extra_outputs(fortuna)   # .uf2, .bin, .map

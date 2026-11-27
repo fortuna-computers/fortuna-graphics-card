@@ -5,6 +5,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 # Warnings for our own code only (not the SDKs or vendored headers).
+set(FORTUNA_WARNINGS -Wall -Wextra -Wpedantic -Werror)
 function(fortuna_warnings target)
-    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(${target} PRIVATE ${FORTUNA_WARNINGS})
 endfunction()

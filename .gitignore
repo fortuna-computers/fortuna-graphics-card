@@ -59,3 +59,6 @@ build/
 
 # IDE settings (CLion and other JetBrains IDEs)
 .idea/
+
+# compile_commands.json written by `make bear` (clangd)
+compile_commands.json
