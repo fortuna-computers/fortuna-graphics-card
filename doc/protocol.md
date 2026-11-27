@@ -98,6 +98,8 @@ General rules:
 
 Advanced image options byte: 1 bit horizontal flip, 1 bit vertical flip, 2 bits rotation (0, 90, 180 or 270 degrees), 1 bit use sub-region (off = whole image).
 
+Order of operations: the sub-region is cut from the image first, then flipped, then rotated clockwise. X and Y are the top-left corner of the result. Both image commands honor the image's transparent color.
+
 Raw pixels draw straight into the framebuffer without using a slot, for content shown once; upload is better for images drawn repeatedly.
 
 The text command always draws a single line: line breaks are not interpreted and there is no automatic wrapping. In graphics mode the font always comes from the slot given in the text command; the font chosen in the setup menu applies only to the terminal.

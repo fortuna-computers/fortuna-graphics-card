@@ -8,6 +8,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - RLE images are decompressed on upload and stored uncompressed, so drawing is fast.
 - Uploading to an occupied slot replaces the old image and frees its memory.
 - Drawing from an empty slot does nothing (same for text with an empty font slot).
+- Image commands (0x29, 0x2A) honor the transparent color from the FVB header: pixels of that color are not drawn. Images with no transparency (255) are copied directly.
 
 ## Image format — FVB (Fortuna VGA Bitmap)
 
@@ -25,7 +26,7 @@ Header (9 bytes, little endian):
 Data:
 
 - **Format 0 (uncompressed)**: two pixels per byte, first pixel in the upper 4 bits. With odd width, each row ends with a zero-padded half byte.
-- **Format 1 (RLE)**: each byte has 4 bits of count (1 to 16 pixels) and 4 bits of color. Each row starts a new run; no run crosses into the next row.
+- **Format 1 (RLE)**: each byte has 4 bits of count (1 to 16 pixels) and 4 bits of color: upper 4 bits = count − 1 (0–15 means 1–16 pixels), lower 4 bits = color. Each row starts a new run; no run crosses into the next row.
 
 ## Related
 

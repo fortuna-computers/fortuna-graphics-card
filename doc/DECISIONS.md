@@ -11,3 +11,6 @@
 - **2026-11-27 — PNG/JPG/BMP:** stb_image + stb_image_write, vendored (single headers, public domain).
 - **2026-11-27 — Language:** C23 everywhere, including the PC tools (they share format code and the client library). Toolchains checked: GCC 16, Clang 23, arm-none-eabi-gcc 16, Emscripten 6.
 - **2026-11-27 — Branching:** commit straight to `master` for now.
+- **2026-11-27 — FVB RLE byte:** upper nibble = count − 1, lower nibble = color.
+- **2026-11-27 — Image transparency in v1:** 0x29/0x2A skip pixels of the FVB transparent color.
+- **2026-11-27 — Advanced image order:** sub-region, then flip, then clockwise rotation; X,Y = top-left of result.
