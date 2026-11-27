@@ -110,7 +110,7 @@ The text command always draws a single line: line breaks are not interpreted and
 
 ### Special commands
 
-- **Demo (0xF0)**: runs an on-screen demo that showcases the card and also serves as API documentation. Runs on the card itself; multiple pages navigated with Page Up and Page Down on the card's keyboard. First pages: a visual showcase. Following pages: a few commands per page, each with its format and a drawing made with it below.
+- **Demo (0xF0)**: runs an on-screen demo that showcases the card and also serves as API documentation. Runs on the card itself; multiple pages navigated with Page Up and Page Down on the card's keyboard. First pages: a visual showcase. Following pages: a few commands per page, each with its format and a drawing made with it below. The demo runs until the card is reset: there is no command or key to leave it.
 - **No-op (0xFF)**: does nothing. Used on SPI when the host needs to read a response and has no command to send: it sends 0xFF repeatedly while reading the card's bytes.
 - **Mouse-motion events (0xF1)**: enable or disable mouse-motion events (1 byte: 0 = off, 1 = on). Off by default.
 - **Mouse pointer (0xF2)**: show or hide the pointer (1 byte: 0 = hide, 1 = show).

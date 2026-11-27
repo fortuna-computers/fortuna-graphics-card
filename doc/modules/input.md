@@ -10,7 +10,14 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Keyboard LEDs (Caps Lock, Num Lock, Scroll Lock): the card tracks lock state and updates the keyboard LEDs itself, in both modes.
 - Pointer speed: one pixel per mouse unit, no acceleration, pointer always kept inside the screen. Starting point, to be tuned after observing how it behaves.
 
+## Keyboard layouts
+
+Used in both modes: terminal input and the translated character in graphics-mode key events.
+
+- Configurable keyboard layouts (e.g. US, US International, ABNT2, with dead keys). Layouts are not parsed on the card: a PC tool converts Linux XKB layouts into compact tables embedded in flash. Each table maps every USB HID key code to a character at four levels (normal, Shift, AltGr, Shift+AltGr), about 1 KB per layout, plus a small dead-key table.
+- Default layout on first boot: US. Built-in layouts in version 1: US, US International, Brazilian ABNT2, UK, German, French, Spanish, Italian and Portuguese (Portugal). All use the Latin alphabet, covered by the 7x14 font. Layouts needing other alphabets (e.g. Russian, Japanese) are left out until fonts support them.
+
 ## Related
 
-- Keyboard layout tables (format and converter): [terminal.md](terminal.md)
+- Layout selection in the setup menu: [terminal.md](terminal.md)
 - Event format sent to the host: [protocol.md § Events](../protocol.md#events)

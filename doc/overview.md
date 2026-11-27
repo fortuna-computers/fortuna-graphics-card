@@ -76,7 +76,7 @@ C code that builds the SPI commands so the host never handles raw bytes (e.g. a 
 
 ## Support tools (PC)
 
-- **Image converter**: converts PNG or JPG to FVB, applying dithering.
+- **Image converter**: converts PNG, JPG or BMP to FVB, applying dithering.
 - **Font converter**: converts a font drawn in PNG to FVF.
 - **Test host**: simple application that simulates the host and connects to the emulator; uses the client library, testing both at once.
 - **Keyboard layout converter**: reads Linux XKB layouts (xkeyboard-config) through libxkbcommon and generates the compact layout tables built into the firmware.

@@ -14,3 +14,6 @@
 - **2026-11-27 — FVB RLE byte:** upper nibble = count − 1, lower nibble = color.
 - **2026-11-27 — Image transparency in v1:** 0x29/0x2A skip pixels of the FVB transparent color.
 - **2026-11-27 — Advanced image order:** sub-region, then flip, then clockwise rotation; X,Y = top-left of result.
+- **2026-11-27 — Demo (0xF0):** runs until reset; no way to leave it.
+- **2026-11-27 — Image converter input:** PNG, JPG and BMP (stb_image).
+- **2026-11-27 — Keyboard layouts belong to the input module** (used in both terminal and graphics mode); terminal only selects the layout in the setup menu.

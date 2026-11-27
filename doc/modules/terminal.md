@@ -5,14 +5,13 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - VT220-compatible terminal mode using the full libvterm, including its screen layer (around 30 KB for a 91x34 screen, acceptable on the Pico 2).
 - Can be wired to the RX/TX pins of a Raspberry Pi or to an FTDI cable on a PC.
 - UTF-8 support with a subset of characters (Latin-1, box drawing, symbols); missing characters become a replacement character.
-- Configurable keyboard layouts (e.g. US, US International, ABNT2, with dead keys). Layouts are not parsed on the card: a PC tool converts Linux XKB layouts into compact tables embedded in flash. Each table maps every USB HID key code to a character at four levels (normal, Shift, AltGr, Shift+AltGr), about 1 KB per layout, plus a small dead-key table.
+- Keyboard layout is chosen in the setup menu; the layout tables belong to the input module (see [input.md](input.md)).
 - Setup menu, opened with Ctrl+F12: font, keyboard layout, UART speed, resolution and other options.
 - No factory-reset key combination and no resolution-change confirmation. The setup menu only offers resolutions that the current output supports.
 - No scrollback: lines that scroll off the top of the screen are discarded.
 - Color support: the 16 ANSI colors, mapped directly onto the card's 16-color palette.
 - Terminal type: xterm-16color (enables colors in programs like vim). On the connected computer, set TERM=xterm-16color for the serial console.
 - UART speeds offered in the setup menu: 9600, 19200, 38400, 57600, 115200 (default), 230400, 460800 and 921600 baud. The higher speeds depend on the FTDI cable or host supporting them.
-- Default layout on first boot: US. Built-in layouts in version 1: US, US International, Brazilian ABNT2, UK, German, French, Spanish, Italian and Portuguese (Portugal). All use the Latin alphabet, covered by the 7x14 font. Layouts needing other alphabets (e.g. Russian, Japanese) are left out until fonts support them.
 - Rendering: libvterm reports which cells changed (damage callbacks); the terminal redraws only those cells in the framebuffer, never the whole screen. Scrolling uses the framebuffer scroll method.
 - Cursor: green, solid block by default, blinking every half second; the remote program can switch it to underline or bar shapes, as xterm allows. The setup menu has options for the default cursor shape (block or not) and blinking (on or off).
 - Text attributes:
