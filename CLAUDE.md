@@ -40,6 +40,18 @@ Before revisiting a topic, check `doc/DECISIONS.md`.
 - Pico 2 cores: Core 1 = video output + input; Core 0 = communication + drawing.
 - Framebuffer: 4 bpp, two pixels per byte, high nibble first (same as FVB format 0). Pixel and hline are function pointers per pixel format; all primitives build on them.
 
+## Source layout
+
+```
+src/<module>/            one folder per module; shared modules hold their code directly
+src/<virtual>/<name>.h   interface of a virtual module (comm, input, output, config, sysinfo)
+src/<virtual>/<platform>/  per-platform implementation (pico2 or pico_vga, sdl, test, wasm)
+platforms/<target>/      main + CMake for each target (pico2, sdl, test, wasm)
+client/                  host client library
+tools/                   PC tools
+tests/                   tests (test emulator)
+```
+
 ## Build and test
 
 Not set up yet (task 10.1). Development starts with a walking skeleton building all four targets (see `doc/overview.md`). Update this section with the real commands once they exist.

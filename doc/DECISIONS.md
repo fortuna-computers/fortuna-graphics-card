@@ -5,3 +5,4 @@
 - **2026-11-27 — Task numbering:** `section.item` (e.g. 6.4); numbers are stable IDs, new tasks are appended.
 - **2026-11-27 — Development order:** Andre controls the order of modules and tasks; Claude works on the task named.
 - **2026-11-27 — MCP servers:** only GitHub and Playwright are used in this project; all other connectors are off-limits (rule in `CLAUDE.md`).
+- **2026-11-27 — Source layout: by module.** `src/<module>/` per module; virtual modules hold `<module>.h` (interface) plus one subfolder per platform (`pico_vga/` or `pico2/`, `sdl/`, `test/`, `wasm/`). `platforms/<target>/` has each target's `main` and CMake; `client/` = host client library, `tools/` = PC tools, `tests/`. Reason: we work module by module, so one module = one folder.
