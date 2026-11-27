@@ -52,6 +52,12 @@ tools/                   PC tools
 tests/                   tests (test emulator)
 ```
 
+## Language and dependencies
+
+- C23 for everything (firmware, emulators, client library, PC tools).
+- Approved dependencies: libvterm, TinyUSB, SDL3, libxkbcommon (layout converter only), stb_image / stb_image_write (vendored), Pico SDK, Emscripten. Ask before adding anything else.
+- Tests: no framework — test executables with an in-house check macro, run by CTest.
+
 ## Build and test
 
 Not set up yet (task 10.1). Development starts with a walking skeleton building all four targets (see `doc/overview.md`). Update this section with the real commands once they exist.
