@@ -1,0 +1,5 @@
+# Decisions
+
+- **2026-11-27 — Docs folder:** project docs stay in `doc/`, not `docs/` as the working agreement says. Andre's choice.
+- **2026-11-27 — Requirements split:** one file per module in `doc/modules/`, plus `overview.md` (architecture, platforms, tools) and `protocol.md` (SPI interface, shared by several modules). FVB lives in `images.md`, FVF in `fonts.md`. Reason: we work module by module, so each session loads less context.
+- **2026-11-27 — Task numbering:** `section.item` (e.g. 6.4); numbers are stable IDs, new tasks are appended.

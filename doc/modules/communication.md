@@ -1,0 +1,19 @@
+# Communication module (SPI and UART, virtual)
+
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 1.
+
+- SPI for graphics mode (commands); UART for terminal mode.
+- Includes the card's responses. Flow control via the busy pin.
+- Pins (12, two rows of six): 2 power, 2 UART, 4 SPI, 1 busy (card signals its command queue is nearly full; the host pauses sending), 1 resync (a pulse makes the card discard any partial command and wait for a new opcode), 1 interrupt (card tells the host an event or response is ready), 1 VSync (host knows when the frame finished).
+- No reset pin for now. Busy pin: high = busy, low = ready (the card holds it high while booting, so the host waits).
+- SPI mode 0 (clock idles low, data sampled on the rising edge).
+- UART default: 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit); speed can be changed in the setup menu.
+- Maximum SPI clock: reported by each card in the info query; 10 MHz on the Pico 2 (safe for the RP2350 as SPI peripheral).
+- Two connectors: a dedicated serial header with the standard 6-pin FTDI cable layout, so the cable plugs straight in (for terminal-only use; only TX, RX and power are used, no flow control), and the 12-pin host connector (for SPI use).
+- SPI receive queue: 8 KB by default, configurable at build time through a CMake parameter. The busy pin goes high when the queue reaches about 75%, leaving margin for bytes already in flight.
+- Event queue: 64 events by default, configurable at build time through a CMake parameter. When full, the oldest events are dropped.
+
+## Related
+
+- Wire protocol, opcodes and event format: [protocol.md](../protocol.md)
+- Emulator transports: [overview.md § Emulators](../overview.md#emulators)

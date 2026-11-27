@@ -1,0 +1,121 @@
+# SPI protocol and command reference
+
+Part of the Fortuna requirements; see [overview](overview.md). This is the interface between host and card: changes need Andre's approval.
+
+## General rules
+
+- Bytecode based: one byte identifies the command, and each command has its own parameter format.
+- No generic length field: variable-length commands already state their own size (text length, number of points or pixels, file size, width and height). Version compatibility is checked via the protocol version in the info query.
+- Most commands have no response. The card only sends data to the host for info responses and events.
+- Every ready response asserts the interrupt pin.
+- Multi-byte values are little endian.
+
+## Command groups
+
+### Opcode ranges
+
+| Range | Group |
+| --- | --- |
+| 0x00–0x0F | Info and initialization |
+| 0x10–0x1F | Upload |
+| 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
+| 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
+| 0x80–0x8F | Surfaces (version 2) |
+| 0x90–0xEF | Reserved |
+| 0xF0–0xFF | Special commands |
+
+### Info (0x00)
+
+Query command. The response is not sent directly: it goes into the event queue as an info event (type 3), followed by these 18 bytes, and reaches the host through the event stream like any other event:
+
+| Field | Size | Description |
+| --- | --- | --- |
+| Protocol version | 1 byte | Command language version |
+| Current mode and resolution | 1 byte | Same format as the mode-switch byte |
+| Total memory | 32 bits | In bytes |
+| Available memory | 32 bits | Total free memory, in bytes |
+| Largest free block | 32 bits | Largest contiguous free block, in bytes; the biggest upload that fits |
+| Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit 0 = 640x480, bit 1 = 640x240, bit 2 = 320x240; other bits reserved, up to 8 resolutions) |
+| Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
+| Maximum SPI clock | 1 byte | In MHz (10 on the Pico 2; slower chips report less) |
+
+### Initialization (0x01 — mode switch)
+
+One parameter byte:
+
+- Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
+- Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240, others reserved. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
+
+### Upload
+
+- 0x10 image (FVB), 0x11 font (FVF).
+- Parameters: slot (16 bits, chosen by the host), file size (32 bits), then the whole file.
+- No response.
+- 0x12 delete image slot, 0x13 delete font slot: parameter is the slot (16 bits); frees its memory. Built-in font slots 0–15 cannot be deleted.
+- Slot numbers are 16 bits in every command that uses them (upload, delete, text, image, advanced image).
+- The host is responsible for checking available memory (info query) before uploading. If an upload does not fit, the card silently discards it; no error event is sent.
+
+### Events
+
+- Asynchronous event stream (no fetch command): SPI is full duplex, so for every byte the host sends, it receives one from the card. The card sends queued events back-to-back in this return stream, or 0xFF when it has nothing to send. When the host has no command to send but wants to read, it sends 0xFF no-ops. The host recognizes an event by its first byte (never 0xFF) and knows the rest of its length from the type, so 0xFF bytes inside an event are not confused with idle. The interrupt stays asserted while the queue is not empty.
+- Mouse-motion events are disabled by default; they are turned on or off with special command 0xF1.
+
+Event format:
+
+- First byte: 3 bits type (0 = keyboard, 1 = mouse button, 2 = mouse motion, 3 = info response, 4 = echo response, 5–6 reserved, 7 never used), 1 bit pressed/released, 4 bits modifiers (Shift, Ctrl, Alt, Super). Because type 7 is never used, an event's first byte can never be 0xFF. Modifiers apply to all event types.
+- Echo response: 1 byte, the same byte the host sent with 0xF3.
+- Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte.
+- Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click (16 bits each).
+- Mouse motion: absolute X and Y (16 bits each), relative X and Y (signed 16 bits each) and 1 byte of pressed buttons.
+
+### Framebuffer drawing
+
+General rules:
+
+- Coordinates are signed 16-bit (drawing partly off-screen is allowed; the card clips).
+- Colors are 1 byte (only the low 4 bits used today; ready for 8 bpp).
+- Color is passed with each command.
+- In version 1, all commands draw to the main framebuffer.
+
+| Opcode | Command | Parameters |
+| --- | --- | --- |
+| 0x20 | Clear | color |
+| 0x21 | Pixel | X, Y, color |
+| 0x22 | Pixels, same color | count (16 bits), color, then X and Y of each pixel |
+| 0x23 | Pixels, different colors | count (16 bits), then X, Y and color of each pixel |
+| 0x24 | Line | start X, Y, end X, Y, color |
+| 0x25 | Polyline / polygon | point count (16 bits), color, filled (1 byte), then X and Y of each point; if filled, the last point joins the first when not already joined |
+| 0x26 | Circle | center X, Y, radius (16 bits), color, filled (1 byte) |
+| 0x27 | Rectangle | corner X, Y, width, height (16 bits each), color, filled (1 byte) |
+| 0x28 | Text | X, Y, font slot, foreground color, background color (255 = transparent), text length (16 bits), UTF-8 text |
+| 0x29 | Image | X, Y, image slot; draws the whole image |
+| 0x2A | Advanced image | X, Y, image slot, options byte, optional sub-region (X, Y, width, height, 16 bits each) |
+| 0x2B | Raw pixels | X, Y, width, height (16 bits each), then data at two pixels per byte, same as FVB format 0 |
+| 0x2C | Swap buffers | none; swap happens at the next VSync |
+| 0x2D | Show FPS | 1 byte (0 = off, 1 = on) |
+
+0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte.
+
+Advanced image options byte: 1 bit horizontal flip, 1 bit vertical flip, 2 bits rotation (0, 90, 180 or 270 degrees), 1 bit use sub-region (off = whole image).
+
+Raw pixels draw straight into the framebuffer without using a slot, for content shown once; upload is better for images drawn repeatedly.
+
+The text command always draws a single line: line breaks are not interpreted and there is no automatic wrapping. In graphics mode the font always comes from the slot given in the text command; the font chosen in the setup menu applies only to the terminal.
+
+### Mouse pointer
+
+- Special command 0xF2: show or hide the pointer (1 byte: 0 = hide, 1 = show). Position is updated automatically by the card, which reads the mouse directly; the image is fixed.
+
+### Special commands
+
+- **Demo (0xF0)**: runs an on-screen demo that showcases the card and also serves as API documentation. Runs on the card itself; multiple pages navigated with Page Up and Page Down on the card's keyboard. First pages: a visual showcase. Following pages: a few commands per page, each with its format and a drawing made with it below.
+- **No-op (0xFF)**: does nothing. Used on SPI when the host needs to read a response and has no command to send: it sends 0xFF repeatedly while reading the card's bytes.
+- **Mouse-motion events (0xF1)**: enable or disable mouse-motion events (1 byte: 0 = off, 1 = on). Off by default.
+- **Mouse pointer (0xF2)**: show or hide the pointer (1 byte: 0 = hide, 1 = show).
+- **Ack / echo (0xF3)**: 1 byte chosen by the host; the card answers with the same byte through the event stream. Lets the host check whether the command stream is in sync; if the answer is missing or wrong, the host pulses the resync pin.
+- **Defragment (0xF4)**: compacts uploaded images and fonts to merge free memory into one block. Possible because the host only refers to slots by number: the card moves the data and updates its slot table. The framebuffer is never moved (the video output reads it continuously). The busy pin stays high until it finishes. The host can compare available memory and largest free block in the info query to decide when to call it.
+
+### Version 2
+
+- **Surfaces** (0x80–0x8F): select surface, create surfaces, copy rectangles between surfaces honoring the transparent color, and surface composition.
+- **3D wireframe** (0x60–0x7F): the host uploads a model (vertices and edges) to a slot, then sends only rotation, position and camera; the card computes and draws, using fixed point on microcontrollers without an FPU.

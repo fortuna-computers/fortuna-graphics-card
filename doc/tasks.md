@@ -1,0 +1,121 @@
+# Fortuna Graphics Card - Version 1 Tasks
+
+Features to develop for version 1, grouped by module. Virtual modules are implemented per platform (visual emulator, test emulator, Pico 2, WebAssembly); final modules are shared code. Development order still to be decided.
+
+Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resolutions and allocation). Numbers are stable IDs: new tasks are appended at the end of their section and removed tasks keep their number (marked ~~struck~~), so references in commits and notes stay valid.
+
+## Virtual modules
+
+### 1. Communication — [requirements](modules/communication.md)
+
+- [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header
+- [ ] 1.2 SPI peripheral, mode 0, clock up to the reported maximum
+- [ ] 1.3 SPI receive queue (8 KB default, CMake parameter)
+- [ ] 1.4 Busy pin at about 75% queue fill
+- [ ] 1.5 Resync pin: discard partial command
+- [ ] 1.6 Interrupt pin while events are pending
+- [ ] 1.7 Bytecode dispatcher for all opcodes
+- [ ] 1.8 Asynchronous event stream with 0xFF idle bytes
+- [ ] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
+- [ ] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
+- [ ] 1.11 Test emulator transport: in-process calls
+- [ ] 1.12 WebAssembly transport: calls from the page's JavaScript
+
+### 2. Input — [requirements](modules/input.md)
+
+- [ ] 2.1 Standard event structure (keyboard, mouse button, mouse motion)
+- [ ] 2.2 Pico 2: TinyUSB host through USB hub, keyboard and mouse
+- [ ] 2.3 Hot-plug and connected bits
+- [ ] 2.4 Keyboard LEDs
+- [ ] 2.5 Key repeat (terminal mode only)
+- [ ] 2.6 Mouse pointer movement, kept on screen
+- [ ] 2.7 Keyboard layout tables and dead keys
+- [ ] 2.8 SDL3 input in the visual emulator; emulated input in the test emulator
+
+### 3. Output — [requirements](modules/output.md)
+
+- [ ] 3.1 Output interface: supported resolutions, start, VSync notification, bell
+- [ ] 3.2 Pico 2 VGA: adapt Andre's existing implementation
+- [ ] 3.3 Mouse pointer drawn on top of the framebuffer
+- [ ] 3.4 Visual emulator: SDL3 window, 60 Hz timer, scale parameter, aspect-preserving resize
+- [ ] 3.5 Visual emulator screenshot (Ctrl+Shift+F12)
+- [ ] 3.6 Test emulator: PNG and hex-text capture
+- [ ] 3.7 WebAssembly output
+- [ ] 3.8 Buzzer driving for the audible bell
+
+### 4. Configuration and storage — [requirements](modules/config-storage.md)
+
+- [ ] 4.1 Settings structure with version and checksum
+- [ ] 4.2 Backward-compatible layout, defaults on checksum failure
+- [ ] 4.3 Flash backend (Pico 2), file backend (emulators)
+- [ ] 4.4 Write only on leaving the setup menu, only if changed
+
+### 5. System information — [requirements](modules/system-info.md)
+
+- [ ] 5.1 Total memory, available memory, largest free block
+- [ ] 5.2 Capabilities: resolutions per buffering, keyboard/mouse, output type, SPI clock
+
+## Final modules
+
+### 6. Framebuffer — [requirements](modules/framebuffer.md)
+
+- [ ] 6.1 Pixel and horizontal-line function pointers per format
+- [ ] 6.2 Clipping, signed 16-bit coordinates
+- [ ] 6.3 Primitives: clear, pixel, pixel lists, line, polyline/polygon, circle, rectangle
+- [ ] 6.4 Resolutions and allocation on mode switch
+- [ ] 6.5 Double buffering with swap at VSync
+- [ ] 6.6 Scroll, vertical and horizontal
+- [ ] 6.7 FPS overlay
+- [ ] 6.8 Defragmentation of slot memory
+
+### 7. Fonts — [requirements](modules/fonts.md)
+
+- [ ] 7.1 In-memory character format
+- [ ] 7.2 Text drawing: colors, transparent background, single line
+- [ ] 7.3 Unicode range lookup and replacement character
+- [ ] 7.4 Built-in fonts: 7x14, 8x16, 4x6 (slots 0-15)
+- [ ] 7.5 FVF loader
+- [ ] 7.6 Font slot upload and delete
+
+### 8. Images — [requirements](modules/images.md)
+
+- [ ] 8.1 FVB loader, RLE decompressed on upload
+- [ ] 8.2 Image slot table: replace, delete, empty-slot handling
+- [ ] 8.3 Draw image
+- [ ] 8.4 Advanced image: flips, rotations, sub-region
+- [ ] 8.5 Raw pixels
+
+### 9. Terminal — [requirements](modules/terminal.md)
+
+- [ ] 9.1 libvterm integration with damage-based redraw
+- [ ] 9.2 16 ANSI colors, xterm-16color
+- [ ] 9.3 Cursor: green, block, blinking, shape changes
+- [ ] 9.4 Attributes: inverse, underline, blink, bold, italic, strikethrough
+- [ ] 9.5 Special keys via libvterm
+- [ ] 9.6 Mouse reporting via libvterm
+- [ ] 9.7 Wide characters as replacement character
+- [ ] 9.8 Bell: visual or audible
+- [ ] 9.9 Resize: size reports and size queries
+- [ ] 9.10 Setup menu (Ctrl+F12)
+- [ ] 9.11 tmux and Neovim compatibility tests
+
+## Other deliverables
+
+### 10. Build and test infrastructure — [overview](overview.md#implementation)
+
+- [ ] 10.1 Build system: CMake with one target per platform
+- [ ] 10.2 Test infrastructure: reference images and failure report
+
+### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)
+
+- [ ] 11.1 Host client library: command builders and event parser
+- [ ] 11.2 Demo (0xF0)
+- [ ] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
+
+### 12. PC tools — [overview](overview.md#support-tools-pc)
+
+- [ ] 12.1 Image converter
+- [ ] 12.2 Font converter
+- [ ] 12.3 Keyboard layout converter
+- [ ] 12.4 Terminal sharing tool
+- [ ] 12.5 Test host

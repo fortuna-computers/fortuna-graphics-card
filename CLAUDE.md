@@ -1,0 +1,43 @@
+# Fortuna Graphics Card
+
+A 16-color graphics card built on a microcontroller (Pico 2 first), written in C. One platform-independent core runs on the card and on the PC as emulators (SDL3 visual emulator, headless test emulator, WebAssembly). Hosts drive it over SPI (graphics commands) or UART (VT220 terminal via libvterm).
+
+@doc/WORKING_AGREEMENT.md
+
+## Project-specific rules
+
+- Project docs live in `doc/` (not `docs/`): the agreement's `docs/STATUS.md`, `docs/DECISIONS.md` and `docs/OPEN_QUESTIONS.md` are `doc/STATUS.md`, `doc/DECISIONS.md` and `doc/OPEN_QUESTIONS.md` here.
+- Tasks are referred to by number (e.g. "task 6.4"), see `doc/tasks.md`. Numbers are stable: append new tasks, never renumber. Tick the box when a task is done.
+- Git: commit straight to `master` for now (provisional, see `doc/OPEN_QUESTIONS.md`).
+- `doc/protocol.md` (SPI commands, events, info query) and the virtual-module function prototypes are module interfaces: any change needs Andre's approval.
+
+## Where to read (load only what the task needs)
+
+| Working on | Read |
+| --- | --- |
+| Anything (start of session) | `doc/STATUS.md` |
+| Architecture, platforms, emulators, client library, tools, dev order | `doc/overview.md` |
+| SPI opcodes, events, info query, upload | `doc/protocol.md` |
+| Framebuffer (task 6) | `doc/modules/framebuffer.md` |
+| Communication (task 1) | `doc/modules/communication.md` + `doc/protocol.md` |
+| Images, FVB format (task 8) | `doc/modules/images.md` |
+| Fonts, FVF format (task 7) | `doc/modules/fonts.md` |
+| Terminal, setup menu (task 9) | `doc/modules/terminal.md` |
+| Input, keyboard/mouse (task 2) | `doc/modules/input.md` |
+| Output, video, emulator window (task 3) | `doc/modules/output.md` |
+| Configuration and storage (task 4) | `doc/modules/config-storage.md` |
+| System information (task 5) | `doc/modules/system-info.md` |
+
+Before revisiting a topic, check `doc/DECISIONS.md`.
+
+## Architecture in brief
+
+- **Final modules** (shared C code): framebuffer, images, fonts, terminal.
+- **Virtual modules** (prototypes implemented per platform, chosen at build time): communication, input, output, configuration and storage, system information.
+- Platforms: Pico 2 + VGA (later DVI), visual emulator (SDL3, two threads mirroring the two cores, TCP to host), test emulator (headless, single-threaded, deterministic, PNG + hex-text framebuffer capture), WebAssembly.
+- Pico 2 cores: Core 1 = video output + input; Core 0 = communication + drawing.
+- Framebuffer: 4 bpp, two pixels per byte, high nibble first (same as FVB format 0). Pixel and hline are function pointers per pixel format; all primitives build on them.
+
+## Build and test
+
+Not set up yet (task 10.1). Development starts with a walking skeleton building all four targets (see `doc/overview.md`). Update this section with the real commands once they exist.

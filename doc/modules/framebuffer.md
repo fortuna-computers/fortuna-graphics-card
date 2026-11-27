@@ -1,0 +1,28 @@
+# Framebuffer module (core, final)
+
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 6.
+
+- Binary data array that receives drawing commands.
+- Version 1: 4 bits per pixel (16 colors). Future: 8 bits per pixel.
+- Resolutions: up to 640x480; also 640x240 and 320x240.
+- Memory: 640x480 at 4 bpp ≈ 150 KB; 320x240 ≈ 38 KB.
+- Optional double buffering at lower resolutions, depending on the microcontroller.
+- Surfaces ("sub-framebuffers"): the main framebuffer is surface 0; others can be created for sprites, windows, etc. Each declares a transparent color (version 2).
+- Mouse pointer: fixed image, part of the implementation. The framebuffer owns the image but does not draw it: the output module queries the framebuffer directly (not via bytecodes) and draws the pointer on top.
+- Palette: fixed for now (set by the resistors on VGA; on DVI, the same palette via a software table). Future: configurable palettes, multiple palettes and color cycling.
+
+Framebuffer design:
+
+- Memory layout: same as FVB format 0 — two pixels per byte, first pixel in the upper 4 bits, row by row. Copying an uncompressed FVB image is close to a straight memory copy.
+- Written in C: the framebuffer owns the raw pixel data as a `uint8_t` array. Two function pointers, one to draw a pixel and one to draw a horizontal line, are implemented and heavily optimized per pixel format (4 bpp now, 8 bpp later) and swapped when the mode changes.
+- All primitives are built on these two functions; fills, filled shapes, clear and scroll go through the horizontal line, which works on whole bytes. A call through a function pointer cannot be inlined, so per-pixel calls cost one indirect call each; this mainly affects outlines and lines, not fills.
+- Double buffering: the framebuffer holds two arrays and an index saying which one is being drawn and which one is on screen; swap buffers flips the index at the next VSync.
+- Memory is allocated on demand when the mode is switched, sized for the chosen resolution and buffering; the previous buffers are freed first.
+- A mode switch clears everything: uploaded images and fonts are removed from their slots (built-in fonts remain). This also keeps memory from fragmenting.
+- Terminal mode also draws into the framebuffer, at the resolution chosen in the setup menu, using the same drawing functions as graphics mode. The output module works the same in every mode. (A classic text mode rendered by the output would save memory but force every output to understand fonts.)
+- Scroll method: shifts the framebuffer contents horizontally and/or vertically (vertical = a single memory move), used by the terminal to scroll quickly. Also exposed as SPI command 0x2E.
+
+## Related
+
+- SPI drawing commands: [protocol.md § Framebuffer drawing](../protocol.md#framebuffer-drawing)
+- FVB format 0 layout: [images.md § FVB](images.md#image-format--fvb-fortuna-vga-bitmap)
