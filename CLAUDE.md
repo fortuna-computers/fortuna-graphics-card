@@ -25,7 +25,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 | Images, FVB format (task 8) | `doc/modules/images.md` |
 | Fonts, FVF format (task 7) | `doc/modules/fonts.md` |
 | Terminal, setup menu (task 9) | `doc/modules/terminal.md` |
-| Input, keyboard/mouse (task 2) | `doc/modules/input.md` |
+| Input, keyboard/mouse, keyboard layouts (task 2) | `doc/modules/input.md` |
 | Output, video, emulator window (task 3) | `doc/modules/output.md` |
 | Configuration and storage (task 4) | `doc/modules/config-storage.md` |
 | System information (task 5) | `doc/modules/system-info.md` |
