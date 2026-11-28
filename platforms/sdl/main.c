@@ -3,7 +3,7 @@
 //
 // Starts with a black screen and waits for a host (e.g. fortuna-host --tcp).
 // Prints every command it runs unless --quiet. Runs at about the Pico's
-// speed: SPI at --spi-hz (default 1 MHz, the bench default) and drawing time
+// speed: SPI at --spi-hz (default 1.2 MHz, the advertised maximum) and drawing time
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
 // audible bell once at start, to check the sound.
 //

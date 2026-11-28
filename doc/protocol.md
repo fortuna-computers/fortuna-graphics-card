@@ -26,7 +26,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 
 ### Info (0x00)
 
-Query command. The response is not sent directly: it goes into the event queue as an info event (type 3), followed by these 18 bytes, and reaches the host through the event stream like any other event:
+Query command. The response is not sent directly: it goes into the event queue as an info event (type 3), followed by these 19 bytes, and reaches the host through the event stream like any other event:
 
 | Field | Size | Description |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Query command. The response is not sent directly: it goes into the event queue a
 | Largest free block | 32 bits | Largest contiguous free block, in bytes; the biggest upload that fits |
 | Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit 0 = 640x480, bit 1 = 640x240, bit 2 = 320x240; other bits reserved, up to 8 resolutions) |
 | Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
-| Maximum SPI clock | 1 byte | In MHz (10 on the Pico 2; slower chips report less) |
+| Maximum SPI clock | 16 bits | In kHz (1200 on the Pico 2: drawing keeps up with the link up to about 1.7 MHz without a busy pin; slower chips report less) |
 
 ### Initialization (0x01 — mode switch)
 

@@ -119,7 +119,7 @@ static bool step_info(const Link *link)
     printf("  keyboard / mouse     %s / %s\n", i->keyboard_connected ? "yes" : "no",
            i->mouse_connected ? "yes" : "no");
     printf("  output               %s\n", output_name(i->output_type));
-    printf("  max SPI clock        %u MHz\n", i->max_spi_clock_mhz);
+    printf("  max SPI clock        %u kHz\n", i->max_spi_clock_khz);
     return true;
 }
 

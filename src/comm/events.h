@@ -13,7 +13,7 @@
 #define FORTUNA_EVENT_QUEUE_SIZE 64
 #endif
 
-#define EVENT_MAX_SIZE 19   // info response: 1 header byte + 18 bytes
+#define EVENT_MAX_SIZE 20   // info response: 1 header byte + 19 bytes
 #define EVENT_IDLE 0xFF
 
 // Event types (top 3 bits of the first byte).

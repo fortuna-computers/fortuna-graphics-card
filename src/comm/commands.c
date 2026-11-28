@@ -46,7 +46,7 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     e[17] = (uint8_t)((info.keyboard_connected ? 1 : 0)
                       | (info.mouse_connected ? 2 : 0)
                       | (info.output_type & 7) << 2);
-    e[18] = info.max_spi_clock_mhz;
+    put_u16(&e[18], info.max_spi_clock_khz);
     event_push(e, sizeof e);
 }
 

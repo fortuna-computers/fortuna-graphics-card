@@ -70,7 +70,7 @@ static void append_info(char *out, int max, int *len, const FcInfo *i)
     append(out, max, len, "  keyboard / mouse     %s / %s\n", i->keyboard_connected ? "yes" : "no",
            i->mouse_connected ? "yes" : "no");
     append(out, max, len, "  output               %s\n", output_name(i->output_type));
-    append(out, max, len, "  max SPI clock        %u MHz\n", i->max_spi_clock_mhz);
+    append(out, max, len, "  max SPI clock        %u kHz\n", i->max_spi_clock_khz);
 }
 
 static void append_event(char *out, int max, int *len, const FcEvent *ev)

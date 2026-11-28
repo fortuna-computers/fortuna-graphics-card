@@ -25,6 +25,6 @@ void sysinfo_get(SysInfo *info)
         .keyboard_connected = false,   // until the input module (task 2)
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_EMULATOR,
-        .max_spi_clock_mhz = 10,       // same as the Pico 2; sets the SDL rate limit
+        .max_spi_clock_khz = 1200,     // same as the Pico 2
     };
 }

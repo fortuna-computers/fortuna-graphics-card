@@ -26,7 +26,7 @@ enum {
 
 // The bench host's default SPI clock (fortuna-host --spi), so the emulator
 // runs at the speed the card is used at.
-#define COMM_SDL_DEFAULT_SPI_HZ 1000000u
+#define COMM_SDL_DEFAULT_SPI_HZ 1200000u   // the card's advertised maximum
 
 // Call before comm_init. timing: run at the Pico's speed (on by default):
 // each SPI message takes as long as spi_hz would, and drawing takes as long

@@ -2,7 +2,7 @@
 
 #include <assert.h>
 
-enum { IDLE = 0xFF, INFO_SIZE = 19, ECHO_SIZE = 2 };
+enum { IDLE = 0xFF, INFO_SIZE = 20, ECHO_SIZE = 2 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
@@ -183,7 +183,7 @@ static void decode(const uint8_t *e, FcEvent *out)
             .keyboard_connected = (e[17] & 1) != 0,
             .mouse_connected = (e[17] & 2) != 0,
             .output_type = (e[17] >> 2) & 7,
-            .max_spi_clock_mhz = e[18],
+            .max_spi_clock_khz = (uint16_t)(e[18] | e[19] << 8),
         };
         break;
     case FC_EV_ECHO:

@@ -2,7 +2,7 @@
 // against it, over SPI on the bench Pi or over TCP to the visual emulator.
 //
 //   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
-//   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1 MHz
+//   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1.2 MHz
 //   either one with [--animate SECONDS]       default 10, 0 skips the animations
 #include "link.h"
 #include "skeleton.h"
@@ -12,7 +12,7 @@
 #include <string.h>
 
 enum {
-    DEFAULT_SPEED_HZ = 1000000,   // conservative for jumper wires; the card takes 10 MHz
+    DEFAULT_SPEED_HZ = 1200000,   // the card's advertised maximum (info query)
     DEFAULT_ANIMATE_SECONDS = 10,
 };
 
@@ -20,7 +20,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
-            "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1 MHz)\n"
+            "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1.2 MHz)\n"
             "       either one with [--animate SECONDS]       (default 10, 0 skips the animations)\n");
 }
 

@@ -51,6 +51,6 @@ void sysinfo_get(SysInfo *info)
         .keyboard_connected = false,                 // until task 2
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_VGA,
-        .max_spi_clock_mhz = 10,
+        .max_spi_clock_khz = 1200,   // drawing keeps up with the link below ~1.7 MHz (no busy pin yet)
     };
 }

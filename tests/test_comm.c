@@ -13,7 +13,7 @@
 
 #include <string.h>
 
-enum { INFO_SIZE = 19 };
+enum { INFO_SIZE = 20 };
 
 static Framebuffer fb;
 
@@ -100,7 +100,7 @@ static void test_info_round_trip(void)
     CHECK(!info->keyboard_connected);
     CHECK(!info->mouse_connected);
     CHECK(info->output_type == FC_OUTPUT_EMULATOR);
-    CHECK(info->max_spi_clock_mhz == 10);
+    CHECK(info->max_spi_clock_khz == 1200);
     CHECK(!comm_irq());
 }
 
@@ -120,7 +120,7 @@ static void test_info_bytes(void)
     CHECK(rx[15] == 0x07);   // all three resolutions, single buffer
     CHECK(rx[16] == 0x07);   // and double
     CHECK(rx[17] == 2 << 2);   // output type emulator in bits 4..2
-    CHECK(rx[18] == 10);
+    CHECK(rx[18] == 0xB0 && rx[19] == 0x04);   // 1200 kHz, little endian
 }
 
 static void test_irq_stays_until_event_fully_sent(void)
@@ -152,10 +152,10 @@ static void test_replies_during_a_command(void)
     send_info(1);
     uint8_t cmd[INFO_SIZE];
     uint8_t rx[INFO_SIZE];
-    memset(cmd, 0x00, sizeof cmd);   // 19 more info queries
+    memset(cmd, 0x00, sizeof cmd);   // 20 more info queries
     comm_test_transfer(cmd, rx, sizeof cmd);
     CHECK(rx[0] == 0x60);
-    CHECK(rx[18] == 10);
+    CHECK(rx[18] == 0xB0 && rx[19] == 0x04);   // 1200 kHz, little endian
 }
 
 static void test_event_queue_drops_oldest(void)

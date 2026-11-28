@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define FC_PROTOCOL_VERSION 1
-#define FC_EVENT_MAX_SIZE 19   // the info event
+#define FC_EVENT_MAX_SIZE 20   // the info event
 
 // ---- Commands ------------------------------------------------------------
 
@@ -110,7 +110,7 @@ typedef struct {
     bool keyboard_connected;
     bool mouse_connected;
     uint8_t output_type;   // FC_OUTPUT_*
-    uint8_t max_spi_clock_mhz;
+    uint16_t max_spi_clock_khz;
 } FcInfo;
 
 typedef struct {

@@ -27,7 +27,7 @@ typedef struct {
     bool keyboard_connected;
     bool mouse_connected;
     uint8_t output_type;          // SYSINFO_OUTPUT_*
-    uint8_t max_spi_clock_mhz;
+    uint16_t max_spi_clock_khz;
 } SysInfo;
 
 void sysinfo_get(SysInfo *info);
