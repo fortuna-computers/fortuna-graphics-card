@@ -268,8 +268,36 @@ static void test_sheet_rejects(void)
     CHECK(pack_fails(rows, 6, 3, "size 2x2\nreplacement A\nrange A A\n", "6x3 sheet is not"));
     CHECK(pack_fails(rows, 6, 2, "size 2x2\nreplacement A\nrange A D\n",
                      "4 characters need 2 rows of 3, the sheet has 1"));
-    const char *solid[] = { "####", "####" };
-    CHECK(pack_fails(solid, 4, 2, "size 2x2\nreplacement A\nrange A B\n", "no transparent pixels"));
+    const char *solid[] = { "wwww", "wwww" };
+    CHECK(pack_fails(solid, 4, 2, "size 2x2\nreplacement A\nrange A B\n", "no background"));
+}
+
+// A fully opaque sheet is read by brightness: white ('w') is ink, black ('#')
+// background.
+static void test_sheet_brightness(void)
+{
+    const char *rows[] = { "w##w", "#ww#" };
+    font_description d;
+    CHECK(parses("size 2x2\nreplacement A\nrange A B\n", &d));
+    uint8_t *rgba = sheet_from_text(rows, 4, 2);
+    uint8_t *bits = nullptr;
+    size_t size = 0;
+    sheet_result result;
+    char error[200];
+    CHECK(sheet_pack(rgba, 4, 2, &d, &bits, &size, &result, error, sizeof error));
+    CHECK(result.ink_from_brightness);
+    CHECK(size == 2 && bits != nullptr && bits[0] == 0x90 && bits[1] == 0x60);
+    free(bits);
+
+    // One transparent pixel: alpha decides, so '#' and 'w' are both ink.
+    const char *mixed[] = { "w##.", "#ww#" };
+    free(rgba);
+    rgba = sheet_from_text(mixed, 4, 2);
+    CHECK(sheet_pack(rgba, 4, 2, &d, &bits, &size, &result, error, sizeof error));
+    CHECK(!result.ink_from_brightness);
+    CHECK(bits != nullptr && bits[0] == 0xE0 && bits[1] == 0xF0);
+    free(bits);
+    free(rgba);
 }
 
 int main(void)
@@ -282,5 +310,6 @@ int main(void)
     test_description_rejects();
     test_sheet_pack();
     test_sheet_rejects();
+    test_sheet_brightness();
     return check_exit_code();
 }

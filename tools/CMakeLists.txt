@@ -40,12 +40,13 @@ if (TARGET fortuna_images)
 endif ()
 
 # fvf-convert: PNG character sheet + text description to FVF (task 12.2).
-if (TARGET fortuna_fonts)
+if (TARGET fortuna_fvf)
     add_library(fvf_convert STATIC
+        fvf-convert/c_source.c
         fvf-convert/description.c
         fvf-convert/sheet.c)
     target_include_directories(fvf_convert PUBLIC fvf-convert)
-    target_link_libraries(fvf_convert PUBLIC fortuna_fonts)
+    target_link_libraries(fvf_convert PUBLIC fortuna_fvf)
     fortuna_warnings(fvf_convert)
 
     add_executable(fvf-convert fvf-convert/main.c)

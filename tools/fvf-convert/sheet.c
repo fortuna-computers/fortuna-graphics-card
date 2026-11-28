@@ -3,9 +3,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static bool is_ink(const uint8_t *rgba, int w, int x, int y)
+static bool is_opaque(const uint8_t *pixel)
 {
-    return rgba[((size_t)y * w + x) * 4 + 3] >= 128;
+    return pixel[3] >= 128;
+}
+
+// Integer approximation of Rec. 601 luma, 0-255.
+static bool is_light(const uint8_t *pixel)
+{
+    return (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000 >= 128;
 }
 
 bool sheet_pack(const uint8_t *rgba, int w, int h, const font_description *d,
@@ -31,14 +37,20 @@ bool sheet_pack(const uint8_t *rgba, int w, int h, const font_description *d,
         return false;
     }
 
-    size_t transparent = 0;
-    for (size_t i = 0; i < (size_t)w * h; i++)
-        transparent += rgba[i * 4 + 3] < 128;
-    if (transparent == 0) {
-        snprintf(error, error_size, "no transparent pixels: every pixel would be ink "
-                                    "(the background must be transparent)");
+    // A sheet with transparency takes ink from alpha; a fully opaque one
+    // (light on dark, as drawn in most editors) from brightness.
+    size_t transparent = 0, dark = 0;
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+        transparent += !is_opaque(&rgba[i * 4]);
+        dark += !is_light(&rgba[i * 4]);
+    }
+    bool (*is_ink)(const uint8_t *) = transparent > 0 ? is_opaque : is_light;
+    if (transparent == 0 && dark == 0) {
+        snprintf(error, error_size, "no background: every pixel is opaque and light, so every "
+                                    "pixel would be ink");
         return false;
     }
+    result->ink_from_brightness = transparent == 0;
 
     size_t stride = fvf_sheet_stride(&header);
     *size = fvf_sheet_size(&header, d->char_count);
@@ -48,10 +60,11 @@ bool sheet_pack(const uint8_t *rgba, int w, int h, const font_description *d,
         return false;
     }
 
-    *result = (sheet_result){ .columns = header.columns };
+    result->columns = header.columns;
+    result->dropped_ink = 0;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            if (!is_ink(rgba, w, x, y))
+            if (!is_ink(&rgba[((size_t)y * w + x) * 4]))
                 continue;
             uint32_t cell = (uint32_t)(y / ch) * header.columns + (uint32_t)(x / cw);
             if (cell >= d->char_count)

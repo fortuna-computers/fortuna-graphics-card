@@ -2,9 +2,11 @@
 // FVF, the card's font format.
 //
 //   fvf-convert SHEET.png FONT.txt OUTPUT.fvf
+//   fvf-convert --c NAME SHEET.png FONT.txt OUTPUT.c   (built-in font source)
 //
 // The description format is in description.h; how the sheet is read, in
 // sheet.h.
+#include "c_source.h"
 #include "description.h"
 #include "sheet.h"
 
@@ -20,9 +22,12 @@ enum { MAX_DESCRIPTION = 64 * 1024 };
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: fvf-convert SHEET.png FONT.txt OUTPUT.fvf\n"
+            "usage: fvf-convert [--c NAME] SHEET.png FONT.txt OUTPUT\n"
+            "  --c NAME   write C source for the built-in font font_NAME\n"
+            "             (src/fonts/builtin/) instead of an FVF file\n"
             "  SHEET.png  characters side by side, opaque pixels are ink,\n"
-            "             transparent pixels are background\n"
+            "             transparent pixels are background; a sheet with no\n"
+            "             transparent pixels: light pixels are ink\n"
             "  FONT.txt   font description, e.g.\n"
             "               size 7x14\n"
             "               replacement ?\n"
@@ -86,7 +91,34 @@ static bool write_fvf(const char *path, const font_description *d, uint16_t colu
     return true;
 }
 
-static int convert(const char *sheet_path, const char *description_path, const char *output)
+static bool write_c(const char *path, const char *name, const char *sheet_path,
+                    const char *description_path, const font_description *d, uint16_t columns,
+                    const uint8_t *bits)
+{
+    if (d->char_count > UINT16_MAX) {
+        fprintf(stderr, "fvf-convert: %u characters, a built-in font holds at most %d\n",
+                (unsigned)d->char_count, UINT16_MAX);
+        return false;
+    }
+    FILE *file = fopen(path, "w");
+    if (file == nullptr) {
+        perror(path);
+        return false;
+    }
+    char source[512];
+    snprintf(source, sizeof source, "%s and %s", sheet_path, description_path);
+    bool ok = c_source_write(file, name, source, d, columns, bits);
+    if (fclose(file) != 0 || !ok) {
+        fprintf(stderr, "fvf-convert: error writing %s\n", path);
+        return false;
+    }
+    printf("%s: font_%s, %dx%d, %u characters in %d ranges\n", path, name, d->char_width,
+           d->char_height, (unsigned)d->char_count, d->range_count);
+    return true;
+}
+
+static int convert(const char *c_name, const char *sheet_path, const char *description_path,
+                   const char *output)
 {
     char *text = read_text(description_path);
     if (text == nullptr)
@@ -116,8 +148,13 @@ static int convert(const char *sheet_path, const char *description_path, const c
         return EXIT_FAILURE;
     }
 
+    if (result.ink_from_brightness)
+        printf("%s: no transparent pixels, light pixels are ink\n", sheet_path);
     int status = EXIT_FAILURE;
-    if (write_fvf(output, &d, result.columns, bits, size)) {
+    if (c_name != nullptr) {
+        if (write_c(output, c_name, sheet_path, description_path, &d, result.columns, bits))
+            status = EXIT_SUCCESS;
+    } else if (write_fvf(output, &d, result.columns, bits, size)) {
         size_t total = FVF_HEADER_SIZE + (size_t)d.range_count * FVF_RANGE_SIZE + size;
         printf("%s: %dx%d font, %u characters in %d ranges, %u per row, "
                "replacement U+%04X, %zu bytes\n",
@@ -128,15 +165,31 @@ static int convert(const char *sheet_path, const char *description_path, const c
                             "were dropped (is a range missing?)\n", result.dropped_ink);
         status = EXIT_SUCCESS;
     }
+    if (status == EXIT_SUCCESS && result.dropped_ink > 0 && c_name != nullptr)
+        fprintf(stderr, "fvf-convert: warning: %zu ink pixels after the last character "
+                        "were dropped (is a range missing?)\n", result.dropped_ink);
     free(bits);
     return status;
 }
 
 int main(int argc, char **argv)
 {
+    const char *c_name = nullptr;
+    if (argc == 6 && strcmp(argv[1], "--c") == 0) {
+        c_name = argv[2];
+        for (const char *c = c_name; *c != '\0'; c++) {
+            if (!(*c == '_' || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9'))) {
+                fprintf(stderr, "fvf-convert: --c %s: use lowercase letters, digits and _\n",
+                        c_name);
+                return EXIT_FAILURE;
+            }
+        }
+        argv += 2;
+        argc -= 2;
+    }
     if (argc != 4 || argv[1][0] == '-') {
         usage();
         return EXIT_FAILURE;
     }
-    return convert(argv[1], argv[2], argv[3]);
+    return convert(c_name, argv[1], argv[2], argv[3]);
 }

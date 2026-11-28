@@ -1,5 +1,5 @@
 // Output for the Pico 2: VGA on the fortuna-vga circuit, ported from
-// fortuna-vga/firmware/vga (no FPS overlay yet). The signal is
+// fortuna-vga/firmware/vga. The signal is
 // always 640x480@60; 640x240 sends each framebuffer row twice, and 320x240
 // also doubles each pixel (the rgb320 program holds it twice as long).
 //
@@ -22,6 +22,7 @@
 // (GP11, active low) is driven from core 0's timer.
 #include "output/output.h"
 
+#include "framebuffer/fps.h"
 #include "framebuffer/pointer.h"
 
 #include <hardware/clocks.h>
@@ -77,19 +78,20 @@ static FbResolution mode_resolution;
 static bool mode_double;
 static bool mode_ok;
 
-// The row for a screen line, or a copy of it with the pointer drawn on (about 2 us of work in the
-// interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
+// The row for a screen line, or a copy of it with the FPS overlay and the pointer drawn on (about
+// 2 us of work in the interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
 static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int line)
 {
     int row = fb->height == SCREEN_LINES ? line : line / 2;
     const uint8_t *src = pixels + (size_t)row * (size_t)fb->stride;
-    if (!fb_pointer_on_row(frame_pointer, row))
+    if (!fb_pointer_on_row(frame_pointer, row) && !fb_fps_on_row(fb, row))
         return src;
     line_buffer ^= 1;
     uint32_t *dst = line_buffers[line_buffer];
     const uint32_t *src32 = (const uint32_t *)src;
     for (int i = fb->stride / 4 - 1; i >= 0; i--)
         dst[i] = src32[i];
+    fb_fps_overlay_row(fb, row, (uint8_t *)dst);
     fb_pointer_overlay_row(fb, frame_pointer, row, (uint8_t *)dst);
     return dst;
 }
@@ -123,6 +125,8 @@ static void __not_in_flash_func(dma_handler)(void)
         frame_pointer = fb_pointer_frame(fb);
     }
     next_line_address = line_address(frame_pixels, next_line);
+    if (current_line == 0)
+        fb_fps_vsync(fb);   // after the address: the next line must not wait for it
 }
 
 static void start_dma(void)

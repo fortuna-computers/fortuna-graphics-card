@@ -4,8 +4,9 @@
 // The output runs on Core 1 (the main thread in the visual emulator; the
 // only thread in the test and WebAssembly builds). At each VSync, the start
 // of vertical blanking, it calls fb_vsync on the framebuffer it shows, which
-// carries out a requested buffer swap. The mouse pointer (framebuffer
-// pointer.h) is drawn on top of the shown buffer.
+// carries out a requested buffer swap, then fb_fps_vsync. The FPS overlay
+// (framebuffer fps.h) and the mouse pointer (pointer.h) are drawn on top of
+// the shown buffer.
 #pragma once
 
 #include "framebuffer/framebuffer.h"

@@ -1,8 +1,26 @@
 # Portable modules, shared by every platform. Kept free of PC-only settings so
 # the Pico 2 project can pull this directory in with add_subdirectory.
 
+# Font data and lookup with no framebuffer dependency (the framebuffer's FPS
+# overlay draws with it): the FVF format (shared with the converter), the
+# in-memory font, UTF-8 decoding and the generated built-in fonts.
+add_library(fortuna_fvf STATIC fonts/fvf.c)
+target_include_directories(fortuna_fvf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+fortuna_warnings(fortuna_fvf)
+
+add_library(fortuna_glyphs STATIC
+    fonts/font.c
+    fonts/utf8.c
+    fonts/builtin/fortuna.c
+    fonts/builtin/toshiba.c
+    fonts/builtin/vga.c
+    fonts/builtin/ibm.c)
+target_include_directories(fortuna_glyphs PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+fortuna_warnings(fortuna_glyphs)
+
 add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
+    framebuffer/fps.c
     framebuffer/primitives.c
     framebuffer/scroll.c
     framebuffer/blit.c
@@ -10,6 +28,7 @@ add_library(fortuna_framebuffer STATIC
     framebuffer/pointer.c
     framebuffer/palette.c)
 target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_framebuffer PUBLIC fortuna_glyphs)
 target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_BPP=${FORTUNA_BPP}
     FORTUNA_SLOT_BUDGET=${FORTUNA_SLOT_BUDGET}
@@ -35,11 +54,13 @@ add_library(fortuna_comm OBJECT
     comm/dispatch.c
     comm/draw_commands.c
     comm/events.c
+    comm/font_commands.c
     comm/image_commands.c
     comm/input_events.c
     comm/rx_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images)
+target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
+    fortuna_fonts)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
@@ -54,8 +75,10 @@ target_include_directories(fortuna_images PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_images PUBLIC fortuna_framebuffer)
 fortuna_warnings(fortuna_images)
 
-# Fonts module: FVF format so far (the converter writes, task 7 loads).
+# Fonts module: font slots, FVF upload, text drawing.
 add_library(fortuna_fonts STATIC
-    fonts/fvf.c)
+    fonts/fonts.c
+    fonts/text.c)
 target_include_directories(fortuna_fonts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_fonts PUBLIC fortuna_framebuffer fortuna_fvf)
 fortuna_warnings(fortuna_fonts)

@@ -66,17 +66,17 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 6.4 Resolutions and allocation on mode switch
 - [x] 6.5 Double buffering with swap at VSync
 - [x] 6.6 Scroll, vertical and horizontal
-- [ ] 6.7 FPS overlay
+- [x] 6.7 FPS overlay
 - [ ] 6.8 Defragmentation of slot memory
 
 ### 7. Fonts — [requirements](modules/fonts.md)
 
-- [ ] 7.1 In-memory character format
-- [ ] 7.2 Text drawing: colors, transparent background, single line
-- [ ] 7.3 Unicode range lookup and replacement character
-- [ ] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-15)
-- [ ] 7.5 FVF loader
-- [ ] 7.6 Font slot upload and delete
+- [x] 7.1 In-memory character format
+- [x] 7.2 Text drawing: colors, transparent background, single line
+- [x] 7.3 Unicode range lookup and replacement character
+- [x] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-7)
+- [x] 7.5 FVF loader
+- [x] 7.6 Font slot upload and delete
 - [ ] 7.7 Draw missing chars on Fortuna font
 - [ ] 7.8 Add a very small font
 

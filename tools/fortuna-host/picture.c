@@ -74,6 +74,48 @@ static void raw_block(uint8_t *out)
         }
 }
 
+// Text: built-in fonts over the color bars (opaque and transparent
+// background) and under the images, plus a tiny uploaded digits font: 3x5
+// digits in 4x6 cells, '?' as the replacement character. Built here, like
+// the FVB files.
+enum { DIGITS_SLOT = 8, DIGIT_W = 4, DIGIT_H = 6, DIGIT_CHARS = 11 };
+
+static const char *const digit_rows[DIGIT_CHARS][5] = {
+    { "###", "#.#", "#.#", "#.#", "###" }, { ".#.", "##.", ".#.", ".#.", "###" },
+    { "###", "..#", "###", "#..", "###" }, { "###", "..#", ".##", "..#", "###" },
+    { "#.#", "#.#", "###", "..#", "..#" }, { "###", "#..", "###", "..#", "###" },
+    { "###", "#..", "###", "#.#", "###" }, { "###", "..#", ".#.", ".#.", ".#." },
+    { "###", "#.#", "###", "#.#", "###" }, { "###", "#.#", "###", "..#", "###" },
+    { "##.", "..#", ".#.", "...", ".#." },   // ?
+};
+
+// FVF (doc/modules/fonts.md): header, ranges '0'-'9' and '?', then the
+// sheet, all characters in one row.
+static size_t digits_fvf(uint8_t *out)
+{
+    enum { STRIDE = (DIGIT_CHARS * DIGIT_W + 7) / 8 };
+    const uint8_t head[13 + 2 * 6] = {
+        'F', 'F', 1, 0, DIGIT_W, DIGIT_H, DIGIT_CHARS, 0, 2, '?', 0, 0, 0,
+        '0', 0, 0, 0, 10, 0,
+        '?', 0, 0, 0, 1, 0,
+    };
+    size_t n = 0;
+    for (; n < sizeof head; n++)
+        out[n] = head[n];
+    for (int i = 0; i < STRIDE * DIGIT_H; i++)
+        out[n + (size_t)i] = 0;
+    for (int c = 0; c < DIGIT_CHARS; c++)
+        for (int y = 0; y < 5; y++)
+            for (int x = 0; x < 3; x++)
+                if (digit_rows[c][y][x] == '#') {
+                    int px = c * DIGIT_W + x;
+                    out[n + (size_t)(y * STRIDE + px / 8)] |= (uint8_t)(0x80 >> (px % 8));
+                }
+    return n + STRIDE * DIGIT_H;
+}
+
+#define TEXT(x, y, slot, fg, bg, s) ADD(fc_text, x, y, slot, fg, bg, s, sizeof(s) - 1)
+
 // Appends one command; the macro keeps each call readable and stops at the
 // first command that doesn't fit.
 #define ADD(builder, ...)                                       \
@@ -152,5 +194,17 @@ int picture_build(uint8_t *buf, size_t max)
     uint8_t raw[(RAW_W + 1) / 2 * RAW_H];
     raw_block(raw);
     ADD(fc_raw_pixels, 252, 312, RAW_W, RAW_H, raw);
+
+    // Text (0x28).
+    TEXT(232, 140, FC_FONT_VGA, 15, 0, " Fortuna Graphics Card ");
+    TEXT(232, 164, FC_FONT_FORTUNA, 0, FC_TRANSPARENT, "Ação! ÃÕ ░▒▓█ ┌─┬─┐ ☺♥♦♣♠");
+    TEXT(180, 360, FC_FONT_FORTUNA, 15, FC_TRANSPARENT, "fortuna 7x14");
+    TEXT(180, 376, FC_FONT_TOSHIBA, 7, FC_TRANSPARENT, "toshiba 8x15");
+    TEXT(180, 393, FC_FONT_VGA, 6, FC_TRANSPARENT, "vga 8x16");
+    TEXT(180, 411, FC_FONT_IBM, 13, 2, "ibm 8x16");
+    ADD(fc_delete_font, DIGITS_SLOT);
+    uint8_t fvf[64];
+    ADD(fc_upload_font, DIGITS_SLOT, fvf, (uint32_t)digits_fvf(fvf));
+    TEXT(180, 432, DIGITS_SLOT, 14, FC_TRANSPARENT, "1234567890 42!");
     return (int)len;
 }

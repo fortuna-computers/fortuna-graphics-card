@@ -1,11 +1,12 @@
 // Output for the test emulator: headless, nothing is shown; the test captures
-// what the screen would show (the shown buffer with the mouse pointer on top)
+// what the screen would show (the shown buffer with the FPS overlay and the mouse pointer on top)
 // with output_test_save_png / output_test_save_hex.
 // Single-threaded, so a mode switch happens at once, and each output_frame
 // call is one VSync. The bell only counts its calls.
 #include "output/output.h"
 #include "output_test.h"
 
+#include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
 
 #include <stdio.h>
@@ -45,6 +46,7 @@ bool output_frame(void)
 {
     vsyncs++;
     fb_vsync(shown);
+    fb_fps_vsync(shown);
     return true;
 }
 
@@ -92,6 +94,7 @@ bool output_test_save_hex(const char *path)
     uint8_t row[FB_MAX_STRIDE];
     for (int y = 0; y < shown->height; y++) {
         memcpy(row, &pixels[y * shown->stride], (size_t)shown->stride);
+        fb_fps_overlay_row(shown, y, row);
         fb_pointer_overlay_row(shown, pointer, y, row);
         for (int x = 0; x < shown->width; x++) {
             uint8_t byte = row[x / 2];

@@ -186,7 +186,8 @@ static bool step_info(const Link *link)
 // info query afterwards confirms the card got through them.
 static bool step_picture(const Link *link)
 {
-    printf("\n== test picture (drawing commands 0x20-0x27, 0x2E; images 0x10, 0x12, 0x29-0x2B)\n");
+    printf("\n== test picture (drawing commands 0x20-0x27, 0x2E; images 0x10, 0x12, 0x29-0x2B; "
+           "fonts 0x11, 0x13, 0x28)\n");
     uint8_t cmd[4096];
     uint8_t rx[sizeof cmd];
     int len = picture_build(cmd, sizeof cmd);
@@ -386,8 +387,12 @@ static bool step_buffered_animation(const Link *link, int seconds)
     printf("\n== mode switch (0x01): 640x480, double buffer\n");
     if (!switch_mode(link, FC_MODE_DOUBLE, FC_RESOLUTION_640X480))
         return false;
-    printf("\n== double-buffered animation (%d s, clear + shapes + swap 0x2C, %.0f frames/s)\n",
+    printf("\n== double-buffered animation (%d s, clear + shapes + swap 0x2C, %.0f frames/s, "
+           "FPS overlay 0x2D)\n",
            seconds, 1.0 / BUFFERED_FRAME_SECONDS);
+    uint8_t fps[2];
+    if (!send_commands(link, fps, (size_t)fc_show_fps(fps, sizeof fps, true)))
+        return false;
     Animation anim;
     animation_init(&anim);
     uint8_t cmd[512];
@@ -412,7 +417,7 @@ static bool step_buffered_animation(const Link *link, int seconds)
             next = now_seconds();   // fell behind: don't try to catch up
     }
     print_rate("total", frames, bytes, now_seconds() - begin);
-    return true;
+    return send_commands(link, fps, (size_t)fc_show_fps(fps, sizeof fps, false));
 }
 
 // The playground (playground.h): a shape to move with the keyboard and drag

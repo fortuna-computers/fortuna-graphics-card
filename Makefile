@@ -12,6 +12,8 @@
 #                      --bell --scale S --screenshot-dir DIR")
 #   make skeleton     send the skeleton picture to the running emulator
 #                     (second terminal; HOST_ARGS="--tcp otherhost:5550")
+#   make fonts        regenerate the built-in fonts (src/fonts/builtin/*.c)
+#                     from the sheets in data/fonts/ (look at the diff)
 #   make bear         write compile_commands.json (for clangd) in the root
 #   make clean        remove build/pc, build/wasm and build/host
 #
@@ -45,7 +47,7 @@ WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
 
-.PHONY: all help test update-refs run skeleton wasm serve host spi bear clean \
+.PHONY: all help test update-refs run skeleton wasm serve host spi bear clean fonts \
         pico check flash log uart size reset pico-clean pico-distclean
 
 all:
@@ -64,6 +66,15 @@ update-refs: all
 
 run: all
 	$(PC_DIR)/platforms/sdl/fortuna-sdl $(SDL_ARGS)
+
+BUILTIN_FONTS = fortuna toshiba vga ibm
+fonts:
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	cmake --build $(PC_DIR) --target fvf-convert
+	for f in $(BUILTIN_FONTS); do \
+	  $(PC_DIR)/tools/fvf-convert --c $$f data/fonts/$$f.png data/fonts/$$f.txt \
+	    src/fonts/builtin/$$f.c || exit 1; \
+	done
 
 HOST_ARGS = --tcp localhost:5550
 skeleton: all

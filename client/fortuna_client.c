@@ -80,6 +80,35 @@ int fc_delete_image(uint8_t *buf, size_t max, uint16_t slot)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_upload_font(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvf, uint32_t size)
+{
+    if (buf == nullptr || max < 7)
+        return -1;
+    buf[0] = 0x11;
+    put_u32(put_u16(&buf[1], slot), size);
+    return put_payload(buf, max, 7, fvf, size);
+}
+
+int fc_delete_font(uint8_t *buf, size_t max, uint16_t slot)
+{
+    uint8_t cmd[3] = { 0x13 };
+    put_u16(&cmd[1], slot);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_text(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t font_slot, uint8_t fg,
+            uint8_t bg, const char *utf8, uint16_t len)
+{
+    if (buf == nullptr || max < 11)
+        return -1;
+    buf[0] = 0x28;
+    uint8_t *p = put_u16(put_i16(put_i16(&buf[1], x), y), font_slot);
+    *p++ = fg;
+    *p++ = bg;
+    put_u16(p, len);
+    return put_payload(buf, max, 11, (const uint8_t *)utf8, len);
+}
+
 int fc_image(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot)
 {
     uint8_t cmd[7] = { 0x29 };
@@ -212,6 +241,11 @@ int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint
 int fc_swap(uint8_t *buf, size_t max)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0x2C }, 1);
+}
+
+int fc_show_fps(uint8_t *buf, size_t max, bool on)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x2D, on ? 1 : 0 }, 2);
 }
 
 int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color)

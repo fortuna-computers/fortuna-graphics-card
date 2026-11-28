@@ -125,6 +125,7 @@ void fb_vsync(Framebuffer *fb)
         fb->pixels = fb->buffers[fb->shown];
         fb->shown ^= 1;
     }
+    fb->fps.swaps++;
     // Release: Core 0 sees the new `pixels` once it sees the swap done.
     atomic_store_explicit(&fb->swap_pending, false, memory_order_release);
 }

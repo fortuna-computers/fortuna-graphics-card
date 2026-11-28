@@ -22,6 +22,6 @@ extern const uint32_t fb_palette[16];
 void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);
 void fb_shown_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);
 
-// What the screen shows: the shown buffer with the pointer on top (as
-// fb_pointer_frame took it).
+// What the screen shows: the shown buffer with the FPS overlay and the
+// pointer (as fb_pointer_frame took it) on top.
 void fb_screen_to_rgb(const Framebuffer *fb, FbPointerFrame pointer, uint8_t *out, int channels);

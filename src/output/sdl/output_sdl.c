@@ -18,6 +18,7 @@
 #include "output/output.h"
 #include "output_sdl.h"
 
+#include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
 
 #include <SDL3/SDL.h>
@@ -305,6 +306,7 @@ bool output_frame(void)
     SDL_AddAtomicInt(&vsyncs, 1);
     switch_mode_if_asked();
     fb_vsync(shown);
+    fb_fps_vsync(shown);
 
     upload_framebuffer();
     SDL_RenderClear(renderer);

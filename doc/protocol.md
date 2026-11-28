@@ -52,11 +52,12 @@ One parameter byte:
 - 0x10 image (FVB), 0x11 font (FVF).
 - Parameters: slot (16 bits, chosen by the host), file size (32 bits), then the whole file.
 - No response.
-- 0x12 delete image slot, 0x13 delete font slot: parameter is the slot (16 bits); frees its memory. Built-in font slots 0–15 cannot be deleted.
+- 0x12 delete image slot, 0x13 delete font slot: parameter is the slot (16 bits); frees its memory.
 - Slot numbers are 16 bits in every command that uses them (upload, delete, text, image, advanced image). Image slots are 0–1023; an upload to a higher slot is rejected, drawing or deleting it does nothing.
-- An upload into a slot that holds an image is rejected: the host deletes the slot first (0x12). Deleting an empty slot does nothing.
+- Font slots are 0–15. Slots 0–7 hold the built-in fonts (0 = fortuna 7x14, the default; 1 = toshiba 8x15; 2 = vga 8x16; 3 = ibm 8x16; 4–7 empty for now): they cannot be uploaded into or deleted. The host uploads fonts into slots 8–15; higher slots are rejected.
+- An upload into a slot that holds an image or font is rejected: the host deletes the slot first (0x12, 0x13). Deleting an empty slot does nothing.
 - The host is responsible for checking available memory (info query) before uploading. If an upload does not fit, the card silently discards it; no error event is sent. The same goes for a bad file (wrong magic, version or format, a size that does not match the header, RLE runs that cross a row or do not fill the image exactly): the card reads and drops all of its bytes, so the command stream stays in sync, logs why, and the slot stays empty.
-- A mode switch empties every image slot.
+- A mode switch empties every image slot and font slots 8–15 (the built-in fonts stay).
 
 ### Events
 
@@ -96,7 +97,7 @@ General rules:
 | 0x2A | Advanced image | X, Y, image slot, options byte, optional sub-region (X, Y, width, height, 16 bits each) |
 | 0x2B | Raw pixels | X, Y, width, height (16 bits each), then data at two pixels per byte, same as FVB format 0 |
 | 0x2C | Swap buffers | none; swap happens at the next VSync, and the commands after it wait for that VSync. With a single buffer it only waits for the VSync |
-| 0x2D | Show FPS | 1 byte (0 = off, 1 = on) |
+| 0x2D | Show FPS | 1 byte (0 = off, other values = on) |
 
 0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte.
 
@@ -106,7 +107,9 @@ Order of operations: the sub-region is cut from the image first, then flipped, t
 
 Raw pixels draw straight into the framebuffer without using a slot, for content shown once; upload is better for images drawn repeatedly. They have no transparent color: every pixel is drawn. Width or height 0 sends no data.
 
-The text command always draws a single line: line breaks are not interpreted and there is no automatic wrapping. In graphics mode the font always comes from the slot given in the text command; the font chosen in the setup menu applies only to the terminal.
+The text command always draws a single line: line breaks are not interpreted and there is no automatic wrapping. In graphics mode the font always comes from the slot given in the text command; the font chosen in the setup menu applies only to the terminal. X and Y are the top-left corner of the first character's cell; each character advances X by the font's width. The background fills the rest of each cell, or is left alone when it is 255; other values above 15 are masked to the low 4 bits like any color. Characters the font lacks, and malformed UTF-8 (one per bad sequence), draw the font's replacement character. An empty font slot draws nothing (the text bytes are still read).
+
+Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7x14 font, white on a black box, with the number of swaps (0x2C) carried out in the last second (updated every 60 VSyncs; a single-buffer 0x2C counts too, so a host that never sends 0x2C shows 0; at most 999 shown). Like the mouse pointer, it is drawn on top of the screen without touching the framebuffer. Off at start; it stays on across mode switches.
 
 ### Mouse pointer
 

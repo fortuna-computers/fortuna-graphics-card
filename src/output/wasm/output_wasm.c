@@ -7,6 +7,7 @@
 // play sound after the user has interacted with the page.
 #include "output/output.h"
 
+#include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
 
 #include <emscripten.h>
@@ -76,6 +77,7 @@ bool output_frame(void)
 {
     vsyncs++;
     fb_vsync(shown);
+    fb_fps_vsync(shown);
     fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
     js_present(rgba, shown->width, shown->height);
     return true;

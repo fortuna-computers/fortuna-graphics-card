@@ -4,8 +4,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 
 - A font is a 1-bit-per-pixel image; colors are applied at draw time (foreground, background or transparent background).
 - Fixed-width fonts only for now.
-- About four fonts built into the firmware, selectable in terminal mode. Font slots 0–15 are reserved for built-in fonts (room to add more later); fonts uploaded by the host use slot 16 and up (FVF format).
-- Initial built-in font sizes (may change later): 4x6 (compact, fits more text), 7x14 (a font drawn by Andre; the terminal default — at 640x480 it gives 91 columns by 34 rows), 8x16 (standard).
+- Fonts built into the firmware, selectable in terminal mode, in font slots 0–7 (room to add more later); fonts uploaded by the host use slots 8–15 (FVF format). Built in now: 0 fortuna 7x14 (drawn by Andre; the terminal default — at 640x480 it gives 91 columns by 34 rows), 1 toshiba 8x15, 2 vga 8x16, 3 ibm 8x16, all 256 characters of a CP437 sheet mapped to Unicode (`data/fonts/`). Planned: a very small font such as 4x6 (task 7.8).
 - Character coverage of the 7x14 font: ASCII, Latin characters (accents) and some graphic characters (e.g. box drawing), matching the terminal's UTF-8 subset. Other built-in fonts may cover fewer characters (e.g. the 4x6 font only ASCII); missing characters show the font's replacement character, defined in its FVF header.
 
 ## Font format — FVF
@@ -13,7 +12,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Separate format from FVB but in the same family: own 2-byte magic, 1-byte version, little-endian values.
 - 1 bit per pixel (8 pixels per byte); fixed width, same for all characters.
 - The file stores the font as a character sheet (an image), side by side over several rows, which makes conversion from PNG easy. On load, the card or emulator slices and stores characters individually (each character starting on a new byte, with padding at the end of each row, for performance).
-- The default font lives in flash, already sliced.
+- The built-in fonts live in flash, already sliced: `make fonts` runs `fvf-convert --c NAME` on each sheet in `data/fonts/` and writes `src/fonts/builtin/NAME.c` (checked in, so the Pico build needs no PC tool). `tests/test_fonts` converts the sheets again and fails if a generated file is out of date.
 - No compression: an 8x16 font with 512 characters takes about 8 KB.
 
 Header:
@@ -40,11 +39,18 @@ Characters appear in the sheet in order, range by range.
 
 Sheet (after the range table): 1 bit per pixel, 1 = ink, leftmost pixel in bit 7. The sheet is (characters per row × width) pixels wide and (rows × height) tall, rows = ⌈characters / characters per row⌉; each pixel row starts on a new byte. Cells after the last character are 0. Shared code: `src/fonts/fvf.{h,c}`.
 
+## In-memory format and code
+
+- `src/fonts/font.h`: a `Font` holds width, height, bytes per glyph row (⌈width / 8⌉), the glyphs one after another (each pixel row on its own byte(s), leftmost pixel in bit 7) and the ranges sorted by first code point, each with the index of its first glyph (the sheet keeps the FVF range order). `font_glyph` finds a character by binary search and falls back to the replacement glyph. `font_draw_char` / `font_draw_text` draw into a framebuffer (`text.c`; background > 15 = transparent).
+- `src/fonts/utf8.h`: streaming UTF-8 decoder (the text command's bytes may arrive in pieces); malformed input gives `UTF8_INVALID`, which draws as the replacement.
+- `src/fonts/fonts.h`: the slot table, `fonts_get(slot)`, upload (`fonts_upload_begin/data/end`: the sheet is sliced into glyphs as it streams in, so a file larger than the receive queue goes through), `fonts_delete`, `fonts_delete_all` (mode switch). An uploaded font takes two slot-memory blocks (ranges, glyphs). A rejected upload (built-in or occupied slot, bad header, overlapping ranges, replacement in no range, size not matching the header, more than 65535 characters, no memory) is drained and logged; the slot stays as it was.
+- Font data and lookup (`fvf.c`, `font.c`, `utf8.c`, the built-ins) have no framebuffer dependency, so the framebuffer's FPS overlay can draw with the 7x14 font.
+
 ## Font converter input (PC)
 
-`fvf-convert SHEET.png FONT.txt OUTPUT.fvf` (`tools/fvf-convert/`).
+`fvf-convert SHEET.png FONT.txt OUTPUT.fvf` (`tools/fvf-convert/`); `fvf-convert --c NAME SHEET.png FONT.txt OUTPUT.c` writes a built-in font's C source instead.
 
-- A PNG with the character sheet: opaque pixels (alpha ≥ 128) are ink, transparent pixels are background; the color doesn't matter. Its width must be a multiple of the character width (characters per sheet row = width / character width), its height a multiple of the character height, with enough rows for all characters. Ink after the last character is dropped with a warning; a sheet with no transparent pixels is an error.
+- A PNG with the character sheet: opaque pixels (alpha ≥ 128) are ink, transparent pixels are background; the color doesn't matter. A sheet with no transparent pixels at all (e.g. white on black) is read by brightness instead: light pixels (luma ≥ 128) are ink, dark ones background; one where every pixel is opaque and light is an error. Its width must be a multiple of the character width (characters per sheet row = width / character width), its height a multiple of the character height, with enough rows for all characters. Ink after the last character is dropped with a warning.
 - A UTF-8 text file describing the font, one statement per line, `#` starts a comment line:
 
 ```

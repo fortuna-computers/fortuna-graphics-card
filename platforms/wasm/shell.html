@@ -73,9 +73,15 @@
     { name: "Upload image", opcode: 0x10, fn: "fc_upload_image",
       params: [{ name: "slot", type: "u16", default: 0 }, { name: "fvb", type: "file", accept: ".fvb" }],
       doc: "Stores an FVB file (made with fvb-convert) in an image slot, 0-1023. A slot in use is not replaced: delete it first. A bad file or one that doesn't fit is dropped (logged, no event). A mode switch empties every slot." },
+    { name: "Upload font", opcode: 0x11, fn: "fc_upload_font",
+      params: [{ name: "slot", type: "u16", default: 8 }, { name: "fvf", type: "file", accept: ".fvf" }],
+      doc: "Stores an FVF file (made with fvf-convert) in a font slot, 8-15 (0-7 are built in). A slot in use is not replaced: delete it first. A bad file or one that doesn't fit is dropped (logged, no event). A mode switch empties slots 8-15." },
     { name: "Delete image", opcode: 0x12, fn: "fc_delete_image",
       params: [{ name: "slot", type: "u16", default: 0 }],
       doc: "Frees an image slot." },
+    { name: "Delete font", opcode: 0x13, fn: "fc_delete_font",
+      params: [{ name: "slot", type: "u16", default: 8 }],
+      doc: "Frees an uploaded font slot (8-15); built-in fonts stay." },
     { name: "Clear", opcode: 0x20, fn: "fc_clear",
       params: [{ name: "color", type: "u8", default: 1 }],
       doc: "Fills the whole screen with one color." },
@@ -131,8 +137,17 @@
                { name: "pixels", type: "hex", default: "01 23 45 67 89 AB CD EF",
                  length: (v) => Math.floor((v.width + 1) / 2) * v.height }],
       doc: "Draws a rectangle of pixels straight into the framebuffer (no slot, no transparency): two pixels per byte, first in the high nibble, each row padded to a whole byte." },
+    { name: "Text", opcode: 0x28, fn: "fc_text",
+      params: [{ name: "x", type: "i16", default: 20 }, { name: "y", type: "i16", default: 20 },
+               { name: "font", type: "u16", default: 0 }, { name: "fg", type: "u8", default: 15 },
+               { name: "bg", type: "u8", default: 255 },
+               { name: "text", type: "text", default: "Olá, Fortuna! ░▒▓ ☺♥" }],
+      doc: "Draws one line of UTF-8 text. Fonts: 0 fortuna 7x14, 1 toshiba 8x15, 2 vga 8x16, 3 ibm 8x16, 8-15 uploaded. bg 255 = transparent. Missing characters draw the font's replacement." },
     { name: "Swap buffers", opcode: 0x2C, fn: "fc_swap", params: [],
       doc: "Double buffer: shows what was drawn at the next VSync; later commands wait for it. Single buffer: just waits for the VSync." },
+    { name: "Show FPS", opcode: 0x2D, fn: "fc_show_fps",
+      params: [{ name: "on", type: "bool", default: 1 }],
+      doc: "Shows or hides the swaps-per-second overlay in the top-right corner (drawn over the screen, not into it). Counts swap buffers (0x2C) commands." },
     { name: "Scroll", opcode: 0x2E, fn: "fc_scroll",
       params: [{ name: "dx", type: "i16", default: 0 }, { name: "dy", type: "i16", default: 16 },
                { name: "color", type: "u8", default: 0 }],
@@ -194,6 +209,12 @@
       if (!input.bytes)
         return { error: "pick a file for " + p.name };
       return { value: input.bytes };
+    }
+    if (p.type === "text") {
+      const bytes = new TextEncoder().encode(input.value);
+      if (bytes.length > 65535)
+        return { error: p.name + ": at most 65535 bytes of UTF-8" };
+      return { value: bytes };
     }
     if (p.type === "hex") {
       const words = input.value.trim() === "" ? [] : input.value.trim().split(/\s+/);
@@ -260,12 +281,13 @@
         return null;
       }
       values[p.name] = r.value;
-      if (p.type === "file" || p.type === "hex") {
+      if (p.type === "file" || p.type === "hex" || p.type === "text") {
         blobs.push(r.value);
         args.push(undefined);   // pointer filled in below
-        if (p.type === "file")
+        if (p.type !== "hex")
           args.push(r.value.length);
-        callText.push(p.name + (p.type === "file" ? ", " + r.value.length : ""));
+        callText.push(p.type === "text" ? JSON.stringify($("param-" + p.name).value) + ", " + r.value.length
+          : p.name + (p.type === "file" ? ", " + r.value.length : ""));
       } else if (LISTS[p.type]) {
         lists.push({ type: p.type, values: r.value });
         args.push(null, r.value.length);   // pointer filled in below
@@ -317,7 +339,7 @@
           input.bytes = input.files.length ? new Uint8Array(await input.files[0].arrayBuffer()) : null;
           build();
         });
-      } else if (LISTS[p.type] || p.type === "hex") {
+      } else if (LISTS[p.type] || p.type === "hex" || p.type === "text") {
         Object.assign(input, { type: "text", value: p.default ?? "" });
       } else if (p.type === "bool") {
         Object.assign(input, { type: "checkbox", checked: Boolean(p.default) });

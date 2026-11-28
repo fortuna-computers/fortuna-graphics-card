@@ -42,6 +42,23 @@ int fc_upload_image(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvb,
 // Delete image slot (0x12): frees its memory; an empty slot stays empty.
 int fc_delete_image(uint8_t *buf, size_t max, uint16_t slot);
 
+// Font upload (0x11): stores an FVF file (from fvf-convert) in a font slot,
+// 8-15 (0-7 hold the built-in fonts): 7 + size bytes. Rejected like an
+// image upload (slot in use, built-in slot, bad file, no memory): the slot
+// stays as it was, no event. A mode switch empties slots 8-15.
+int fc_upload_font(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvf, uint32_t size);
+
+// Delete font slot (0x13): frees an uploaded font; built-in fonts stay.
+int fc_delete_font(uint8_t *buf, size_t max, uint16_t slot);
+
+// Built-in font slots.
+enum {
+    FC_FONT_FORTUNA = 0,   // 7x14, the default
+    FC_FONT_TOSHIBA = 1,   // 8x15
+    FC_FONT_VGA = 2,       // 8x16
+    FC_FONT_IBM = 3,       // 8x16
+};
+
 // Drawing (0x20-0x27). Coordinates are signed 16-bit: the card clips
 // anything off-screen. Colors are palette indices (low 4 bits used today).
 
@@ -101,10 +118,25 @@ int fc_image_advanced(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t s
 int fc_raw_pixels(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width,
                   uint16_t height, const uint8_t *pixels);
 
+// Text (0x28): len bytes of UTF-8 drawn as one line (no line breaks, no
+// wrapping) with the top-left corner of the first character at (x, y).
+// Ink in fg, the rest of each character cell in bg, or left alone with
+// FC_TRANSPARENT. Characters the font lacks, and malformed UTF-8, draw the
+// font's replacement character. An empty slot draws nothing.
+// 11 + len bytes.
+enum { FC_TRANSPARENT = 255 };
+int fc_text(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t font_slot, uint8_t fg,
+            uint8_t bg, const char *utf8, uint16_t len);
+
 // Swap buffers (0x2C): shows what was drawn, at the card's next VSync;
 // commands sent after it run after the swap. In single-buffer mode it only
 // waits for the VSync, so drawing right after it does not tear.
 int fc_swap(uint8_t *buf, size_t max);
+
+// Show FPS (0x2D): an overlay in the top-right corner with the swaps (0x2C)
+// done in the last second. The card draws it on top of the screen without
+// touching the pixels. Off when the card starts.
+int fc_show_fps(uint8_t *buf, size_t max, bool on);
 
 // Scroll (0x2E): moves the whole screen's contents by (dx, dy); positive dx
 // moves them left, positive dy up. The exposed area gets color. Vertical

@@ -50,7 +50,19 @@ typedef struct {
     atomic_bool mouse;
 } FbPointer;
 
+// FPS overlay (fps.h): swaps per second, drawn by the output on top of the
+// screen like the pointer. `on` is Core 0's (command 0x2D); the rest is
+// written by the output's VSync (Core 1). It survives mode switches.
+enum { FB_FPS_TEXT_HEIGHT = 14 };
 typedef struct {
+    atomic_bool on;
+    uint16_t swaps;       // swaps carried out since the last update
+    uint16_t vsyncs;      // VSyncs since the last update
+    uint16_t value;       // swaps in the last second
+    uint64_t text[FB_FPS_TEXT_HEIGHT];   // "NNN FPS" rendered, bit 63 = leftmost
+} FbFps;
+
+typedef struct Framebuffer {
     int16_t width;
     int16_t height;
     int stride;           // bytes per row
@@ -60,6 +72,7 @@ typedef struct {
     FbResolution resolution;
     atomic_bool swap_pending;
     FbPointer pointer;    // centred by fb_init / fb_set_mode; flags kept
+    FbFps fps;            // kept by fb_init / fb_set_mode
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.
@@ -105,7 +118,9 @@ static inline bool fb_swap_pending(Framebuffer *fb)
     return atomic_load_explicit(&fb->swap_pending, memory_order_acquire);
 }
 
-// Called by the output at each VSync: carries out a requested swap.
+// Called by the output at each VSync: carries out a requested swap (and
+// counts it for the FPS overlay). The Pico's output calls it only for a swap
+// it latched; every output calls fb_fps_vsync (fps.h) at every VSync.
 void fb_vsync(Framebuffer *fb);
 
 static inline bool fb_inside(const Framebuffer *fb, int x, int y)

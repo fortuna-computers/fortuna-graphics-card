@@ -1,5 +1,7 @@
 #include "palette.h"
 
+#include "fps.h"
+
 #include <string.h>
 
 const uint32_t fb_palette[16] = {
@@ -57,8 +59,9 @@ void fb_screen_to_rgb(const Framebuffer *fb, FbPointerFrame pointer, uint8_t *ou
     uint8_t row[FB_MAX_STRIDE];
     for (int y = 0; y < fb->height; y++) {
         const uint8_t *src = &pixels[y * fb->stride];
-        if (fb_pointer_on_row(pointer, y)) {
+        if (fb_pointer_on_row(pointer, y) || fb_fps_on_row(fb, y)) {
             memcpy(row, src, (size_t)fb->stride);
+            fb_fps_overlay_row(fb, y, row);
             fb_pointer_overlay_row(fb, pointer, y, row);
             src = row;
         }

@@ -9,6 +9,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Optional double buffering at lower resolutions, depending on the microcontroller.
 - Surfaces ("sub-framebuffers"): the main framebuffer is surface 0; others can be created for sprites, windows, etc. Each declares a transparent color (version 2).
 - Mouse pointer: fixed image, part of the implementation. The framebuffer owns the image but does not draw it: the output module queries the framebuffer directly (not via bytecodes) and draws the pointer on top.
+- FPS overlay (`src/framebuffer/fps.{h,c}`, command 0x2D): the framebuffer counts the swaps `fb_vsync` carries out; every output calls `fb_fps_vsync` at each VSync, which every 60 VSyncs turns the count into the shown value and renders "NNN FPS" into a small bitmap (`FbFps` in the framebuffer). Outputs draw it like the pointer, on a copy of each row it covers (`fb_fps_on_row`, `fb_fps_overlay_row`), top-right corner, white on black. The characters are copied from the built-in 7x14 font into RAM when it is turned on, so on the Pico the video interrupt reads no flash. It never touches the pixels (screenshots don't show it; the test emulator's capture does, like the pointer).
 - Palette: fixed for now (set by the resistors on VGA; on DVI, the same palette via a software table). Future: configurable palettes, multiple palettes and color cycling.
 
 Framebuffer design:

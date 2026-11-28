@@ -2,6 +2,8 @@
 // fvf-convert (no file I/O, so tests drive it directly).
 //
 // Opaque pixels (alpha >= 128) are ink, transparent ones are background.
+// A sheet with no transparent pixels is read by brightness instead: light
+// pixels (luma >= 128) are ink, dark ones background.
 // The image width must be a multiple of the character width (it sets the
 // characters per sheet row) and its height a multiple of the character
 // height, with enough rows for every character. Cells after the last
@@ -16,6 +18,7 @@
 typedef struct {
     uint16_t columns;          // characters per sheet row
     size_t   dropped_ink;      // ink pixels in cells after the last character
+    bool     ink_from_brightness;   // the sheet was fully opaque
 } sheet_result;
 
 // rgba: w * h pixels of R, G, B, A. On success *bits is malloc'ed and holds
