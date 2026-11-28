@@ -10,8 +10,16 @@
 #include "input/input.h"
 #include "input/input_core.h"
 
+#include <pico/time.h>
 #include <stdio.h>
 #include <tusb.h>
+
+// With CFG_TUSB_OS = OPT_OS_NONE, TinyUSB's delays call this; its own
+// definition lives in the TinyUSB BSP (hw/bsp/board.c), which we don't link.
+uint32_t tusb_time_millis_api(void)
+{
+    return to_ms_since_boot(get_absolute_time());
+}
 
 // Mounted mouse interfaces; more than one mouse may be plugged in.
 static struct {
