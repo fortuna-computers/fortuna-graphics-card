@@ -80,10 +80,10 @@ host:
 	cmake -S . -B $(HOST_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DFORTUNA_HOST_ONLY=ON
 	cmake --build $(HOST_DIR)
 
-# CMake writes the compile database itself (complete, no rebuild needed);
-# the symlink keeps it current whenever the PC build reconfigures.
+# CMake always writes the compile database (CMakeLists.txt); the symlink
+# keeps it current whenever the PC build reconfigures.
 bear:
-	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
 	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
 
 HOST_SPI_ARGS =

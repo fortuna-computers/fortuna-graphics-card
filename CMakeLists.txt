@@ -5,6 +5,9 @@
 cmake_minimum_required(VERSION 3.25)
 project(fortuna C)
 
+# compile_commands.json for clangd (the root symlink points at build/pc's).
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 include(cmake/fortuna.cmake)
 set(FORTUNA_SRC ${CMAKE_SOURCE_DIR}/src)
 
