@@ -1,6 +1,9 @@
-// SDL visual emulator transport: TCP socket (POSIX), framed messages (see
+// SDL visual emulator transport: TCP socket, framed messages (see
 // comm_sdl.h). Runs on the emulator's Core 0 thread; the lock is a mutex
 // because the input module will push events from the main thread.
+//
+// Sockets are POSIX on Linux/Mac and Winsock on Windows; the block below
+// hides the differences so the code after it is the same everywhere.
 
 // POSIX sockets and MSG_NOSIGNAL are outside strict C23.
 #define _DEFAULT_SOURCE
@@ -13,15 +16,74 @@
 
 #include <SDL3/SDL.h>
 
+#include <stdio.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+typedef SOCKET Socket;
+#define NO_SOCKET INVALID_SOCKET
+#define MSG_NOSIGNAL 0   // Windows has no SIGPIPE to suppress
+#define poll WSAPoll
+
+static void close_socket(Socket s)
+{
+    closesocket(s);
+}
+
+static const char *socket_error(void)
+{
+    static char text[32];
+    snprintf(text, sizeof text, "Winsock error %d", WSAGetLastError());
+    return text;
+}
+
+static bool sockets_start(void)
+{
+    WSADATA data;
+    int err = WSAStartup(MAKEWORD(2, 2), &data);
+    if (err != 0)
+        fprintf(stderr, "comm: WSAStartup failed: Winsock error %d\n", err);
+    return err == 0;
+}
+
+static void sockets_stop(void)
+{
+    WSACleanup();
+}
+#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
-#include <stdio.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+typedef int Socket;
+#define NO_SOCKET (-1)
+
+static void close_socket(Socket s)
+{
+    close(s);
+}
+
+static const char *socket_error(void)
+{
+    return strerror(errno);
+}
+
+static bool sockets_start(void)
+{
+    return true;
+}
+
+static void sockets_stop(void)
+{
+}
+#endif
 
 enum { POLL_TIMEOUT_MS = 100, HEADER_SIZE = 3, MAX_PAYLOAD = 0xFFFF };
 
@@ -29,8 +91,9 @@ static uint16_t port = COMM_TCP_DEFAULT_PORT;
 static bool rate_limit = true;
 
 static SDL_Mutex *mutex;
-static int listen_fd = -1;
-static int client_fd = -1;
+static bool sockets_started;
+static Socket listen_socket = NO_SOCKET;
+static Socket client_socket = NO_SOCKET;
 static int sent_irq = -1;    // last level sent to the host; -1 = not yet
 static int sent_busy = -1;
 
@@ -62,22 +125,26 @@ bool comm_init(void)
     }
     comm_core_reset();
 
-    listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd < 0) {
-        fprintf(stderr, "comm: socket: %s\n", strerror(errno));
+    sockets_started = sockets_start();
+    if (!sockets_started)
+        return false;
+    listen_socket = socket(AF_INET, SOCK_STREAM, 0);
+    if (listen_socket == NO_SOCKET) {
+        fprintf(stderr, "comm: socket: %s\n", socket_error());
         return false;
     }
     int on = 1;
-    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    setsockopt(listen_socket, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof on);
     struct sockaddr_in addr = {
         .sin_family = AF_INET,
         .sin_port = htons(port),
         .sin_addr.s_addr = htonl(INADDR_ANY),   // the host may be another machine
     };
-    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof addr) < 0 || listen(listen_fd, 1) < 0) {
-        fprintf(stderr, "comm: cannot listen on TCP port %u: %s\n", port, strerror(errno));
-        close(listen_fd);
-        listen_fd = -1;
+    if (bind(listen_socket, (struct sockaddr *)&addr, sizeof addr) != 0
+        || listen(listen_socket, 1) != 0) {
+        fprintf(stderr, "comm: cannot listen on TCP port %u: %s\n", port, socket_error());
+        close_socket(listen_socket);
+        listen_socket = NO_SOCKET;
         return false;
     }
     printf("comm: listening on TCP port %u (SPI rate limit %s)\n", port, rate_limit ? "on" : "off");
@@ -87,14 +154,14 @@ bool comm_init(void)
 static void disconnect(const char *why)
 {
     printf("comm: host disconnected (%s)\n", why);
-    close(client_fd);
-    client_fd = -1;
+    close_socket(client_socket);
+    client_socket = NO_SOCKET;
 }
 
 static bool read_all(uint8_t *buf, size_t n)
 {
     while (n > 0) {
-        ssize_t got = recv(client_fd, buf, n, 0);
+        long got = recv(client_socket, (char *)buf, (int)n, 0);
         if (got <= 0)
             return false;
         buf += got;
@@ -106,7 +173,7 @@ static bool read_all(uint8_t *buf, size_t n)
 static bool write_all(const uint8_t *buf, size_t n)
 {
     while (n > 0) {
-        ssize_t put = send(client_fd, buf, n, MSG_NOSIGNAL);
+        long put = send(client_socket, (const char *)buf, (int)n, MSG_NOSIGNAL);
         if (put <= 0)
             return false;
         buf += put;
@@ -138,21 +205,28 @@ static bool send_pin_changes(void)
     return true;
 }
 
+static bool wait_readable(Socket s)
+{
+    struct pollfd p = { .fd = s, .events = POLLIN };
+    return poll(&p, 1, POLL_TIMEOUT_MS) > 0;
+}
+
 static void accept_host(void)
 {
-    struct pollfd p = { .fd = listen_fd, .events = POLLIN };
-    if (poll(&p, 1, POLL_TIMEOUT_MS) <= 0)
+    if (!wait_readable(listen_socket))
         return;
     struct sockaddr_in from;
     socklen_t from_len = sizeof from;
-    client_fd = accept(listen_fd, (struct sockaddr *)&from, &from_len);
-    if (client_fd < 0) {
-        fprintf(stderr, "comm: accept: %s\n", strerror(errno));
+    client_socket = accept(listen_socket, (struct sockaddr *)&from, &from_len);
+    if (client_socket == NO_SOCKET) {
+        fprintf(stderr, "comm: accept: %s\n", socket_error());
         return;
     }
     int on = 1;
-    setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
-    printf("comm: host connected from %s\n", inet_ntoa(from.sin_addr));
+    setsockopt(client_socket, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
+    char address[INET_ADDRSTRLEN] = "?";
+    inet_ntop(AF_INET, &from.sin_addr, address, sizeof address);
+    printf("comm: host connected from %s\n", address);
     sent_irq = -1;
     sent_busy = -1;
     if (!send_pin_changes())
@@ -172,8 +246,7 @@ static void wait_spi_time(Uint64 start_ns, size_t n)
 
 static void serve_host(void)
 {
-    struct pollfd p = { .fd = client_fd, .events = POLLIN };
-    if (poll(&p, 1, POLL_TIMEOUT_MS) <= 0)
+    if (!wait_readable(client_socket))
         return;
 
     uint8_t header[HEADER_SIZE];
@@ -213,23 +286,26 @@ static void serve_host(void)
 
 void comm_poll(void)
 {
-    if (listen_fd < 0)
+    if (listen_socket == NO_SOCKET)
         return;
-    if (client_fd < 0)
+    if (client_socket == NO_SOCKET)
         accept_host();
     else
         serve_host();
-    if (client_fd < 0)
+    if (client_socket == NO_SOCKET)
         comm_core_run();   // commands keep running with no host connected
 }
 
 void comm_stop(void)
 {
-    if (client_fd >= 0)
-        close(client_fd);
-    if (listen_fd >= 0)
-        close(listen_fd);
-    client_fd = listen_fd = -1;
+    if (client_socket != NO_SOCKET)
+        close_socket(client_socket);
+    if (listen_socket != NO_SOCKET)
+        close_socket(listen_socket);
+    client_socket = listen_socket = NO_SOCKET;
+    if (sockets_started)
+        sockets_stop();
+    sockets_started = false;
     SDL_DestroyMutex(mutex);
     mutex = nullptr;
 }
