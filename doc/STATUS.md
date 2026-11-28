@@ -12,7 +12,7 @@
 - Task 10.2 done: reference-image helper `tests/reference.h` (`CHECK(reference_match(&fb, "name"))`), PNG references in `tests/reference/`, failure report PNGs, `make update-refs`.
 
 - Communication, first round (info query only, no framebuffer commands): shared core in `src/comm/` (receive queue with busy at 75%, dispatcher with info and no-op, event queue dropping the oldest, event stream), transports for test (`comm_test_transfer`), SDL (framed TCP on port 5550, SPI rate limit, `--no-spi-limit`), wasm (`Module.fortunaTransfer` in the page) and Pico 2 (SPI0 peripheral, mode 3, GP2–5); sysinfo for emulators and Pico 2 (tasks 5.1, 5.2); client library `client/` with `fc_info` and the event parser (11.1, partial); `tools/fortuna-host`, the new skeleton: runs every implemented command over `--tcp` (emulator) or `--spi` (Pi) (1.13). Cards start black; the SDL emulator prints each command. Tests in `tests/test_comm.c`; TCP and wasm checked by hand (Python client, headless Chromium).
-- Code review (2026-11-27): SPI queue size must be a power of two (static_assert); SDL emulator drops a host that stalls mid-message (2 s timeout); Pico overrun counters atomic; unknown bytes logged once per run; logging rule and shared emulator pieces in `DECISIONS.md`. Left for Andre: one shared startup function for the three `main`s (module structure).
+- Code review (2026-11-27): SPI queue size must be a power of two (static_assert); SDL emulator drops a host that stalls mid-message (2 s timeout); Pico overrun counters atomic; unknown bytes logged once per run; logging rule and shared emulator pieces in `DECISIONS.md`.
 
 ## Next
 
