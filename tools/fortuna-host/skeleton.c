@@ -127,7 +127,7 @@ static bool step_info(const Link *link)
 // info query afterwards confirms the card got through them.
 static bool step_picture(const Link *link)
 {
-    printf("\n== test picture (drawing commands 0x20-0x27)\n");
+    printf("\n== test picture (drawing commands 0x20-0x27, 0x2E)\n");
     uint8_t cmd[2048];
     uint8_t rx[sizeof cmd];
     int len = picture_build(cmd, sizeof cmd);
@@ -246,6 +246,34 @@ static bool step_modes(const Link *link)
     return true;
 }
 
+// Scroll (0x2E) live: the picture travels up, left, down and right, one
+// step per VSync (0x2C in single buffer waits for it), so it ends where it
+// started with black edges. The odd horizontal step takes the slowest path.
+static bool step_scroll(const Link *link)
+{
+    static const struct {
+        int16_t dx, dy;
+        const char *name;
+    } moves[] = {
+        { 0, 2, "up" }, { 3, 0, "left" }, { 0, -2, "down" }, { -3, 0, "right" },
+    };
+    enum { STEPS = 30 };
+    printf("\n== scroll (0x2E): %d steps up, left, down, right\n", STEPS);
+    for (size_t m = 0; m < sizeof moves / sizeof moves[0]; m++) {
+        uint8_t cmd[16];
+        int len = fc_scroll(cmd, sizeof cmd, moves[m].dx, moves[m].dy, 0);
+        len += fc_swap(cmd + len, sizeof cmd - (size_t)len);
+        printf("  %s, %d times\n", moves[m].name, STEPS);
+        print_bytes("send:", cmd, (size_t)len);
+        for (int i = 0; i < STEPS; i++) {
+            if (!send_commands(link, cmd, (size_t)len))
+                return false;
+            pause_seconds(BUFFERED_FRAME_SECONDS);   // don't run ahead of the VSync
+        }
+    }
+    return true;
+}
+
 static double now_seconds(void)
 {
     struct timespec t;
@@ -346,7 +374,7 @@ bool skeleton_run(const Link *link, int animate_seconds)
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    if (!step_picture(link) || !step_info(link))
+    if (!step_picture(link) || !step_info(link) || !step_scroll(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;

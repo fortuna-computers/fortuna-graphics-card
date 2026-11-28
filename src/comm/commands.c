@@ -99,6 +99,7 @@ static const Command commands[256] = {
     [0x26] = { .name = "circle", .param_len = 8, .run = cmd_circle },
     [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
+    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
     [0xFF] = { .name = "no-op", .run = cmd_noop },
 };
 

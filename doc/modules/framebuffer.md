@@ -24,7 +24,7 @@ Framebuffer design:
 - The mode switch runs on the output's side (`output_set_mode`), between two frames, so the video never reads freed memory.
 - A mode switch clears everything: uploaded images and fonts are removed from their slots (built-in fonts remain). This also keeps memory from fragmenting.
 - Terminal mode also draws into the framebuffer, at the resolution chosen in the setup menu, using the same drawing functions as graphics mode. The output module works the same in every mode. (A classic text mode rendered by the output would save memory but force every output to understand fonts.)
-- Scroll method: shifts the framebuffer contents horizontally and/or vertically (vertical = a single memory move), used by the terminal to scroll quickly. Also exposed as SPI command 0x2E.
+- Scroll (`fb_scroll(fb, dx, dy, bg)`, `src/framebuffer/scroll.c`): shifts the whole buffer being drawn, with command 0x2E's signs (positive dx = contents move left, positive dy = up); the exposed area is filled with `bg` through `fb_hline`, and offsets at or beyond the size fill everything. Vertical = one `memmove` of whole rows; horizontal moves each row (even dx = byte move, odd dx = half-byte shift of every byte). Used by the terminal to scroll quickly; also SPI command 0x2E.
 
 ## Related
 

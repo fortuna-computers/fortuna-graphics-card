@@ -1,5 +1,5 @@
 // The skeleton's test picture as SPI commands: 16 color bars, a white
-// border, a diagonal and a showcase of the drawing commands (0x20-0x27).
+// border, a diagonal and a showcase of the drawing commands (0x20-0x27, 0x2E scroll).
 // Shared by the host skeleton (sends it to the card) and tests/test_skeleton
 // (runs it through the test emulator and compares it with
 // tests/reference/skeleton.png).

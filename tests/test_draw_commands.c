@@ -1,4 +1,4 @@
-// Drawing commands 0x20-0x27 end to end: the client library builds the bytes,
+// Drawing commands 0x20-0x27 and 0x2E (scroll) end to end: the client library builds the bytes,
 // the test emulator runs them, and the result must equal the framebuffer
 // primitive called directly. Also: exact wire layout of each builder, list
 // commands streaming through a queue smaller than them, commands split
@@ -68,6 +68,8 @@ static void test_builder_bytes(void)
                     (const uint8_t[]){ 0x23, 2, 0, 1, 0, 2, 0, 3, 4, 0, 5, 0, 6 }, 13));
     CHECK(bytes_are(b, fc_polyline(b, sizeof b, pts, 2, 8, true),
                     (const uint8_t[]){ 0x25, 2, 0, 8, 1, 1, 0, 2, 0, 0xFF, 0xFF, 3, 0 }, 13));
+    CHECK(bytes_are(b, fc_scroll(b, sizeof b, -3, 0x0102, 6),
+                    (const uint8_t[]){ 0x2E, 0xFD, 0xFF, 2, 1, 6 }, 6));
 }
 
 static void test_builder_limits(void)
@@ -84,6 +86,7 @@ static void test_builder_limits(void)
     CHECK(fc_pixels(b, 12, pts, 2, 0) == 12);
     CHECK(fc_pixels_colored(b, 7, px, 1) == -1);
     CHECK(fc_polyline(b, 12, pts, 2, 0, false) == -1);
+    CHECK(fc_scroll(b, 5, 0, 0, 0) == -1);
     CHECK(fc_clear(nullptr, 10, 0) == -1);
     CHECK(fc_pixels(b, sizeof b, nullptr, 1, 0) == -1);
     CHECK(fc_pixels(b, sizeof b, nullptr, 0, 0) == 4);   // empty list is fine
@@ -130,6 +133,23 @@ static void test_rect(void)
     fb_rect(&expected, INT16_MIN, 10, UINT16_MAX, 5, 9);
     CHECK(same());
     CHECK(fb_get_pixel(&card, 0, 10) == 9);
+}
+
+// Scroll moves what earlier commands drew: same result as fb_scroll.
+static void test_scroll(void)
+{
+    reset();
+    uint8_t b[16];
+    send(b, fc_rect(b, sizeof b, 5, 5, 30, 20, 7, true));
+    send(b, fc_scroll(b, sizeof b, -3, 4, 2));
+    send(b, fc_scroll(b, sizeof b, 0, -1, 9));
+    fb_fill_rect(&expected, 5, 5, 30, 20, 7);
+    fb_scroll(&expected, -3, 4, 2);
+    fb_scroll(&expected, 0, -1, 9);
+    CHECK(same());
+    CHECK(fb_get_pixel(&card, 8, 2) == 7);   // (5, 5) moved right 3, up 4, down 1
+    CHECK(fb_get_pixel(&card, 0, 10) == 2);
+    CHECK(fb_get_pixel(&card, 10, 0) == 9);
 }
 
 static void test_circle(void)
@@ -307,6 +327,7 @@ int main(void)
     test_line();
     test_rect();
     test_circle();
+    test_scroll();
     test_pixel_lists();
     test_polyline_and_polygon();
     test_list_larger_than_queue();

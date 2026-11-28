@@ -124,3 +124,8 @@ void cmd_swap(Framebuffer *fb, const uint8_t *params)
     (void)params;
     fb_request_swap(fb);
 }
+
+void cmd_scroll(Framebuffer *fb, const uint8_t *params)
+{
+    fb_scroll(fb, get_i16(&params[0]), get_i16(&params[2]), params[4]);
+}

@@ -97,6 +97,10 @@
       doc: "Rectangle with its top-left corner at (x, y); width or height 0 draws nothing." },
     { name: "Swap buffers", opcode: 0x2C, fn: "fc_swap", params: [],
       doc: "Double buffer: shows what was drawn at the next VSync; later commands wait for it. Single buffer: just waits for the VSync." },
+    { name: "Scroll", opcode: 0x2E, fn: "fc_scroll",
+      params: [{ name: "dx", type: "i16", default: 0 }, { name: "dy", type: "i16", default: 16 },
+               { name: "color", type: "u8", default: 0 }],
+      doc: "Moves the screen's contents: positive dx = left, positive dy = up; the exposed area gets color. Vertical is fastest, an odd dx slowest." },
   ];
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };

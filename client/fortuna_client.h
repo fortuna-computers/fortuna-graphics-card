@@ -71,6 +71,11 @@ int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint
 // waits for the VSync, so drawing right after it does not tear.
 int fc_swap(uint8_t *buf, size_t max);
 
+// Scroll (0x2E): moves the whole screen's contents by (dx, dy); positive dx
+// moves them left, positive dy up. The exposed area gets color. Vertical
+// scrolling is the fastest; horizontal is slower, an odd dx slower still.
+int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
+
 // ---- Events --------------------------------------------------------------
 
 typedef enum {

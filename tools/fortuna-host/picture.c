@@ -32,6 +32,12 @@ int picture_build(uint8_t *buf, size_t max)
     const int16_t w = PICTURE_WIDTH, h = PICTURE_HEIGHT;
 
     ADD(fc_clear, 0);
+    // Scroll (0x2E): a ringed disc drawn at (73, 300), then the screen moved
+    // 13 right (odd: half-byte shift) and 120 down, so it shows in the
+    // bottom-left corner, under the diagonal, at (60, 420).
+    ADD(fc_circle, 73, 300, 20, 12, true);
+    ADD(fc_rect, 49, 276, 49, 49, 15, false);
+    ADD(fc_scroll, -13, -120, 0);
     const int16_t bar = w / 16;
     for (int16_t color = 0; color < 16; color++)
         ADD(fc_rect, (int16_t)(color * bar), 0, bar, h / 2, (uint8_t)color, true);

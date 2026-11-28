@@ -165,3 +165,11 @@ void fb_polyline(Framebuffer *fb, const FbPoint *points, int count, uint8_t colo
 // Filled polygon, even-odd rule; the last point joins the first. Returns
 // false and draws nothing when count > FB_MAX_POLYGON_POINTS.
 bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t color);
+
+// Scroll (src/framebuffer/scroll.c): moves the contents of the buffer being
+// drawn, with command 0x2E's signs: positive dx moves them left, positive dy
+// up (negative: right, down). The exposed area is filled with bg; offsets at
+// or beyond the framebuffer size fill everything. Vertical scrolling is one
+// memory move; horizontal moves each row, and an odd dx also shifts every
+// byte by half a byte, so it is the slowest.
+void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg);

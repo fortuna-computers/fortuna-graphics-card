@@ -140,6 +140,15 @@ int fc_swap(uint8_t *buf, size_t max)
     return put_bytes(buf, max, (const uint8_t[]){ 0x2C }, 1);
 }
 
+int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color)
+{
+    uint8_t cmd[6] = { 0x2E };
+    uint8_t *p = put_i16(&cmd[1], dx);
+    p = put_i16(p, dy);
+    *p = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 // Total size of an event from its first byte; 0 = type not supported.
 static size_t event_size(uint8_t header)
 {
