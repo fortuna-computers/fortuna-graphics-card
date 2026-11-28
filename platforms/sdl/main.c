@@ -2,9 +2,11 @@
 // window there); a second thread plays Core 0 (communication and drawing).
 //
 // Starts with a black screen and waits for a host (e.g. fortuna-host --tcp).
-// Prints every command it runs unless --quiet.
+// Prints every command it runs unless --quiet. Runs at about the Pico's
+// speed: SPI at --spi-hz (default 1 MHz, the bench default) and drawing time
+// per pixel; --no-spi-limit runs everything at PC speed.
 //
-//   fortuna-sdl [--port N] [--no-spi-limit] [--quiet]
+//   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
@@ -30,13 +32,22 @@ static int core0_main(void *unused)
 static bool parse_args(int argc, char **argv)
 {
     uint16_t port = COMM_TCP_DEFAULT_PORT;
-    bool rate_limit = true;
+    bool timing = true;
+    uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
     bool trace = true;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-spi-limit") == 0) {
-            rate_limit = false;
+            timing = false;
         } else if (strcmp(argv[i], "--quiet") == 0) {
             trace = false;
+        } else if (strcmp(argv[i], "--spi-hz") == 0 && i + 1 < argc) {
+            char *end;
+            unsigned long n = strtoul(argv[++i], &end, 10);
+            if (*end != '\0' || n < 1000 || n > 100000000) {
+                fprintf(stderr, "fortuna: bad SPI clock '%s' (1000..100000000 Hz)\n", argv[i]);
+                return false;
+            }
+            spi_hz = (uint32_t)n;
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             char *end;
             long n = strtol(argv[++i], &end, 10);
@@ -46,11 +57,11 @@ static bool parse_args(int argc, char **argv)
             }
             port = (uint16_t)n;
         } else {
-            fprintf(stderr, "usage: fortuna-sdl [--port N] [--no-spi-limit] [--quiet]\n");
+            fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet]\n");
             return false;
         }
     }
-    comm_sdl_configure(port, rate_limit);
+    comm_sdl_configure(port, timing, spi_hz);
     dispatch_set_trace(trace);
     return true;
 }

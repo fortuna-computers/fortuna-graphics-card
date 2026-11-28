@@ -24,6 +24,11 @@ enum {
 
 #define COMM_TCP_DEFAULT_PORT 5550
 
-// Call before comm_init. rate_limit: delay each SPI reply as long as the
-// real SPI clock would take (on by default).
-void comm_sdl_configure(uint16_t port, bool rate_limit);
+// The bench host's default SPI clock (fortuna-host --spi), so the emulator
+// runs at the speed the card is used at.
+#define COMM_SDL_DEFAULT_SPI_HZ 1000000u
+
+// Call before comm_init. timing: run at the Pico's speed (on by default):
+// each SPI message takes as long as spi_hz would, and drawing takes as long
+// as the Pico would (a cost per pixel). Off: everything at PC speed.
+void comm_sdl_configure(uint16_t port, bool timing, uint32_t spi_hz);

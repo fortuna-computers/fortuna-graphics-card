@@ -6,7 +6,9 @@ add_library(fortuna_framebuffer STATIC
     framebuffer/primitives.c
     framebuffer/palette.c)
 target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(fortuna_framebuffer PUBLIC FORTUNA_BPP=${FORTUNA_BPP})
+target_compile_definitions(fortuna_framebuffer PUBLIC
+    FORTUNA_BPP=${FORTUNA_BPP}
+    FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
 
 # Shared part of the communication module. An object library, so its objects

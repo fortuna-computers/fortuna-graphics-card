@@ -17,6 +17,10 @@ if (NOT FORTUNA_BPP STREQUAL "4")
     message(FATAL_ERROR "FORTUNA_BPP=${FORTUNA_BPP} is not supported (only 4)")
 endif ()
 
+# Count pixels drawn, for the visual emulator's model of the Pico's drawing
+# time. The Pico project turns it off: the real card needs no model.
+option(FORTUNA_WORK_COUNTERS "Count pixels drawn (emulator timing model)" ON)
+
 # Communication queues (doc/modules/communication.md).
 set(FORTUNA_SPI_QUEUE_SIZE 8192 CACHE STRING "SPI receive queue size in bytes")
 set(FORTUNA_EVENT_QUEUE_SIZE 64 CACHE STRING "Event queue size in events")

@@ -46,6 +46,8 @@ void fb_hline(Framebuffer *fb, int16_t x, int16_t y, int16_t len, uint8_t color)
         fb_set_pixel(fb, (int16_t)first++, y, color);
     if (end % 2 == 1)
         fb_set_pixel(fb, (int16_t)--end, y, color);
-    if (first < end)
+    if (first < end) {
         memset(&row[first / 2], (color & 0x0F) * 0x11, (size_t)(end - first) / 2);
+        fb_count_pixels(fb, (uint64_t)(end - first));
+    }
 }

@@ -11,6 +11,7 @@ pico_sdk_init()
 
 set(FORTUNA_ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
 set(FORTUNA_SRC ${FORTUNA_ROOT}/src)
+set(FORTUNA_WORK_COUNTERS OFF)   # only the emulators model drawing time
 include(${FORTUNA_ROOT}/cmake/fortuna.cmake)
 # The SDK's sources use GNU extensions (asm). Our own code still gets
 # -Wpedantic, which flags them.

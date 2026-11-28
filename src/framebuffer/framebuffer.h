@@ -21,6 +21,11 @@ typedef struct {
     int16_t height;
     int stride;        // bytes per row
     uint8_t *pixels;
+#if FORTUNA_WORK_COUNTERS
+    // Pixels written so far; the visual emulator turns it into the time the
+    // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.
+    uint64_t pixels_drawn;
+#endif
 } Framebuffer;
 
 // Allocates a cleared (color 0) framebuffer. Returns false on bad size or
@@ -33,10 +38,22 @@ static inline bool fb_inside(const Framebuffer *fb, int x, int y)
     return x >= 0 && y >= 0 && x < fb->width && y < fb->height;
 }
 
+// Adds n written pixels to the work counter, when the build counts them.
+static inline void fb_count_pixels(Framebuffer *fb, uint64_t n)
+{
+#if FORTUNA_WORK_COUNTERS
+    fb->pixels_drawn += n;
+#else
+    (void)fb;
+    (void)n;
+#endif
+}
+
 static inline void fb_set_pixel(Framebuffer *fb, int16_t x, int16_t y, uint8_t color)
 {
     if (!fb_inside(fb, x, y))
         return;
+    fb_count_pixels(fb, 1);
     color &= 0x0F;
     uint8_t *byte = &fb->pixels[y * fb->stride + x / 2];
     if (x % 2 == 0)

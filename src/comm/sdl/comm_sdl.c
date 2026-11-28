@@ -12,7 +12,6 @@
 #include "comm/comm_core.h"
 #include "comm/comm_lock.h"
 #include "comm_sdl.h"
-#include "sysinfo/sysinfo.h"
 
 #include <SDL3/SDL.h>
 
@@ -107,8 +106,22 @@ enum {
     MAX_PAYLOAD = 0xFFFF,
 };
 
+// Pico drawing time per pixel written. Measured on the bench (2026-11-28):
+// the skeleton animation (about 27,600 pixels and 240 bytes per frame) kept
+// up with SPI at 1.7 MHz, so at most ~885 frames/s, i.e. ~40 ns per pixel.
+// An upper bound and a rough one: per-command costs are not modeled.
+enum { CARD_NS_PER_PIXEL = 40 };
+
 static uint16_t port = COMM_TCP_DEFAULT_PORT;
-static bool rate_limit = true;
+static bool timing = true;
+static uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
+
+static Framebuffer *target;
+// When the emulated Core 0 finishes the commands run so far (SDL ticks, ns).
+// Drawing overlaps the next SPI message, as on the card; the host waits only
+// when drawing falls behind (as if it obeyed the busy pin perfectly, so the
+// emulator never drops bytes for being slow).
+static Uint64 core0_free_ns;
 
 static SDL_Mutex *mutex;
 static bool sockets_started;
@@ -120,10 +133,11 @@ static int sent_busy = -1;
 static uint8_t mosi[MAX_PAYLOAD];
 static uint8_t miso[HEADER_SIZE + MAX_PAYLOAD];
 
-void comm_sdl_configure(uint16_t new_port, bool new_rate_limit)
+void comm_sdl_configure(uint16_t new_port, bool new_timing, uint32_t new_spi_hz)
 {
     port = new_port;
-    rate_limit = new_rate_limit;
+    timing = new_timing;
+    spi_hz = new_spi_hz;
 }
 
 void comm_lock(void)
@@ -140,6 +154,7 @@ bool comm_init(Framebuffer *fb)
 {
     if (!comm_core_init(fb))
         return false;
+    target = fb;
     mutex = SDL_CreateMutex();
     if (mutex == nullptr) {
         fprintf(stderr, "comm: cannot create mutex: %s\n", SDL_GetError());
@@ -168,7 +183,11 @@ bool comm_init(Framebuffer *fb)
         listen_socket = NO_SOCKET;
         return false;
     }
-    printf("comm: listening on TCP port %u (SPI rate limit %s)\n", port, rate_limit ? "on" : "off");
+    if (timing)
+        printf("comm: listening on TCP port %u (Pico timing: SPI %lu Hz, %d ns per pixel)\n", port,
+               (unsigned long)spi_hz, CARD_NS_PER_PIXEL);
+    else
+        printf("comm: listening on TCP port %u (no timing: PC speed)\n", port);
     return true;
 }
 
@@ -255,15 +274,22 @@ static void accept_host(void)
         disconnect("write failed");
 }
 
-// Sleeps until n bytes would have taken at the card's SPI clock.
-static void wait_spi_time(Uint64 start_ns, size_t n)
+static void wait_until(Uint64 deadline_ns)
 {
-    SysInfo info;
-    sysinfo_get(&info);
-    Uint64 spi_ns = (Uint64)n * 8 * 1000 / info.max_spi_clock_mhz;
-    Uint64 elapsed = SDL_GetTicksNS() - start_ns;
-    if (elapsed < spi_ns)
-        SDL_DelayPrecise(spi_ns - elapsed);
+    Uint64 now = SDL_GetTicksNS();
+    if (now < deadline_ns)
+        SDL_DelayPrecise(deadline_ns - now);
+}
+
+// Runs the waiting commands and books the time the Pico would spend drawing
+// them on the emulated Core 0.
+static void run_commands(void)
+{
+    uint64_t before = target->pixels_drawn;
+    comm_core_run();
+    Uint64 cost = (target->pixels_drawn - before) * CARD_NS_PER_PIXEL;
+    Uint64 now = SDL_GetTicksNS();
+    core0_free_ns = (core0_free_ns > now ? core0_free_ns : now) + cost;
 }
 
 static void serve_host(void)
@@ -292,16 +318,20 @@ static void serve_host(void)
         miso[i] = comm_spi_exchange(mosi[i]);
         // On the card, Core 0 runs commands while bytes keep arriving.
         if (comm_busy())
-            comm_core_run();
+            run_commands();
     }
-    if (rate_limit)
-        wait_spi_time(start, len);
+    // The message takes its SPI time, and longer if Core 0 is still drawing
+    // earlier commands.
+    if (timing) {
+        Uint64 spi_end = start + (Uint64)len * 8 * 1000000000u / spi_hz;
+        wait_until(spi_end > core0_free_ns ? spi_end : core0_free_ns);
+    }
     // Busy may have risen while the bytes came in; report it before the reply.
     if (!send_pin_changes() || !send_message(COMM_TCP_SPI, miso, len)) {
         disconnect("write failed");
         return;
     }
-    comm_core_run();
+    run_commands();
     if (!send_pin_changes())
         disconnect("write failed");
 }
