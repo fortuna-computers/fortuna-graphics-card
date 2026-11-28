@@ -70,6 +70,11 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
         fprintf(stderr, "comm: mode switch rejected: reserved resolution %u\n", resolution);
         return;
     }
+    if ((output_resolutions() & 1u << resolution) == 0) {
+        fprintf(stderr, "comm: mode switch rejected: the output cannot show %s\n",
+                resolution_names[resolution]);
+        return;
+    }
     bool double_buffer = mode == MODE_DOUBLE;
     if (output_set_mode((FbResolution)resolution, double_buffer))
         printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],

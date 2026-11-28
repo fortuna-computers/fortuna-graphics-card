@@ -248,6 +248,11 @@ static void core1_entry(void)
     }
 }
 
+uint8_t output_resolutions(void)
+{
+    return (1u << FB_RES_COUNT) - 1;   // all of them; the signal is always 640x480@60
+}
+
 bool output_start(Framebuffer *new_fb)
 {
     if (new_fb->resolution == FB_RES_CUSTOM) {
@@ -304,4 +309,14 @@ void output_stop(void)
     pio_set_sm_mask_enabled(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM) | (1u << RGB_SM), false);
     multicore_reset_core1();
     fb = nullptr;
+}
+
+// No buzzer yet (task 3.8): say so once, so a chatty terminal can't flood the log.
+void output_bell(void)
+{
+    static bool logged;
+    if (!logged) {
+        printf("output: bell (no buzzer until task 3.8; further bells not logged)\n");
+        logged = true;
+    }
 }

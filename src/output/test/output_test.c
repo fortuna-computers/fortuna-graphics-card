@@ -1,7 +1,7 @@
 // Output for the test emulator: headless, nothing is shown; the test captures
 // the framebuffer on screen with output_test_save_png / output_test_save_hex.
 // Single-threaded, so a mode switch happens at once, and each output_frame
-// call is one VSync.
+// call is one VSync. The bell only counts its calls.
 #include "output/output.h"
 #include "output_test.h"
 
@@ -14,11 +14,18 @@
 
 static Framebuffer *shown;
 static uint32_t vsyncs;
+static int bells;
+
+uint8_t output_resolutions(void)
+{
+    return (1u << FB_RES_COUNT) - 1;   // all of them
+}
 
 bool output_start(Framebuffer *fb)
 {
     shown = fb;
     vsyncs = 0;
+    bells = 0;
     return true;
 }
 
@@ -42,6 +49,16 @@ bool output_frame(void)
 void output_stop(void)
 {
     shown = nullptr;
+}
+
+void output_bell(void)
+{
+    bells++;
+}
+
+int output_test_bell_count(void)
+{
+    return bells;
 }
 
 bool output_test_save_png(const char *path)

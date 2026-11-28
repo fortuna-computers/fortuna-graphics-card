@@ -4,6 +4,8 @@
 // block describe the heap, since that is what uploads and buffers come from.
 #include "sysinfo/sysinfo.h"
 
+#include "output/output.h"
+
 #include <hardware/regs/addressmap.h>
 
 #include <malloc.h>
@@ -44,8 +46,8 @@ void sysinfo_get(SysInfo *info)
         .largest_free_block = largest_free_block(available),
         // 640x480 double buffer (300 KB) fits in the 520 KB with nothing uploaded; a mode
         // switch that no longer fits is rejected.
-        .resolutions_single = SYSINFO_RES_ALL,
-        .resolutions_double = SYSINFO_RES_ALL,
+        .resolutions_single = output_resolutions(),
+        .resolutions_double = output_resolutions(),
         .keyboard_connected = false,                 // until task 2
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_VGA,

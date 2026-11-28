@@ -7,6 +7,9 @@
 //
 // A mode switch asked for by the Core 0 thread is carried out here, between
 // two frames, while that thread waits.
+//
+// The bell is a square wave through SDL audio; with no audio device the
+// emulator runs silent (logged once at start).
 #include "output/output.h"
 
 #include "framebuffer/palette.h"
@@ -27,6 +30,10 @@ static uint8_t *rgba;          // framebuffer converted for the texture, sized f
 static Uint64 next_frame_ns;
 static bool paced_by_display;  // vsync on a ~60 Hz monitor: no timer needed
 static SDL_AtomicInt vsyncs;
+
+enum { BELL_RATE = 48000, BELL_HZ = 880, BELL_MS = 100 };
+static SDL_AudioStream *bell_stream;   // null without audio
+static float bell_wave[BELL_RATE * BELL_MS / 1000];
 
 // Mode switch handed from Core 0 to the frame loop.
 static SDL_Mutex *mode_lock;
@@ -69,6 +76,39 @@ static void start_vsync(void)
            paced_by_display ? "frames paced by the monitor" : "frames paced by a 60 Hz timer");
 }
 
+uint8_t output_resolutions(void)
+{
+    return (1u << FB_RES_COUNT) - 1;   // all of them, like the Pico 2
+}
+
+static void start_bell(void)
+{
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "output: no audio, the bell is silent: %s\n", SDL_GetError());
+        return;
+    }
+    const SDL_AudioSpec spec = { .format = SDL_AUDIO_F32, .channels = 1, .freq = BELL_RATE };
+    bell_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
+                                            nullptr);
+    if (bell_stream == nullptr) {
+        fprintf(stderr, "output: no audio device, the bell is silent: %s\n", SDL_GetError());
+        return;
+    }
+    int half_period = BELL_RATE / BELL_HZ / 2;
+    for (int i = 0; i < (int)SDL_arraysize(bell_wave); i++)
+        bell_wave[i] = (i / half_period) % 2 == 0 ? 0.1f : -0.1f;
+    SDL_ResumeAudioStreamDevice(bell_stream);
+}
+
+// Audio streams lock themselves, so the Core 0 thread may ring it.
+void output_bell(void)
+{
+    if (bell_stream == nullptr)
+        return;
+    SDL_ClearAudioStream(bell_stream);   // a beep in progress starts over
+    SDL_PutAudioStreamData(bell_stream, bell_wave, sizeof bell_wave);
+}
+
 bool output_start(Framebuffer *fb)
 {
     shown = fb;
@@ -89,6 +129,7 @@ bool output_start(Framebuffer *fb)
     SDL_SetRenderLogicalPresentation(renderer, SCREEN_WIDTH, SCREEN_HEIGHT,
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
     start_vsync();
+    start_bell();
     mode_lock = SDL_CreateMutex();
     mode_done = SDL_CreateCondition();
     rgba = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
@@ -204,6 +245,8 @@ void output_stop(void)
     mode_lock = nullptr;
     free(rgba);
     rgba = nullptr;
+    SDL_DestroyAudioStream(bell_stream);
+    bell_stream = nullptr;
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

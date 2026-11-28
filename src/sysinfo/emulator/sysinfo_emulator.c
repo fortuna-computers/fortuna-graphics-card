@@ -5,6 +5,8 @@
 // starting mode (640x480, single buffer), whatever mode runs now.
 #include "sysinfo/sysinfo.h"
 
+#include "output/output.h"
+
 enum {
     PICO2_RAM = 520 * 1024,
     EMULATED_FIRMWARE = 32 * 1024,   // rough static data + stacks of the Pico build
@@ -18,8 +20,8 @@ void sysinfo_get(SysInfo *info)
         .total_memory = PICO2_RAM,
         .available_memory = EMULATED_FREE,
         .largest_free_block = EMULATED_FREE,
-        .resolutions_single = SYSINFO_RES_ALL,
-        .resolutions_double = SYSINFO_RES_ALL,   // like the Pico 2
+        .resolutions_single = output_resolutions(),
+        .resolutions_double = output_resolutions(),   // like the Pico 2
         .keyboard_connected = false,   // until the input module (task 2)
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_EMULATOR,

@@ -5,12 +5,11 @@
 
 #include <stdint.h>
 
-// Bits of resolutions_single / resolutions_double.
+// Bits of resolutions_single / resolutions_double (bit r = FbResolution r).
 enum {
     SYSINFO_RES_640X480 = 1 << 0,
     SYSINFO_RES_640X240 = 1 << 1,
     SYSINFO_RES_320X240 = 1 << 2,
-    SYSINFO_RES_ALL = SYSINFO_RES_640X480 | SYSINFO_RES_640X240 | SYSINFO_RES_320X240,
 };
 
 enum {

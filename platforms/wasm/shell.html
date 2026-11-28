@@ -43,6 +43,10 @@
     <button id="send" disabled>Send</button>
   </section>
   <section>
+    <h2>Output</h2>
+    <button id="bell" disabled title="output_bell(): the audible bell the terminal will ring">Bell</button>
+  </section>
+  <section>
     <h2>Log</h2>
     <pre id="events"></pre>
   </section>
@@ -265,6 +269,8 @@
     $("command").addEventListener("change", showCommand);
     $("send").addEventListener("click", send);
     $("send").disabled = false;
+    $("bell").addEventListener("click", () => Module._output_bell());
+    $("bell").disabled = false;
     showCommand();
     setInterval(readEvents, 50);   // events the card queues by itself (input, later)
   }

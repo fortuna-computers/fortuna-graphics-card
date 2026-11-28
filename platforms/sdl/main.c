@@ -4,9 +4,10 @@
 // Starts with a black screen and waits for a host (e.g. fortuna-host --tcp).
 // Prints every command it runs unless --quiet. Runs at about the Pico's
 // speed: SPI at --spi-hz (default 1 MHz, the bench default) and drawing time
-// per pixel; --no-spi-limit runs everything at PC speed.
+// per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
+// audible bell once at start, to check the sound.
 //
-//   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet]
+//   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] [--bell]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
@@ -20,6 +21,7 @@
 #include <string.h>
 
 static SDL_AtomicInt quit;
+static bool bell_at_start;
 
 static int core0_main(void *unused)
 {
@@ -40,6 +42,8 @@ static bool parse_args(int argc, char **argv)
             timing = false;
         } else if (strcmp(argv[i], "--quiet") == 0) {
             trace = false;
+        } else if (strcmp(argv[i], "--bell") == 0) {
+            bell_at_start = true;
         } else if (strcmp(argv[i], "--spi-hz") == 0 && i + 1 < argc) {
             char *end;
             unsigned long n = strtoul(argv[++i], &end, 10);
@@ -57,7 +61,8 @@ static bool parse_args(int argc, char **argv)
             }
             port = (uint16_t)n;
         } else {
-            fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet]\n");
+            fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] "
+                            "[--bell]\n");
             return false;
         }
     }
@@ -81,6 +86,8 @@ int main(int argc, char **argv)
         fb_free(&fb);
         return EXIT_FAILURE;
     }
+    if (bell_at_start)
+        output_bell();
     if (!comm_init(&fb)) {
         output_stop();
         fb_free(&fb);

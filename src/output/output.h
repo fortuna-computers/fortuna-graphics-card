@@ -5,14 +5,16 @@
 // only thread in the test and WebAssembly builds). At each VSync, the start
 // of vertical blanking, it calls fb_vsync on the framebuffer it shows, which
 // carries out a requested buffer swap.
-//
-// Still provisional (task 3.1): supported resolutions and the bell; see
-// doc/OPEN_QUESTIONS.md.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
 
 #include <stdint.h>
+
+// Resolutions this output can show: bit r set = FbResolution r (the same
+// bits as the info query's resolution capabilities). Fixed per platform;
+// callable any time, even before output_start.
+uint8_t output_resolutions(void);
 
 // Starts showing fb at its current mode; fb must outlive the output. Returns
 // false (after logging why) if the output cannot start.
@@ -29,7 +31,14 @@ uint32_t output_vsync_count(void);
 
 // The output's frame loop, on Core 1: shows the current frame and waits for
 // the next one (~60 Hz). Returns false when the user asked to quit. The test
-// emulator has no clock: each call there is one VSync.
+// emulator has no clock: each call there is one VSync. On the Pico 2 the
+// video runs by itself on core 1 and nothing needs to call it.
 bool output_frame(void);
 
+// Stops the video and frees what output_start took; fb is left alone.
 void output_stop(void);
+
+// Audible bell: starts a short beep (~100 ms) and returns at once; a call
+// during a beep starts it over. Any core may call it. (The visual bell is
+// drawn by the terminal, not here.)
+void output_bell(void);
