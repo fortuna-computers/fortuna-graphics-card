@@ -7,7 +7,7 @@
 #   make          build build/$(BOARD)/fortuna.elf (and .uf2/.bin)
 #   make check    verify the Pi can talk to the chip over SWD (writes nothing)
 #   make flash    program the flash over SWD (and run the new firmware)
-#   make serial   serial terminal on the USB port (picocom, Ctrl-A Ctrl-X exits)
+#   make log      show the firmware's printf output (RTT over SWD, Ctrl-C exits)
 #   make uart     serial terminal on the Pi's UART pins (GPIO14/15)
 #   make size     show memory usage
 #   make reset    reset the chip over SWD
@@ -42,25 +42,24 @@ SWD_SPEED    = 1000
 OPENOCD      = openocd -f interface/raspberrypi-swd.cfg -f target/$(CHIP).cfg \
                -c "adapter speed $(SWD_SPEED)"
 
-# --- USB serial terminal -----------------------------------------------------
-# The firmware's printf appears as a USB CDC serial port; the baud rate is
-# irrelevant. By default the port is found by its stable name in
-# /dev/serial/by-id (any Pico model; the first one if several are connected),
-# which does not depend on the ttyACM number. Set PORT to force a device, e.g.
-#   make serial PORT=/dev/ttyACM1
-# The port disappears while the chip reboots, so `make serial` waits for it.
-PORT         =
-PORT_GLOB    = /dev/serial/by-id/usb-Raspberry_Pi_Pico*
+# --- Log (RTT) ----------------------------------------------------------------
+# printf goes to a SEGGER RTT buffer in the chip's RAM; OpenOCD finds it by
+# scanning RAM for its "SEGGER RTT" id and serves it on a local TCP port, which
+# nc prints. Works while the firmware runs (no halt). The scan covers all of
+# the RP2350's 520 KB SRAM.
+RTT_RAM      = 0x20000000 0x82000
+RTT_PORT     = 19021
 BAUD         = 115200
 
 # --- Pi UART -----------------------------------------------------------------
 # `make uart` talks to the Pico's UART0 (GP0 = TX, GP1 = RX) through the Pi's
-# own UART (TXD = GPIO14, RXD = GPIO15), instead of the USB port. Same BAUD.
+# own UART (TXD = GPIO14, RXD = GPIO15). The firmware prints nothing there; it
+# is for terminal mode (task 9).
 UART_DEV     = /dev/serial0
 
 # ---------------------------------------------------------------------------
 
-.PHONY: all bear check flash serial uart size reset clean distclean
+.PHONY: all bear check flash log uart size reset clean distclean
 
 all:
 	cmake -S . -B $(BUILD_DIR) -G Ninja -DPICO_BOARD=$(BOARD)
@@ -84,15 +83,16 @@ check:
 flash: all
 	$(OPENOCD) -c "program $(ELF) verify; reset halt; resume; exit"
 
-serial:
-	@p="$(PORT)"; echo -n "Waiting for the Pico's serial port..."; \
-	for i in $$(seq 50); do \
-	    [ -n "$(PORT)" ] || p=$$(ls $(PORT_GLOB) 2>/dev/null | head -n1); \
-	    [ -c "$$p" ] && break; sleep 0.2; \
-	done; \
-	[ -c "$$p" ] || { echo " not found"; exit 1; }; \
-	echo " $$p (Ctrl-A Ctrl-X to quit)"; sleep 0.3; \
-	exec picocom -b $(BAUD) --imap lfcrlf "$$p"
+# OpenOCD runs in the background; stopping nc (Ctrl-C) stops it too.
+log:
+	@$(OPENOCD) -c "init; rtt setup $(RTT_RAM) {SEGGER RTT}; rtt start; \
+	    rtt server start $(RTT_PORT) 0" >$(BUILD_DIR)/openocd-rtt.log 2>&1 & \
+	pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; \
+	for i in $$(seq 30); do nc -z localhost $(RTT_PORT) 2>/dev/null && break; sleep 0.2; done; \
+	nc -z localhost $(RTT_PORT) 2>/dev/null \
+	    || { echo "RTT not available, see $(BUILD_DIR)/openocd-rtt.log"; exit 1; }; \
+	echo "Pico log (RTT on port $(RTT_PORT)), Ctrl-C to quit"; \
+	nc localhost $(RTT_PORT)
 
 uart:
 	@echo "Pi UART on $(UART_DEV) at $(BAUD) baud. Press Ctrl-A Ctrl-X to quit."

@@ -37,8 +37,10 @@ foreach (program hsync vsync rgb640)
     pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)
 endforeach ()
 
-# printf goes to USB (CDC serial: make serial) and UART0 on GP0/GP1 (make uart).
-pico_enable_stdio_usb(fortuna 1)
-pico_enable_stdio_uart(fortuna 1)
+# printf goes to RTT over the SWD wire (make log), never to the UART (VT220
+# terminal) or USB (keyboard/mouse host): see doc/DECISIONS.md.
+pico_enable_stdio_usb(fortuna 0)
+pico_enable_stdio_uart(fortuna 0)
+pico_enable_stdio_rtt(fortuna 1)
 
 pico_add_extra_outputs(fortuna)   # .uf2, .bin, .map

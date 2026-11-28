@@ -18,5 +18,4 @@
 - Andre picks the next task.
 - On the bench Pi (Pico code is not built on the PC: no Pico SDK here): `make flash`, then `make host` and `build/host/tools/fortuna-host --spi` (spidev must be enabled). Then raise `--speed` towards 10000000. If it works, tick 1.2, 1.13, 5.1, 5.2. Still open in this round: busy pin (1.4, pin not assigned), VSync message (1.10, task 3), 1.7 and 11.1 grow with each command.
 - On the bench Pi: rebuild the Pico 2 firmware (framebuffer.h, the new `primitives.c` and `cmake/fortuna.cmake` changed; only sdl/test/wasm were built on the PC), then check the new skeleton picture on the monitor.
-- The Pico firmware has USB stdio on; it goes away when TinyUSB host mode arrives (task 2), leaving UART0 stdio.
 - Playwright's Chrome is not installed on the PC machine (`npx playwright install chrome`); headless system Chromium works meanwhile.

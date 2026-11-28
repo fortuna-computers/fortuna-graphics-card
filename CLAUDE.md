@@ -81,7 +81,7 @@ Pico 2 (on the bench Pi; Pico SDK in `~/pico/pico-sdk`): a separate Pico SDK pro
 make          # build build/pico2/fortuna.elf (.uf2, .bin)
 make check    # check the SWD connection (writes nothing)
 make flash    # build, program over SWD, run
-make serial   # USB serial console (printf); make uart = Pi UART pins
+make log      # printf output, RTT over SWD (not while flashing); make uart = Pi UART pins
 ```
 
 The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit).
