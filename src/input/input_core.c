@@ -31,6 +31,8 @@ void input_core_init(Framebuffer *fb)
     atomic_store(&tail, 0);
     atomic_store(&dropped, 0);
     atomic_store(&mouse_connected, false);
+    if (fb != nullptr)
+        fb_pointer_set_mouse(fb, false);
 }
 
 static void push(InputEvent ev)
@@ -95,6 +97,8 @@ void input_mouse_connected(bool connected)
 {
     if (!connected && pointer_fb != nullptr)
         update_buttons(0);
+    if (pointer_fb != nullptr)
+        fb_pointer_set_mouse(pointer_fb, connected);
     atomic_store_explicit(&mouse_connected, connected, memory_order_relaxed);
 }
 

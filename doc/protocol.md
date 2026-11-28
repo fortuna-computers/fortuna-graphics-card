@@ -108,14 +108,15 @@ The text command always draws a single line: line breaks are not interpreted and
 
 ### Mouse pointer
 
-- Special command 0xF2: show or hide the pointer (1 byte: 0 = hide, 1 = show). Position is updated automatically by the card, which reads the mouse directly; the image is fixed.
+- The pointer is shown by default whenever a mouse is connected (it appears and disappears with hot-plug).
+- Special command 0xF2: show or hide the pointer (1 byte: 0 = hide, 1 = show). A hidden pointer stays hidden across hot-plug and mode switches until shown again. Position is updated automatically by the card, which reads the mouse directly; the image is fixed.
 
 ### Special commands
 
 - **Demo (0xF0)**: runs an on-screen demo that showcases the card and also serves as API documentation. Runs on the card itself; multiple pages navigated with Page Up and Page Down on the card's keyboard. First pages: a visual showcase. Following pages: a few commands per page, each with its format and a drawing made with it below. The demo runs until the card is reset: there is no command or key to leave it.
 - **No-op (0xFF)**: does nothing. Used on SPI when the host needs to read a response and has no command to send: it sends 0xFF repeatedly while reading the card's bytes.
 - **Mouse-motion events (0xF1)**: enable or disable mouse-motion events (1 byte: 0 = off, 1 = on). Off by default.
-- **Mouse pointer (0xF2)**: show or hide the pointer (1 byte: 0 = hide, 1 = show).
+- **Mouse pointer (0xF2)**: show or hide the pointer (1 byte: 0 = hide, 1 = show). Shown by default while a mouse is connected.
 - **Ack / echo (0xF3)**: 1 byte chosen by the host; the card answers with the same byte through the event stream. Lets the host check whether the command stream is in sync; if the answer is missing or wrong, the host pulses the resync pin.
 - **Defragment (0xF4)**: compacts uploaded images and fonts to merge free memory into one block. Possible because the host only refers to slots by number: the card moves the data and updates its slot table. The framebuffer is never moved (the video output reads it continuously). The busy pin stays high until it finishes. The host can compare available memory and largest free block in the info query to decide when to call it.
 

@@ -80,8 +80,9 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 // events are always sent.
 int fc_motion_events(uint8_t *buf, size_t max, bool on);
 
-// Mouse pointer (0xF2): show or hide it (hidden when the card starts). The
-// card moves it by itself, from the mouse; the image is fixed.
+// Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
+// is connected; a hidden pointer stays hidden across mouse hot-plug and mode
+// switches. The card moves it by itself, from the mouse; the image is fixed.
 int fc_pointer(uint8_t *buf, size_t max, bool show);
 
 // ---- Events --------------------------------------------------------------

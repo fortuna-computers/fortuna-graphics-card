@@ -40,11 +40,14 @@ typedef enum {
 // Mouse pointer (pointer.h). The output draws it on top of the shown buffer;
 // it is never written into the pixels. x and y (the pointer's tip, always
 // inside the framebuffer) are written and read only on Core 1 (input and
-// output); visible is set by Core 0 (command 0xF2).
+// output). It shows while a mouse is connected (set by the input, Core 1)
+// unless the host hid it (command 0xF2, Core 0). Both flags start false, so
+// a zeroed framebuffer shows the pointer as soon as a mouse is connected.
 typedef struct {
     int16_t x;
     int16_t y;
-    atomic_bool visible;
+    atomic_bool hidden;
+    atomic_bool mouse;
 } FbPointer;
 
 typedef struct {
@@ -56,7 +59,7 @@ typedef struct {
     int shown;            // index of the buffer on screen
     FbResolution resolution;
     atomic_bool swap_pending;
-    FbPointer pointer;    // centred by fb_init / fb_set_mode; visibility kept
+    FbPointer pointer;    // centred by fb_init / fb_set_mode; flags kept
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.

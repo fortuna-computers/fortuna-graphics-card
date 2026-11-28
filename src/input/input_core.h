@@ -42,8 +42,9 @@ void input_core_init(Framebuffer *fb);
 
 // ---- Core 1: platform code -> core --------------------------------------
 
-// A mouse was plugged in or the last one unplugged. Unplugging releases the
-// buttons still held (button events), so the host never sees one stuck.
+// A mouse was plugged in or the last one unplugged; the pointer shows only
+// while one is connected. Unplugging releases the buttons still held (button
+// events), so the host never sees one stuck.
 void input_mouse_connected(bool connected);
 
 // One mouse report: movement in mouse units (= pixels), wheel notches

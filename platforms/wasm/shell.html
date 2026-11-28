@@ -110,7 +110,7 @@
       doc: "Turns mouse-motion events on or off (off at start). Button and wheel events are always sent. Move the mouse over the screen to see them." },
     { name: "Mouse pointer", opcode: 0xF2, fn: "fc_pointer",
       params: [{ name: "show", type: "bool", default: 1 }],
-      doc: "Shows or hides the card's mouse pointer (hidden at start). It follows the mouse over the screen; the browser cursor hides while it shows." },
+      doc: "Shows or hides the card's mouse pointer. It shows by default while a mouse is connected (always, on this page); hiding it lasts until shown again. It follows the mouse over the screen; the browser cursor hides while it shows." },
   ];
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };

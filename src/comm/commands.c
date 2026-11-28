@@ -97,7 +97,8 @@ static void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
     input_events_set_motion(params[0] != 0);
 }
 
-// 0xF2: any nonzero byte shows the pointer.
+// 0xF2: any nonzero byte shows the pointer (the default), zero hides it. It
+// only appears while a mouse is connected.
 static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
 {
     fb_pointer_show(fb, params[0] != 0);

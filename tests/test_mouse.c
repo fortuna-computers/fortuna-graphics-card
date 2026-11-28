@@ -23,15 +23,18 @@ static void test_pointer_centred_and_kept_visible(void)
     Framebuffer fb = {};
     CHECK(fb_set_mode(&fb, FB_RES_640X480, false));
     CHECK(fb.pointer.x == 320 && fb.pointer.y == 240);
-    CHECK(!fb_pointer_frame(&fb).visible);   // hidden at start
+    CHECK(!fb_pointer_frame(&fb).visible);   // no mouse yet
+    fb_pointer_set_mouse(&fb, true);
+    CHECK(fb_pointer_frame(&fb).visible);    // shown by default with a mouse
 
-    fb_pointer_show(&fb, true);
     fb_pointer_move(&fb, 100, 100);
     CHECK(fb_set_mode(&fb, FB_RES_320X240, true));
     CHECK(fb.pointer.x == 160 && fb.pointer.y == 120);   // centred again
     CHECK(fb_pointer_frame(&fb).visible);                 // still shown
+    fb_pointer_show(&fb, false);
     CHECK(fb_set_mode(&fb, FB_RES_640X240, false));
     CHECK(fb.pointer.x == 320 && fb.pointer.y == 120);
+    CHECK(!fb_pointer_frame(&fb).visible);                // still hidden by the host
     fb_free(&fb);
 
     CHECK(fb_init(&fb, 7, 5));
@@ -84,7 +87,7 @@ static void test_pointer_drawing(void)
     fb_free(&screen);
 
     // Odd x (the arrow starts in a low nibble), crossing both backgrounds.
-    fb_pointer_show(&fb, true);
+    fb_pointer_set_mouse(&fb, true);
     fb_pointer_move(&fb, 15 - fb.pointer.x, 2 - fb.pointer.y);
     screen_of(&fb, &screen);
     CHECK(reference_match(&screen, "pointer"));
@@ -112,7 +115,7 @@ static void test_pointer_in_capture(void)
     CHECK(fb_set_mode(&fb, FB_RES_320X240, false));
     CHECK(output_start(&fb));
     fb_clear(&fb, 1);
-    fb_pointer_show(&fb, true);
+    fb_pointer_set_mouse(&fb, true);
     CHECK(output_test_save_hex("mouse_capture.txt"));
     FILE *file = fopen("mouse_capture.txt", "r");
     CHECK(file != nullptr);
@@ -281,15 +284,29 @@ static int receive(FcEvent *events, int max)
 static void test_pointer_command(void)
 {
     start_card();
-    uint8_t cmd[4];
-    send(cmd, fc_pointer(cmd, sizeof cmd, true));
-    CHECK(fb_pointer_frame(&card_fb).visible);
-    CHECK(cmd[0] == 0xF2 && cmd[1] == 1);
-    send(cmd, fc_pointer(cmd, sizeof cmd, false));
+    // Shown by default, but only while a mouse is connected (hot-plug).
     CHECK(!fb_pointer_frame(&card_fb).visible);
+    input_mouse_connected(true);
+    CHECK(fb_pointer_frame(&card_fb).visible);
+    input_mouse_connected(false);
+    CHECK(!fb_pointer_frame(&card_fb).visible);
+
+    // Hidden by the host: stays hidden when a mouse comes back.
+    uint8_t cmd[4];
+    send(cmd, fc_pointer(cmd, sizeof cmd, false));
+    CHECK(cmd[0] == 0xF2 && cmd[1] == 0);
+    input_mouse_connected(true);
+    CHECK(!fb_pointer_frame(&card_fb).visible);
+    send(cmd, fc_pointer(cmd, sizeof cmd, true));
+    CHECK(cmd[1] == 1);
+    CHECK(fb_pointer_frame(&card_fb).visible);
+    send(cmd, fc_pointer(cmd, sizeof cmd, false));
     const uint8_t any_nonzero[] = { 0xF2, 0x80 };
     send(any_nonzero, 2);
     CHECK(fb_pointer_frame(&card_fb).visible);
+    // Shown again with no mouse: still nothing to draw.
+    input_mouse_connected(false);
+    CHECK(!fb_pointer_frame(&card_fb).visible);
     CHECK(fc_pointer(cmd, 1, true) == -1);
 }
 
