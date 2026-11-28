@@ -8,10 +8,12 @@
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
 #   make bear       write compile_commands.json (for clangd) in the root
+#   make flash      build the Pico 2 firmware and program it over SWD
 #   make clean      remove build/pc and build/wasm
 #
 # The Pico 2 firmware is a separate Pico SDK project with its own
-# Makefile in platforms/pico2 (built on the bench Pi).
+# Makefile in platforms/pico2 (built on the bench Pi); `make flash` here
+# just runs `make flash` there.
 # ---------------------------------------------------------------------------
 
 BUILD_TYPE = Debug
@@ -19,7 +21,7 @@ PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
 
-.PHONY: all test update-refs run wasm serve bear clean
+.PHONY: all test update-refs run wasm serve bear flash clean
 
 all:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
@@ -47,6 +49,9 @@ serve: wasm
 bear:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
+
+flash:
+	$(MAKE) -C platforms/pico2 flash
 
 clean:
 	rm -rf $(PC_DIR) $(WASM_DIR)
