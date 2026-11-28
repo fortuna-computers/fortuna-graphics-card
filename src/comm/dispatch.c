@@ -87,6 +87,12 @@ void dispatch_run(void)
             rxq_drop(1);
             continue;
         }
+        if (cmd->param_len > MAX_PARAMS) {   // table bug: MAX_PARAMS must grow
+            fprintf(stderr, "comm: opcode 0x%02X (%s) has %u params, max is %d; byte skipped\n",
+                    opcode, cmd->name, cmd->param_len, MAX_PARAMS);
+            rxq_drop(1);
+            continue;
+        }
         if (rxq_count() < 1u + cmd->param_len)
             return;   // wait for the rest of the command
 
