@@ -1,5 +1,6 @@
 // Output for the visual emulator: an SDL3 window at scale 2, resizable with
-// the aspect ratio kept, refreshed by its own ~60 Hz timer. Runs on the main
+// the aspect ratio kept. Presents in step with the monitor (no tearing); on
+// a ~60 Hz monitor that sets the pace, otherwise its own 60 Hz timer does. Runs on the main
 // thread (Core 1); each output_frame is one VSync. Every mode is shown on a
 // 640x480 screen, like the VGA: 640x240 and 320x240 pixels come out taller
 // (and wider).
@@ -24,6 +25,7 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;   // framebuffer size
 static uint8_t *rgba;          // framebuffer converted for the texture, sized for 640x480
 static Uint64 next_frame_ns;
+static bool paced_by_display;  // vsync on a ~60 Hz monitor: no timer needed
 static SDL_AtomicInt vsyncs;
 
 // Mode switch handed from Core 0 to the frame loop.
@@ -51,6 +53,22 @@ static bool create_texture(void)
     return true;
 }
 
+// Without vsync, a window on X11 with no compositor tears: the new image
+// replaces the old one in the middle of the monitor's scan.
+static void start_vsync(void)
+{
+    paced_by_display = false;
+    if (!SDL_SetRenderVSync(renderer, 1)) {
+        fprintf(stderr, "output: no vsync, the window may tear: %s\n", SDL_GetError());
+        return;
+    }
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    float hz = mode != nullptr ? mode->refresh_rate : 0.0f;
+    paced_by_display = hz > 58.0f && hz < 62.0f;
+    printf("output: vsync on, monitor %.2f Hz, %s\n", (double)hz,
+           paced_by_display ? "frames paced by the monitor" : "frames paced by a 60 Hz timer");
+}
+
 bool output_start(Framebuffer *fb)
 {
     shown = fb;
@@ -70,6 +88,7 @@ bool output_start(Framebuffer *fb)
     }
     SDL_SetRenderLogicalPresentation(renderer, SCREEN_WIDTH, SCREEN_HEIGHT,
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    start_vsync();
     mode_lock = SDL_CreateMutex();
     mode_done = SDL_CreateCondition();
     rgba = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
@@ -139,8 +158,12 @@ static void upload_framebuffer(void)
         fprintf(stderr, "output: cannot update texture: %s\n", SDL_GetError());
 }
 
+// With vsync on, a 60 Hz timer and a ~60 Hz monitor would beat against each
+// other and drop to 30 frames/s, so the monitor alone paces then.
 static void wait_next_frame(void)
 {
+    if (paced_by_display)
+        return;
     next_frame_ns += FRAME_NS;
     Uint64 now = SDL_GetTicksNS();
     if (next_frame_ns > now)
