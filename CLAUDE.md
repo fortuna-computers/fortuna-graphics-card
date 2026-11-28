@@ -11,7 +11,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 - Git: commit straight to `master` for now (may move to branch-per-task later).
 - Andre decides the development order: work on the task he names; don't pick the next task yourself.
 - MCP servers: this is a coding project. Use only GitHub (repo, PRs, issues) and Playwright (testing the WebAssembly page). Do not call any other MCP server or connector (Gmail, Google Drive/Docs/Sheets/Slides/Calendar, Notion, Dropbox, Canva, Claude Docs, tldraw, Tripadvisor, Zillow, etc.), and don't search for their tools. Treat them as disabled.
-- Every task that adds something visible also extends the skeleton test picture (`src/skeleton/skeleton.c`) to show it, so Andre can check the latest round visually with `make run`, wasm or the Pico. Update `tests/reference/skeleton.png` along with it.
+- The skeleton is the host program `tools/fortuna-host` (sequence in `skeleton.c`): every task that adds a command extends it, so Andre can check the latest round by running it against the emulator (`make run`, then `make skeleton` in another terminal) or the Pico (`fortuna-host --spi` on the bench Pi). The card starts with a black screen on every platform and prints each command it runs (SDL emulator). Until drawing commands exist, the old test picture lives on in `src/skeleton/skeleton.c` for `tests/test_skeleton` only (`tests/reference/skeleton.png`); once they do, it moves into the host skeleton.
 - `doc/protocol.md` (SPI commands, events, info query) and the virtual-module function prototypes are module interfaces: any change needs Andre's approval.
 
 ## Where to read (load only what the task needs)
@@ -69,6 +69,7 @@ make test     # build, then run CTest
 make run      # start the SDL visual emulator
 make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
+make skeleton # run the skeleton host program against the running emulator (TCP)
 make host     # client library + host tools only (build/host), e.g. on the bench Pi
 ```
 

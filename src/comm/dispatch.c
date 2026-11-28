@@ -62,6 +62,21 @@ static const Command commands[256] = {
     [0xFF] = { "no-op", 0, cmd_noop },
 };
 
+static bool trace;
+
+void dispatch_set_trace(bool on)
+{
+    trace = on;
+}
+
+static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *params)
+{
+    printf("comm: 0x%02X %s", opcode, cmd->name);
+    for (size_t i = 0; i < cmd->param_len; i++)
+        printf(" %02X", params[i]);
+    printf("\n");
+}
+
 void dispatch_run(void)
 {
     while (rxq_count() > 0) {
@@ -79,6 +94,8 @@ void dispatch_run(void)
         for (size_t i = 0; i < cmd->param_len; i++)
             params[i] = rxq_peek(1 + i);
         rxq_drop(1u + cmd->param_len);
+        if (trace && cmd->run != cmd_noop)
+            print_command(opcode, cmd, params);
         cmd->run(params);
     }
 }

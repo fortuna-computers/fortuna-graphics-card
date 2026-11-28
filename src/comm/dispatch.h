@@ -8,3 +8,7 @@
 // Runs every command that has fully arrived; a partial one waits for the
 // rest of its bytes.
 void dispatch_run(void);
+
+// Trace: print every command run (opcode, name, parameter bytes) to stdout,
+// so you can see what the host sends. No-ops are not printed. Off by default.
+void dispatch_set_trace(bool on);

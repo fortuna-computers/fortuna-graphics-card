@@ -5,7 +5,7 @@ add_executable(fortuna-sdl main.c
     ${FORTUNA_SRC}/comm/sdl/comm_sdl.c
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)
 target_include_directories(fortuna-sdl PRIVATE ${FORTUNA_SRC} ${FORTUNA_SRC}/comm/sdl)
-target_link_libraries(fortuna-sdl PRIVATE fortuna_skeleton fortuna_framebuffer fortuna_comm SDL3::SDL3)
+target_link_libraries(fortuna-sdl PRIVATE fortuna_framebuffer fortuna_comm SDL3::SDL3)
 if (WIN32)
     target_link_libraries(fortuna-sdl PRIVATE ws2_32)   # Winsock
 endif ()

@@ -3,8 +3,11 @@
 #
 #   make            build the SDL and test emulators and the tests (build/pc)
 #   make test       build, then run the tests (CTest)
-#   make run        build, then start the SDL visual emulator (TCP port 5550;
-#                   SDL_ARGS="--port N --no-spi-limit" to change)
+#   make run        build, then start the SDL visual emulator: black screen,
+#                   waits on TCP port 5550, prints each command it runs
+#                   (SDL_ARGS="--port N --no-spi-limit --quiet" to change)
+#   make skeleton   run the skeleton host program against the running emulator
+#                   (in a second terminal; HOST_ARGS="--tcp otherhost:5550")
 #   make update-refs  rewrite tests/reference/*.png from the current output
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
@@ -36,7 +39,7 @@ WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
 
-.PHONY: all test update-refs run wasm serve host bear clean \
+.PHONY: all test update-refs run skeleton wasm serve host bear clean \
         pico check flash serial uart size reset pico-clean pico-distclean
 
 all:
@@ -51,6 +54,10 @@ update-refs: all
 
 run: all
 	$(PC_DIR)/platforms/sdl/fortuna-sdl $(SDL_ARGS)
+
+HOST_ARGS = --tcp localhost:5550
+skeleton: all
+	$(PC_DIR)/tools/fortuna-host $(HOST_ARGS)
 
 wasm:
 	emcmake cmake -S . -B $(WASM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)

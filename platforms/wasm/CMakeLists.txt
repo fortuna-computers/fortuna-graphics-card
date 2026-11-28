@@ -3,7 +3,7 @@ add_executable(fortuna main.c
     ${FORTUNA_SRC}/comm/wasm/comm_wasm.c
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})
-target_link_libraries(fortuna PRIVATE fortuna_skeleton fortuna_framebuffer fortuna_comm)
+target_link_libraries(fortuna PRIVATE fortuna_framebuffer fortuna_comm)
 fortuna_warnings(fortuna)
 set_target_properties(fortuna PROPERTIES SUFFIX ".html")
 target_link_options(fortuna PRIVATE

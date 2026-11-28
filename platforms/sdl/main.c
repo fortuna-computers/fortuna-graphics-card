@@ -1,12 +1,15 @@
 // Visual emulator (SDL3). The main thread plays Core 1 (video; SDL3 wants the
 // window there); a second thread plays Core 0 (communication and drawing).
 //
-//   fortuna-sdl [--port N] [--no-spi-limit]
+// Starts with a black screen and waits for a host (e.g. fortuna-host --tcp).
+// Prints every command it runs unless --quiet.
+//
+//   fortuna-sdl [--port N] [--no-spi-limit] [--quiet]
 #include "comm/comm.h"
+#include "comm/dispatch.h"
 #include "comm_sdl.h"
 #include "framebuffer/framebuffer.h"
 #include "output/output.h"
-#include "skeleton/skeleton.h"
 
 #include <SDL3/SDL.h>
 
@@ -28,9 +31,12 @@ static bool parse_args(int argc, char **argv)
 {
     uint16_t port = COMM_TCP_DEFAULT_PORT;
     bool rate_limit = true;
+    bool trace = true;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-spi-limit") == 0) {
             rate_limit = false;
+        } else if (strcmp(argv[i], "--quiet") == 0) {
+            trace = false;
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             char *end;
             long n = strtol(argv[++i], &end, 10);
@@ -40,11 +46,12 @@ static bool parse_args(int argc, char **argv)
             }
             port = (uint16_t)n;
         } else {
-            fprintf(stderr, "usage: fortuna-sdl [--port N] [--no-spi-limit]\n");
+            fprintf(stderr, "usage: fortuna-sdl [--port N] [--no-spi-limit] [--quiet]\n");
             return false;
         }
     }
     comm_sdl_configure(port, rate_limit);
+    dispatch_set_trace(trace);
     return true;
 }
 
@@ -59,7 +66,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "fortuna: cannot allocate 640x480 framebuffer\n");
         return EXIT_FAILURE;
     }
-    skeleton_draw(&fb);
     if (!output_start(&fb)) {
         fb_free(&fb);
         return EXIT_FAILURE;
