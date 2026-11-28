@@ -16,3 +16,7 @@ set(FORTUNA_BPP 4 CACHE STRING "Framebuffer bits per pixel")
 if (NOT FORTUNA_BPP STREQUAL "4")
     message(FATAL_ERROR "FORTUNA_BPP=${FORTUNA_BPP} is not supported (only 4)")
 endif ()
+
+# Communication queues (doc/modules/communication.md).
+set(FORTUNA_SPI_QUEUE_SIZE 8192 CACHE STRING "SPI receive queue size in bytes")
+set(FORTUNA_EVENT_QUEUE_SIZE 64 CACHE STRING "Event queue size in events")

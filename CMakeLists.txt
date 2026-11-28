@@ -8,7 +8,17 @@ project(fortuna C)
 include(cmake/fortuna.cmake)
 set(FORTUNA_SRC ${CMAKE_SOURCE_DIR}/src)
 
+# Host side only (client library and host tools), e.g. on the bench Pi,
+# which has no SDL3: make host.
+option(FORTUNA_HOST_ONLY "Build only the client library and host tools" OFF)
+if (FORTUNA_HOST_ONLY)
+    add_subdirectory(client)
+    add_subdirectory(tools)
+    return()
+endif ()
+
 add_subdirectory(src)
+add_subdirectory(client)
 
 if (EMSCRIPTEN)
     add_subdirectory(platforms/wasm)
@@ -16,5 +26,6 @@ else ()
     enable_testing()
     add_subdirectory(platforms/sdl)
     add_subdirectory(platforms/test)
+    add_subdirectory(tools)
     add_subdirectory(tests)
 endif ()

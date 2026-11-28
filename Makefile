@@ -3,10 +3,13 @@
 #
 #   make            build the SDL and test emulators and the tests (build/pc)
 #   make test       build, then run the tests (CTest)
-#   make run        build, then start the SDL visual emulator
+#   make run        build, then start the SDL visual emulator (TCP port 5550;
+#                   SDL_ARGS="--port N --no-spi-limit" to change)
 #   make update-refs  rewrite tests/reference/*.png from the current output
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
+#   make host       build only the client library and host tools (build/host),
+#                   e.g. fortuna-host on the bench Pi, which has no SDL3
 #   make bear       write compile_commands.json (for clangd) in the root
 #   make clean      remove build/pc and build/wasm
 #
@@ -31,8 +34,9 @@ BUILD_TYPE = Debug
 PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
+HOST_DIR   = build/host
 
-.PHONY: all test update-refs run wasm serve bear clean \
+.PHONY: all test update-refs run wasm serve host bear clean \
         pico check flash serial uart size reset pico-clean pico-distclean
 
 all:
@@ -46,7 +50,7 @@ update-refs: all
 	FORTUNA_UPDATE_REFS=1 ctest --test-dir $(PC_DIR) --output-on-failure
 
 run: all
-	$(PC_DIR)/platforms/sdl/fortuna-sdl
+	$(PC_DIR)/platforms/sdl/fortuna-sdl $(SDL_ARGS)
 
 wasm:
 	emcmake cmake -S . -B $(WASM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
@@ -56,6 +60,10 @@ serve: wasm
 	@echo "Open http://localhost:$(PORT)/fortuna.html"
 	python3 -m http.server $(PORT) -d $(WASM_DIR)/platforms/wasm
 
+host:
+	cmake -S . -B $(HOST_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DFORTUNA_HOST_ONLY=ON
+	cmake --build $(HOST_DIR)
+
 # CMake writes the compile database itself (complete, no rebuild needed);
 # the symlink keeps it current whenever the PC build reconfigures.
 bear:
@@ -63,7 +71,7 @@ bear:
 	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
 
 clean:
-	rm -rf $(PC_DIR) $(WASM_DIR)
+	rm -rf $(PC_DIR) $(WASM_DIR) $(HOST_DIR)
 
 PICO_DIR = platforms/pico2
 

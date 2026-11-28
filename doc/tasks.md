@@ -10,16 +10,17 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 - [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header
 - [ ] 1.2 SPI peripheral, mode 0, clock up to the reported maximum
-- [ ] 1.3 SPI receive queue (8 KB default, CMake parameter)
+- [x] 1.3 SPI receive queue (8 KB default, CMake parameter)
 - [ ] 1.4 Busy pin at about 75% queue fill
 - [ ] 1.5 Resync pin: discard partial command
 - [ ] 1.6 Interrupt pin while events are pending
 - [ ] 1.7 Bytecode dispatcher for all opcodes
-- [ ] 1.8 Asynchronous event stream with 0xFF idle bytes
-- [ ] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
+- [x] 1.8 Asynchronous event stream with 0xFF idle bytes
+- [x] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
 - [ ] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
-- [ ] 1.11 Test emulator transport: in-process calls
-- [ ] 1.12 WebAssembly transport: calls from the page's JavaScript
+- [x] 1.11 Test emulator transport: in-process calls
+- [x] 1.12 WebAssembly transport: calls from the page's JavaScript
+- [ ] 1.13 Skeleton program that runs on a Raspberry Pi, and sends commands via SPI to the Pico
 
 ### 2. Input — [requirements](modules/input.md)
 

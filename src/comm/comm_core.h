@@ -1,0 +1,22 @@
+// Shared heart of the communication module: what every transport (Pico SPI,
+// SDL TCP, test, WebAssembly) calls. Transports only move bytes; queues,
+// dispatcher, event stream and pin levels all live in shared code.
+#pragma once
+
+#include <stdint.h>
+
+// Empties both queues (startup, tests).
+void comm_core_reset(void);
+
+// One SPI byte time: stores the byte the host sent (MOSI) and returns the
+// byte to send back (MISO): the next event-stream byte, or 0xFF when idle.
+uint8_t comm_spi_exchange(uint8_t mosi);
+
+// Pin levels. busy: the receive queue is at least 75% full. irq: an event is
+// waiting to be sent.
+bool comm_busy(void);
+bool comm_irq(void);
+
+// Runs the complete commands waiting in the receive queue, and logs bytes or
+// events dropped since the last call (overflow must not pass silently).
+void comm_core_run(void);

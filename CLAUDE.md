@@ -69,6 +69,7 @@ make test     # build, then run CTest
 make run      # start the SDL visual emulator
 make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
+make host     # client library + host tools only (build/host), e.g. on the bench Pi
 ```
 
 A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text, `<name>.fail.png` reports) land in `build/pc/tests/`. Reference images are PNGs in `tests/reference/`; `make update-refs` rewrites them (look at them before committing).

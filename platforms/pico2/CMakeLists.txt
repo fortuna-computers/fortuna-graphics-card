@@ -16,15 +16,18 @@ include(${FORTUNA_ROOT}/cmake/fortuna.cmake)
 # -Wpedantic, which flags them.
 set(CMAKE_C_EXTENSIONS ON)
 
-# Portable modules (framebuffer, skeleton), shared with the PC build.
+# Portable modules (framebuffer, comm, skeleton), shared with the PC build.
 add_subdirectory(${FORTUNA_SRC} fortuna_src)
 
-set(FORTUNA_PICO_SOURCES main.c ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c)
+set(FORTUNA_PICO_SOURCES main.c
+    ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c
+    ${FORTUNA_SRC}/comm/pico2/comm_pico2.c
+    ${FORTUNA_SRC}/sysinfo/pico2/sysinfo_pico2.c)
 add_executable(fortuna ${FORTUNA_PICO_SOURCES})
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})
 target_link_libraries(fortuna PRIVATE
-    fortuna_skeleton fortuna_framebuffer
-    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq)
+    fortuna_skeleton fortuna_framebuffer fortuna_comm
+    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq hardware_spi)
 # The SDK's libraries are INTERFACE libraries: their sources compile inside
 # this target, so warnings go on our own source files, not the target.
 set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES

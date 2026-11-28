@@ -1,5 +1,7 @@
 // Pico 2 firmware, walking skeleton: draws the test picture and shows it on
-// VGA. Core 1 runs the video (started by output_start); core 0 draws.
+// VGA. Core 1 runs the video (started by output_start); core 0 runs the
+// SPI commands.
+#include "comm/comm.h"
 #include "framebuffer/framebuffer.h"
 #include "output/output.h"
 #include "skeleton/skeleton.h"
@@ -28,7 +30,9 @@ int main(void)
     skeleton_draw(&fb);
     if (!output_start(&fb))
         fail("cannot start VGA output (see the message above)");
+    if (!comm_init())
+        fail("cannot start SPI communication (see the message above)");
 
     for (;;)
-        output_frame();
+        comm_poll();
 }

@@ -11,6 +11,23 @@
 </head>
 <body>
 <canvas id="screen"></canvas>
+<script>
+  // The page plays the SPI host: fortunaTransfer(bytes) sends the bytes to the
+  // card and returns the bytes it sent back (same count), like one SPI
+  // transfer. Responses to a command arrive in a later transfer (send 0xFF).
+  var Module = {
+    fortunaTransfer(bytes) {
+      const n = bytes.length;
+      const tx = Module._malloc(n), rx = Module._malloc(n);
+      Module.HEAPU8.set(bytes, tx);
+      Module._comm_wasm_transfer(tx, rx, n);
+      const reply = Module.HEAPU8.slice(rx, rx + n);
+      Module._free(tx);
+      Module._free(rx);
+      return reply;
+    },
+  };
+</script>
 {{{ SCRIPT }}}
 </body>
 </html>

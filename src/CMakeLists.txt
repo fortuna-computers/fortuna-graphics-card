@@ -9,6 +9,19 @@ target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_compile_definitions(fortuna_framebuffer PUBLIC FORTUNA_BPP=${FORTUNA_BPP})
 fortuna_warnings(fortuna_framebuffer)
 
+# Shared part of the communication module. An object library, so its objects
+# land in each consumer next to the platform transport and sysinfo they call.
+add_library(fortuna_comm OBJECT
+    comm/comm_core.c
+    comm/dispatch.c
+    comm/events.c
+    comm/rx_queue.c)
+target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(fortuna_comm PUBLIC
+    FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
+    FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
+fortuna_warnings(fortuna_comm)
+
 add_library(fortuna_skeleton STATIC skeleton/skeleton.c)
 target_link_libraries(fortuna_skeleton PUBLIC fortuna_framebuffer)
 fortuna_warnings(fortuna_skeleton)

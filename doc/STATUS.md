@@ -11,9 +11,12 @@
 - Task 6.3 done: primitives in `src/framebuffer/primitives.c` (clear, line, rect, circle, polyline, filled polygon), tests and reference images in `tests/test_primitives.c`. The skeleton test picture now draws with them and shows a showcase in the bottom half (`tests/reference/skeleton.png`); from now on each visible feature extends it (rule in `CLAUDE.md`).
 - Task 10.2 done: reference-image helper `tests/reference.h` (`CHECK(reference_match(&fb, "name"))`), PNG references in `tests/reference/`, failure report PNGs, `make update-refs`.
 
+- Communication, first round (info query only, no framebuffer commands): shared core in `src/comm/` (receive queue with busy at 75%, dispatcher with info and no-op, event queue dropping the oldest, event stream), transports for test (`comm_test_transfer`), SDL (framed TCP on port 5550, SPI rate limit, `--no-spi-limit`), wasm (`Module.fortunaTransfer` in the page) and Pico 2 (SPI1 peripheral, mode 3, GP8–11); sysinfo for emulators and Pico 2 (tasks 5.1, 5.2); client library `client/` with `fc_info` and the event parser (11.1, partial); `tools/fortuna-host` for the Pi (1.13). Tests in `tests/test_comm.c`; TCP and wasm checked by hand (Python client, headless Chromium).
+
 ## Next
 
 - Andre picks the next task.
+- On the bench Pi (Pico code is not built on the PC: no Pico SDK here): `make flash`, then `make host` and `build/host/tools/fortuna-host info` (spidev must be enabled, mode 3). Then raise `-s` towards 10 MHz. If it works, tick 1.2, 1.13, 5.1, 5.2. Still open in this round: busy pin (1.4, pin not assigned), VSync message (1.10, task 3), 1.7 and 11.1 grow with each command.
 - On the bench Pi: rebuild the Pico 2 firmware (framebuffer.h, the new `primitives.c` and `cmake/fortuna.cmake` changed; only sdl/test/wasm were built on the PC), then check the new skeleton picture on the monitor.
 - The Pico firmware has USB stdio on; it goes away when TinyUSB host mode arrives (task 2), leaving UART0 stdio.
 - Playwright's Chrome is not installed on the PC machine (`npx playwright install chrome`); headless system Chromium works meanwhile.

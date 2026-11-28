@@ -1,0 +1,264 @@
+// Communication module through the test emulator, with the test as host:
+// info query round trip via the client library, event stream, event queue
+// overflow, busy threshold, unknown opcodes, and the client parser.
+#include "check.h"
+
+#include "comm/comm.h"
+#include "comm/comm_core.h"
+#include "comm/events.h"
+#include "comm/rx_queue.h"
+#include "comm_test.h"
+#include "fortuna_client.h"
+#include "sysinfo/sysinfo.h"
+
+#include <string.h>
+
+enum { INFO_SIZE = 19 };
+
+static void reset_card(void)
+{
+    CHECK(comm_init());
+}
+
+// Clocks n idle bytes and feeds what comes back to the parser; returns the
+// number of events decoded into events[].
+static int read_events(size_t n, FcEvent *events, int max)
+{
+    uint8_t tx[2048];
+    uint8_t rx[2048];
+    if (n > sizeof tx)
+        return -1;
+    memset(tx, 0xFF, n);
+    comm_test_transfer(tx, rx, n);
+
+    FcParser parser;
+    fc_parser_init(&parser);
+    int count = 0;
+    FcEvent ev;
+    for (size_t i = 0; i < n; i++) {
+        if (fc_parser_feed(&parser, rx[i], &ev) && count < max)
+            events[count++] = ev;
+    }
+    CHECK(parser.len == 0);   // no event cut off at the end
+    return count;
+}
+
+static void send_info(int times)
+{
+    uint8_t cmd[256];
+    CHECK(times <= (int)sizeof cmd);
+    for (int i = 0; i < times; i++)
+        CHECK(fc_info(&cmd[i], 1) == 1);
+    comm_test_transfer(cmd, nullptr, (size_t)times);
+}
+
+static void test_idle_stream(void)
+{
+    reset_card();
+    uint8_t tx[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    uint8_t rx[8] = { 0 };
+    comm_test_transfer(tx, rx, sizeof tx);
+    for (size_t i = 0; i < sizeof rx; i++)
+        CHECK(rx[i] == 0xFF);
+    CHECK(!comm_irq());
+    CHECK(!comm_busy());
+    CHECK(rxq_count() == 0);   // 0xFF is the no-op command
+}
+
+static void test_info_round_trip(void)
+{
+    reset_card();
+    uint8_t cmd[4];
+    int len = fc_info(cmd, sizeof cmd);
+    CHECK(len == 1);
+    CHECK(cmd[0] == 0x00);
+
+    uint8_t rx[1] = { 0 };
+    comm_test_transfer(cmd, rx, 1);
+    CHECK(rx[0] == 0xFF);   // the reply comes in a later transfer
+    CHECK(comm_irq());
+
+    FcEvent ev[2];
+    CHECK(read_events(40, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_INFO);
+    CHECK(!ev[0].pressed);
+    CHECK(ev[0].modifiers == 0);
+
+    SysInfo expected;
+    sysinfo_get(&expected);
+    const FcInfo *info = &ev[0].info;
+    CHECK(info->protocol_version == FC_PROTOCOL_VERSION);
+    CHECK(info->mode == 1);         // graphics, single buffer
+    CHECK(info->resolution == 0);   // 640x480
+    CHECK(info->total_memory == expected.total_memory);
+    CHECK(info->available_memory == expected.available_memory);
+    CHECK(info->largest_free_block == expected.largest_free_block);
+    CHECK(info->resolutions_single == FC_RES_640X480);
+    CHECK(info->resolutions_double == 0);
+    CHECK(!info->keyboard_connected);
+    CHECK(!info->mouse_connected);
+    CHECK(info->output_type == FC_OUTPUT_EMULATOR);
+    CHECK(info->max_spi_clock_mhz == 10);
+    CHECK(!comm_irq());
+}
+
+static void test_info_bytes(void)
+{
+    // Exact wire layout, independent of the client parser.
+    reset_card();
+    send_info(1);
+    uint8_t tx[INFO_SIZE];
+    uint8_t rx[INFO_SIZE];
+    memset(tx, 0xFF, sizeof tx);
+    comm_test_transfer(tx, rx, sizeof tx);
+    CHECK(rx[0] == 0x60);   // type 3 in bits 7..5
+    CHECK(rx[1] == 1);      // protocol version
+    CHECK(rx[2] == 0x10);   // graphics single buffer, 640x480
+    CHECK(rx[3] == 0x00 && rx[4] == 0x00 && rx[5] == 0x08 && rx[6] == 0x00);   // 512 KiB, little endian
+    CHECK(rx[15] == 0x01);
+    CHECK(rx[16] == 0x00);
+    CHECK(rx[17] == 2 << 2);   // output type emulator in bits 4..2
+    CHECK(rx[18] == 10);
+}
+
+static void test_irq_stays_until_event_fully_sent(void)
+{
+    reset_card();
+    send_info(1);
+    uint8_t tx[INFO_SIZE - 1];
+    memset(tx, 0xFF, sizeof tx);
+    comm_test_transfer(tx, nullptr, sizeof tx);
+    CHECK(comm_irq());      // one byte still to go
+    comm_test_transfer(tx, nullptr, 1);
+    CHECK(!comm_irq());
+}
+
+static void test_events_back_to_back(void)
+{
+    reset_card();
+    send_info(3);
+    FcEvent ev[4];
+    CHECK(read_events(3 * INFO_SIZE, ev, 4) == 3);
+    for (int i = 0; i < 3; i++)
+        CHECK(ev[i].type == FC_EV_INFO);
+}
+
+static void test_replies_during_a_command(void)
+{
+    // A queued event streams out while the host sends its next command.
+    reset_card();
+    send_info(1);
+    uint8_t cmd[INFO_SIZE];
+    uint8_t rx[INFO_SIZE];
+    memset(cmd, 0x00, sizeof cmd);   // 19 more info queries
+    comm_test_transfer(cmd, rx, sizeof cmd);
+    CHECK(rx[0] == 0x60);
+    CHECK(rx[18] == 10);
+}
+
+static void test_event_queue_drops_oldest(void)
+{
+    reset_card();
+    // Echo events carry a counter, so the order that survives is visible.
+    for (int i = 0; i < FORTUNA_EVENT_QUEUE_SIZE + 5; i++) {
+        uint8_t e[2] = { event_header(EVENT_ECHO, false, 0), (uint8_t)i };
+        CHECK(event_push(e, sizeof e));
+    }
+    CHECK(events_take_dropped() == 5);
+
+    FcEvent ev[FORTUNA_EVENT_QUEUE_SIZE + 1];
+    CHECK(read_events(2 * (FORTUNA_EVENT_QUEUE_SIZE + 1), ev, FORTUNA_EVENT_QUEUE_SIZE + 1)
+          == FORTUNA_EVENT_QUEUE_SIZE);
+    CHECK(ev[0].type == FC_EV_ECHO);
+    CHECK(ev[0].echo == 5);   // events 0..4 were dropped
+    CHECK(ev[FORTUNA_EVENT_QUEUE_SIZE - 1].echo == FORTUNA_EVENT_QUEUE_SIZE + 4);
+}
+
+static void test_bad_events_rejected(void)
+{
+    reset_card();
+    uint8_t big[EVENT_MAX_SIZE + 1] = { 0x60 };
+    CHECK(!event_push(big, 0));
+    CHECK(!event_push(big, sizeof big));
+    CHECK(!comm_irq());
+}
+
+static void test_busy_threshold(void)
+{
+    reset_card();
+    // Bytes land in the queue but no command runs (exchange only).
+    for (int i = 0; i < RXQ_BUSY_LEVEL - 1; i++)
+        comm_spi_exchange(0x00);
+    CHECK(!comm_busy());
+    comm_spi_exchange(0x00);
+    CHECK(comm_busy());
+
+    for (int i = RXQ_BUSY_LEVEL; i < FORTUNA_SPI_QUEUE_SIZE + 3; i++)
+        comm_spi_exchange(0x00);
+    CHECK(rxq_count() == FORTUNA_SPI_QUEUE_SIZE);
+    CHECK(rxq_take_dropped() == 3);
+
+    reset_card();
+    CHECK(!comm_busy());
+    CHECK(rxq_count() == 0);
+}
+
+static void test_unknown_opcode_skipped(void)
+{
+    reset_card();
+    uint8_t cmd[3] = { 0x20, 0x00, 0xEF };   // clear (not implemented), info, reserved
+    comm_test_transfer(cmd, nullptr, sizeof cmd);
+    CHECK(rxq_count() == 0);
+    FcEvent ev[2];
+    CHECK(read_events(40, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_INFO);
+}
+
+static void test_client_builders(void)
+{
+    uint8_t buf[1];
+    CHECK(fc_info(buf, 0) == -1);
+    CHECK(fc_info(nullptr, 10) == -1);
+    CHECK(fc_info(buf, 1) == 1);
+}
+
+static void test_parser(void)
+{
+    FcParser p;
+    FcEvent ev;
+    fc_parser_init(&p);
+
+    CHECK(!fc_parser_feed(&p, 0xFF, &ev));   // idle skipped
+
+    // Echo split across two feeds, with modifiers and the pressed bit.
+    CHECK(!fc_parser_feed(&p, 0x80 | 0x10 | 0x05, &ev));
+    CHECK(fc_parser_feed(&p, 0xFF, &ev));    // 0xFF inside an event is data
+    CHECK(ev.type == FC_EV_ECHO);
+    CHECK(ev.pressed);
+    CHECK(ev.modifiers == 0x05);
+    CHECK(ev.echo == 0xFF);
+
+    // Keyboard events are not parsed yet: reported, one byte consumed.
+    CHECK(fc_parser_feed(&p, 0x00, &ev));
+    CHECK(ev.type == FC_EV_ERROR);
+    CHECK(ev.error_byte == 0x00);
+    CHECK(p.len == 0);
+}
+
+int main(void)
+{
+    test_idle_stream();
+    test_info_round_trip();
+    test_info_bytes();
+    test_irq_stays_until_event_fully_sent();
+    test_events_back_to_back();
+    test_replies_during_a_command();
+    test_event_queue_drops_oldest();
+    test_bad_events_rejected();
+    test_busy_threshold();
+    test_unknown_opcode_skipped();
+    test_client_builders();
+    test_parser();
+    comm_stop();
+    return check_exit_code();
+}
