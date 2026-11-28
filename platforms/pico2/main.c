@@ -27,7 +27,7 @@ int main(void)
         fail("cannot allocate 640x480 framebuffer");
     if (!output_start(&fb))
         fail("cannot start VGA output (see the message above)");
-    if (!comm_init())
+    if (!comm_init(&fb))
         fail("cannot start SPI communication (see the message above)");
 
     for (;;)

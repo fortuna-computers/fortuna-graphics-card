@@ -4,6 +4,7 @@
 #include "skeleton.h"
 
 #include "fortuna_client.h"
+#include "picture.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -114,7 +115,31 @@ static bool step_info(const Link *link)
     return true;
 }
 
+// The test picture (picture.c): drawing commands have no reply, so the
+// info query afterwards confirms the card got through them.
+static bool step_picture(const Link *link)
+{
+    printf("\n== test picture (drawing commands 0x20-0x27)\n");
+    uint8_t cmd[2048];
+    uint8_t rx[sizeof cmd];
+    int len = picture_build(cmd, sizeof cmd);
+    if (len < 0) {
+        fprintf(stderr, "test picture larger than %zu bytes\n", sizeof cmd);
+        return false;
+    }
+    printf("send: %d bytes\n", len);
+    if (!link->transfer(cmd, rx, (size_t)len))
+        return false;
+    for (int i = 0; i < len; i++) {
+        if (rx[i] != 0xFF) {   // nothing should be queued on the card now
+            fprintf(stderr, "unexpected event bytes from the card (first 0x%02X), ignored\n", rx[i]);
+            break;
+        }
+    }
+    return true;
+}
+
 bool skeleton_run(const Link *link)
 {
-    return step_info(link);
+    return step_picture(link) && step_info(link);
 }

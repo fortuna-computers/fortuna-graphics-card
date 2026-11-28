@@ -1,68 +1,25 @@
 #include "dispatch.h"
 
-#include "events.h"
+#include "bytes.h"
+#include "commands.h"
 #include "rx_queue.h"
-#include "sysinfo/sysinfo.h"
 
 #include <stdint.h>
 #include <stdio.h>
 
-enum { MAX_PARAMS = 16 };   // grows with the commands; fixed-size ones only for now
-
-typedef struct {
-    const char *name;
-    uint8_t param_len;
-    void (*run)(const uint8_t *params);
-} Command;
-
-static void put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16);
-    p[3] = (uint8_t)(v >> 24);
-}
-
-// Mode byte of the info response, same format as the mode switch: until mode
-// switching exists (task 6.4) the card always runs graphics, single buffer,
-// 640x480.
-enum { CURRENT_MODE = 1 << 4 | 0 };
-
-static void cmd_info(const uint8_t *params)
-{
-    (void)params;
-    SysInfo info;
-    sysinfo_get(&info);
-
-    uint8_t e[EVENT_MAX_SIZE];
-    e[0] = event_header(EVENT_INFO, false, 0);
-    e[1] = PROTOCOL_VERSION;
-    e[2] = CURRENT_MODE;
-    put_u32(&e[3], info.total_memory);
-    put_u32(&e[7], info.available_memory);
-    put_u32(&e[11], info.largest_free_block);
-    e[15] = info.resolutions_single;
-    e[16] = info.resolutions_double;
-    e[17] = (uint8_t)((info.keyboard_connected ? 1 : 0)
-                      | (info.mouse_connected ? 2 : 0)
-                      | (info.output_type & 7) << 2);
-    e[18] = info.max_spi_clock_mhz;
-    event_push(e, sizeof e);
-}
-
-// The host sends it while reading the event stream with nothing to say.
-static void cmd_noop(const uint8_t *params)
-{
-    (void)params;
-}
-
-// Indexed by opcode; a null run means not implemented.
-static const Command commands[256] = {
-    [0x00] = { "info", 0, cmd_info },
-    [0xFF] = { "no-op", 0, cmd_noop },
-};
-
+static Framebuffer *target;
 static bool trace;
+
+// The list command whose items are still arriving (null when none).
+static const Command *list;
+static uint16_t items_left;
+
+void dispatch_reset(Framebuffer *fb)
+{
+    target = fb;
+    list = nullptr;
+    items_left = 0;
+}
 
 void dispatch_set_trace(bool on)
 {
@@ -74,6 +31,8 @@ static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *par
     printf("comm: 0x%02X %s", opcode, cmd->name);
     for (size_t i = 0; i < cmd->param_len; i++)
         printf(" %02X", params[i]);
+    if (cmd->item_len > 0)
+        printf(" (%u items)", get_u16(params));
     printf("\n");
 }
 
@@ -87,22 +46,60 @@ static void report_skipped(size_t count, uint8_t first)
                 count == 1 ? "" : "s", first);
 }
 
+static void read_bytes(uint8_t *dst, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        dst[i] = rxq_peek(i);
+    rxq_drop(n);
+}
+
+// Runs the items of the current list that have arrived; returns false while
+// the list still waits for more bytes.
+static bool run_list_items(void)
+{
+    while (items_left > 0) {
+        if (rxq_count() < list->item_len)
+            return false;
+        uint8_t item[COMMAND_MAX_ITEM];
+        read_bytes(item, list->item_len);
+        list->item(target, item);
+        items_left--;
+    }
+    if (list->end != nullptr)
+        list->end(target);
+    list = nullptr;
+    return true;
+}
+
+// A table entry larger than the buffers here is a bug in commands.c.
+static bool fits(uint8_t opcode, const Command *cmd)
+{
+    if (cmd->param_len <= COMMAND_MAX_PARAMS && cmd->item_len <= COMMAND_MAX_ITEM)
+        return true;
+    fprintf(stderr, "comm: opcode 0x%02X (%s) too large for the dispatcher (%u params, %u per item)\n",
+            opcode, cmd->name, cmd->param_len, cmd->item_len);
+    return false;
+}
+
 void dispatch_run(void)
 {
+    if (target == nullptr) {
+        fprintf(stderr, "comm: dispatcher has no framebuffer (dispatch_reset not called)\n");
+        return;
+    }
     size_t skipped = 0;
     uint8_t first_skipped = 0;
-    while (rxq_count() > 0) {
+    for (;;) {
+        if (list != nullptr && !run_list_items())
+            break;
+        if (rxq_count() == 0)
+            break;
+
         uint8_t opcode = rxq_peek(0);
-        const Command *cmd = &commands[opcode];
-        if (cmd->run == nullptr) {
+        const Command *cmd = command_get(opcode);
+        if (cmd == nullptr || !fits(opcode, cmd)) {
             if (skipped++ == 0)
                 first_skipped = opcode;
-            rxq_drop(1);
-            continue;
-        }
-        if (cmd->param_len > MAX_PARAMS) {   // table bug: MAX_PARAMS must grow
-            fprintf(stderr, "comm: opcode 0x%02X (%s) has %u params, max is %d; byte skipped\n",
-                    opcode, cmd->name, cmd->param_len, MAX_PARAMS);
             rxq_drop(1);
             continue;
         }
@@ -111,13 +108,16 @@ void dispatch_run(void)
 
         report_skipped(skipped, first_skipped);
         skipped = 0;
-        uint8_t params[MAX_PARAMS];
-        for (size_t i = 0; i < cmd->param_len; i++)
-            params[i] = rxq_peek(1 + i);
-        rxq_drop(1u + cmd->param_len);
-        if (trace && cmd->run != cmd_noop)
+        uint8_t params[COMMAND_MAX_PARAMS];
+        rxq_drop(1);
+        read_bytes(params, cmd->param_len);
+        if (trace && opcode != 0xFF)
             print_command(opcode, cmd, params);
-        cmd->run(params);
+        cmd->run(target, params);
+        if (cmd->item_len > 0) {
+            list = cmd;
+            items_left = get_u16(params);
+        }
     }
     report_skipped(skipped, first_skipped);
 }

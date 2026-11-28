@@ -136,14 +136,15 @@ void comm_unlock(void)
     SDL_UnlockMutex(mutex);
 }
 
-bool comm_init(void)
+bool comm_init(Framebuffer *fb)
 {
+    if (!comm_core_init(fb))
+        return false;
     mutex = SDL_CreateMutex();
     if (mutex == nullptr) {
         fprintf(stderr, "comm: cannot create mutex: %s\n", SDL_GetError());
         return false;
     }
-    comm_core_reset();
 
     sockets_started = sockets_start();
     if (!sockets_started)

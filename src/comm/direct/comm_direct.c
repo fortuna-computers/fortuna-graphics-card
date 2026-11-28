@@ -6,10 +6,9 @@
 #include "comm/comm_core.h"
 #include "comm/comm_lock.h"
 
-bool comm_init(void)
+bool comm_init(Framebuffer *fb)
 {
-    comm_core_reset();
-    return true;
+    return comm_core_init(fb);
 }
 
 void comm_poll(void)

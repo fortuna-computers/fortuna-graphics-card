@@ -6,10 +6,16 @@
 
 #include <stdio.h>
 
-void comm_core_reset(void)
+bool comm_core_init(Framebuffer *fb)
 {
+    if (fb == nullptr) {
+        fprintf(stderr, "comm: no framebuffer to draw into\n");
+        return false;
+    }
     rxq_reset();
     events_reset();
+    dispatch_reset(fb);
+    return true;
 }
 
 uint8_t comm_spi_exchange(uint8_t mosi)

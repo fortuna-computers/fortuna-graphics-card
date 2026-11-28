@@ -3,7 +3,7 @@
 // sending and receiving over SPI (mode 3) is up to the caller.
 //
 // Command builders fill buf (at most max bytes) and return the number of
-// bytes written, or -1 if buf is too small.
+// bytes written, or -1 if buf is too small (or a pointer is null).
 //
 // Commands are added as the card implements them.
 #pragma once
@@ -18,6 +18,40 @@
 
 // Info query (0x00). The card answers with an FC_EV_INFO event.
 int fc_info(uint8_t *buf, size_t max);
+
+// Drawing (0x20-0x27). Coordinates are signed 16-bit: the card clips
+// anything off-screen. Colors are palette indices (low 4 bits used today).
+
+typedef struct {
+    int16_t x;
+    int16_t y;
+} FcPoint;
+
+typedef struct {
+    int16_t x;
+    int16_t y;
+    uint8_t color;
+} FcPixel;
+
+int fc_clear(uint8_t *buf, size_t max, uint8_t color);
+int fc_pixel(uint8_t *buf, size_t max, int16_t x, int16_t y, uint8_t color);
+// count pixels, all the same color: 4 + 4 * count bytes.
+int fc_pixels(uint8_t *buf, size_t max, const FcPoint *points, uint16_t count, uint8_t color);
+// count pixels, each with its own color: 3 + 5 * count bytes.
+int fc_pixels_colored(uint8_t *buf, size_t max, const FcPixel *pixels, uint16_t count);
+// Both endpoints are drawn.
+int fc_line(uint8_t *buf, size_t max, int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+            uint8_t color);
+// Open polyline, or a filled polygon (closed automatically; the card draws
+// nothing for more than 256 points): 5 + 4 * count bytes.
+int fc_polyline(uint8_t *buf, size_t max, const FcPoint *points, uint16_t count,
+                uint8_t color, bool filled);
+// A negative radius draws nothing; radius 0 draws one pixel.
+int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t radius,
+              uint8_t color, bool filled);
+// (x, y) is the top-left corner; width or height <= 0 draws nothing.
+int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t width, int16_t height,
+            uint8_t color, bool filled);
 
 // ---- Events --------------------------------------------------------------
 

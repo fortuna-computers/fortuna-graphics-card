@@ -1,15 +1,22 @@
 // Bytecode dispatcher: runs the complete commands waiting in the receive
-// queue (protocol.md). Only the commands implemented so far are in its table;
-// an unknown opcode's byte is skipped, and each run of skipped bytes is
-// logged once.
+// queue (protocol.md), using the table in commands.c. An unknown opcode's
+// byte is skipped, and each run of skipped bytes is logged once. List
+// commands (pixel lists, polylines) run item by item as their bytes arrive.
 #pragma once
 
+#include "framebuffer/framebuffer.h"
+
 #define PROTOCOL_VERSION 1
+
+// Sets the framebuffer the drawing commands draw into and forgets any
+// command half received.
+void dispatch_reset(Framebuffer *fb);
 
 // Runs every command that has fully arrived; a partial one waits for the
 // rest of its bytes.
 void dispatch_run(void);
 
 // Trace: print every command run (opcode, name, parameter bytes) to stdout,
-// so you can see what the host sends. No-ops are not printed. Off by default.
+// so you can see what the host sends. No-ops and list items are not printed.
+// Off by default.
 void dispatch_set_trace(bool on);

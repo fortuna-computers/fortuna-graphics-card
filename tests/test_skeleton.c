@@ -1,12 +1,16 @@
-// Walking-skeleton test: the test picture lands in the framebuffer, pixel
-// packing is right, and the test emulator can capture PNG and hex text.
+// Walking-skeleton test: the host skeleton's test picture (sent as drawing
+// commands through the test emulator, as fortuna-host does) lands in the
+// framebuffer, pixel packing is right, and the test emulator can capture PNG
+// and hex text.
 #include "check.h"
 #include "reference.h"
 
+#include "comm/comm.h"
+#include "comm_test.h"
 #include "framebuffer/framebuffer.h"
 #include "output/output.h"
 #include "output_test.h"
-#include "skeleton/skeleton.h"
+#include "picture.h"
 
 #include <string.h>
 
@@ -60,8 +64,14 @@ static void test_bad_sizes(void)
 static void test_skeleton_picture(void)
 {
     Framebuffer fb;
-    CHECK(fb_init(&fb, 640, 480));
-    skeleton_draw(&fb);
+    CHECK(fb_init(&fb, PICTURE_WIDTH, PICTURE_HEIGHT));
+    CHECK(comm_init(&fb));
+    uint8_t cmd[2048];
+    int len = picture_build(cmd, sizeof cmd);
+    CHECK(len > 0);
+    if (len > 0)
+        comm_test_transfer(cmd, nullptr, (size_t)len);
+    CHECK(picture_build(cmd, (size_t)len - 1) == -1);
     for (int color = 0; color < 16; color++)
         CHECK(fb_get_pixel(&fb, color * 40 + 20, 100) == color);
     CHECK(fb_get_pixel(&fb, 0, 300) == 15);   // border
@@ -86,6 +96,7 @@ static void test_skeleton_picture(void)
         CHECK(line[0] == 'f' && line[1] == '0' && line[60] == '1' && line[620] == 'f');
         fclose(hex);
     }
+    comm_stop();
     fb_free(&fb);
 }
 

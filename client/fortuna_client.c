@@ -19,6 +19,117 @@ int fc_info(uint8_t *buf, size_t max)
     return put_bytes(buf, max, (const uint8_t[]){ 0x00 }, 1);
 }
 
+// Little-endian writers for the fixed part of a command.
+static uint8_t *put_u16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    return p + 2;
+}
+
+static uint8_t *put_i16(uint8_t *p, int16_t v)
+{
+    return put_u16(p, (uint16_t)v);
+}
+
+int fc_clear(uint8_t *buf, size_t max, uint8_t color)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x20, color }, 2);
+}
+
+int fc_pixel(uint8_t *buf, size_t max, int16_t x, int16_t y, uint8_t color)
+{
+    uint8_t cmd[6] = { 0x21 };
+    uint8_t *p = put_i16(&cmd[1], x);
+    p = put_i16(p, y);
+    *p = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_pixels(uint8_t *buf, size_t max, const FcPoint *points, uint16_t count, uint8_t color)
+{
+    size_t n = 4 + 4 * (size_t)count;
+    if (buf == nullptr || (points == nullptr && count > 0) || max < n)
+        return -1;
+    buf[0] = 0x22;
+    uint8_t *p = put_u16(&buf[1], count);
+    *p++ = color;
+    for (uint16_t i = 0; i < count; i++) {
+        p = put_i16(p, points[i].x);
+        p = put_i16(p, points[i].y);
+    }
+    return (int)n;
+}
+
+int fc_pixels_colored(uint8_t *buf, size_t max, const FcPixel *pixels, uint16_t count)
+{
+    size_t n = 3 + 5 * (size_t)count;
+    if (buf == nullptr || (pixels == nullptr && count > 0) || max < n)
+        return -1;
+    buf[0] = 0x23;
+    uint8_t *p = put_u16(&buf[1], count);
+    for (uint16_t i = 0; i < count; i++) {
+        p = put_i16(p, pixels[i].x);
+        p = put_i16(p, pixels[i].y);
+        *p++ = pixels[i].color;
+    }
+    return (int)n;
+}
+
+int fc_line(uint8_t *buf, size_t max, int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+            uint8_t color)
+{
+    uint8_t cmd[10] = { 0x24 };
+    uint8_t *p = put_i16(&cmd[1], x0);
+    p = put_i16(p, y0);
+    p = put_i16(p, x1);
+    p = put_i16(p, y1);
+    *p = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_polyline(uint8_t *buf, size_t max, const FcPoint *points, uint16_t count,
+                uint8_t color, bool filled)
+{
+    size_t n = 5 + 4 * (size_t)count;
+    if (buf == nullptr || (points == nullptr && count > 0) || max < n)
+        return -1;
+    buf[0] = 0x25;
+    uint8_t *p = put_u16(&buf[1], count);
+    *p++ = color;
+    *p++ = filled ? 1 : 0;
+    for (uint16_t i = 0; i < count; i++) {
+        p = put_i16(p, points[i].x);
+        p = put_i16(p, points[i].y);
+    }
+    return (int)n;
+}
+
+int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t radius,
+              uint8_t color, bool filled)
+{
+    uint8_t cmd[9] = { 0x26 };
+    uint8_t *p = put_i16(&cmd[1], x);
+    p = put_i16(p, y);
+    p = put_i16(p, radius);
+    *p++ = color;
+    *p = filled ? 1 : 0;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t width, int16_t height,
+            uint8_t color, bool filled)
+{
+    uint8_t cmd[11] = { 0x27 };
+    uint8_t *p = put_i16(&cmd[1], x);
+    p = put_i16(p, y);
+    p = put_i16(p, width);
+    p = put_i16(p, height);
+    *p++ = color;
+    *p = filled ? 1 : 0;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 // Total size of an event from its first byte; 0 = type not supported.
 static size_t event_size(uint8_t header)
 {

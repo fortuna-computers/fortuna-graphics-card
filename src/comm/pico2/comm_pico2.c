@@ -60,10 +60,11 @@ static void spi_irq_handler(void)
     hw->icr = SPI_SSPICR_RTIC_BITS | SPI_SSPICR_RORIC_BITS;
 }
 
-bool comm_init(void)
+bool comm_init(Framebuffer *fb)
 {
     critical_section_init(&lock);
-    comm_core_reset();
+    if (!comm_core_init(fb))
+        return false;
 
     spi_init(COMM_SPI, BAUD);
     spi_set_format(COMM_SPI, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);

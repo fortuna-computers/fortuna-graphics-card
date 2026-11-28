@@ -3,10 +3,13 @@
 // dispatcher, event stream and pin levels all live in shared code.
 #pragma once
 
+#include "framebuffer/framebuffer.h"
+
 #include <stdint.h>
 
-// Empties both queues (startup, tests).
-void comm_core_reset(void);
+// Empties both queues and sets the framebuffer the commands draw into
+// (startup, tests). Returns false, after logging why, if fb is null.
+bool comm_core_init(Framebuffer *fb);
 
 // One SPI byte time: stores the byte the host sent (MOSI) and returns the
 // byte to send back (MISO): the next event-stream byte, or 0xFF when idle.

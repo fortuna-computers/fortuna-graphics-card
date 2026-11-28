@@ -22,7 +22,7 @@ int main(void)
         fprintf(stderr, "fortuna: cannot allocate 640x480 framebuffer\n");
         return EXIT_FAILURE;
     }
-    if (!output_start(&fb) || !comm_init())
+    if (!output_start(&fb) || !comm_init(&fb))
         return EXIT_FAILURE;
     emscripten_set_main_loop(frame, 0, true);
 }

@@ -13,15 +13,15 @@ fortuna_warnings(fortuna_framebuffer)
 # land in each consumer next to the platform transport and sysinfo they call.
 add_library(fortuna_comm OBJECT
     comm/comm_core.c
+    comm/commands.c
     comm/dispatch.c
+    comm/draw_commands.c
     comm/events.c
     comm/rx_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
 fortuna_warnings(fortuna_comm)
 
-add_library(fortuna_skeleton STATIC skeleton/skeleton.c)
-target_link_libraries(fortuna_skeleton PUBLIC fortuna_framebuffer)
-fortuna_warnings(fortuna_skeleton)

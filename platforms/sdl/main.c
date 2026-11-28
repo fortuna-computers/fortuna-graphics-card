@@ -70,7 +70,7 @@ int main(int argc, char **argv)
         fb_free(&fb);
         return EXIT_FAILURE;
     }
-    if (!comm_init()) {
+    if (!comm_init(&fb)) {
         output_stop();
         fb_free(&fb);
         return EXIT_FAILURE;

@@ -1,12 +1,20 @@
-// Event decoding for the page (shell.html): the page feeds every byte it
-// receives from the card, and the client library's parser turns them into
-// events, returned as readable text. Keeps the event format in one place
-// (client/fortuna_client.c) instead of a second decoder in JavaScript.
+// C side of the page (shell.html).
+//
+// Event decoding: the page feeds every byte it receives from the card, and
+// the client library's parser turns them into events, returned as readable
+// text. Keeps the event format in one place (client/fortuna_client.c)
+// instead of a second decoder in JavaScript.
 #include "fortuna_client.h"
 
 #include <emscripten.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
+
+// The page writes FcPoint and FcPixel arrays straight into the wasm heap
+// (writeList in shell.html), so it relies on this layout.
+static_assert(sizeof(FcPoint) == 4 && offsetof(FcPoint, y) == 2);
+static_assert(sizeof(FcPixel) == 6 && offsetof(FcPixel, y) == 2 && offsetof(FcPixel, color) == 4);
 
 static FcParser parser;
 
