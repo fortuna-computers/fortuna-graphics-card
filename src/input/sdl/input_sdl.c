@@ -1,11 +1,17 @@
-// Input for the visual emulator: the PC mouse over the window. The card's
+// Input for the visual emulator: the PC keyboard and mouse while the window
+// has focus. SDL scancodes are USB HID key codes, so keys go to the input
+// core as they are; key repeats are dropped (the card repeats by itself, in
+// terminal mode only), and Ctrl+Shift+F12 is the emulator's screenshot key,
+// not the card's. The card keeps its own lock state (Num Lock on at start),
+// which may differ from the PC's; there are no LEDs to set. The card's
 // pointer follows the OS cursor (window position converted to framebuffer
 // pixels); each motion's movement is the change from the previous position.
 // While the card shows its pointer, the OS cursor is hidden over the window.
 //
 // The output pumps SDL's events (output_frame, main thread); an event watch
-// picks the mouse events out as they arrive, on the same thread, so input and
-// output stay independent. A PC always has a mouse: connected from the start.
+// picks the input events out as they arrive, on the same thread, so input and
+// output stay independent. A PC always has a keyboard and a mouse: connected
+// from the start.
 #include "input/input.h"
 #include "input/input_core.h"
 
@@ -48,10 +54,22 @@ static void move_to(SDL_WindowID window_id, float wx, float wy)
         input_mouse_report((int16_t)dx, (int16_t)dy, 0, held);
 }
 
+static bool is_screenshot_key(const SDL_KeyboardEvent *key)
+{
+    return key->scancode == SDL_SCANCODE_F12 && (key->mod & SDL_KMOD_CTRL)
+           && (key->mod & SDL_KMOD_SHIFT);
+}
+
 static bool SDLCALL watch(void *unused, SDL_Event *event)
 {
     (void)unused;
     switch (event->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        if (!event->key.repeat && !is_screenshot_key(&event->key)
+            && event->key.scancode < 256)
+            input_key((uint8_t)event->key.scancode, event->key.down);
+        break;
     case SDL_EVENT_MOUSE_MOTION:
         move_to(event->motion.windowID, event->motion.x, event->motion.y);
         break;
@@ -87,6 +105,7 @@ bool input_start(Framebuffer *fb)
         fprintf(stderr, "input: cannot watch SDL events: %s\n", SDL_GetError());
         return false;
     }
+    input_keyboard_connected(true);
     input_mouse_connected(true);
     return true;
 }

@@ -1,6 +1,7 @@
 #include "input_core.h"
 
 #include "framebuffer/pointer.h"
+#include "layout.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -9,6 +10,12 @@ enum {
     QUEUE_SIZE = 64,        // a power of two, so the counters may wrap
     MAX_WHEEL_NOTCHES = 8,  // per report
     HELD_BUTTONS = 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT | 1 << INPUT_BUTTON_MIDDLE,
+    FIRST_KEY = 0x04,           // 0x00 = no key, 0x01-0x03 = HID error codes
+    FIRST_MODIFIER_KEY = 0xE0,  // 0xE0-0xE7: Ctrl, Shift, Alt, Super (left, then right)
+    LAST_MODIFIER_KEY = 0xE7,
+    KEY_CAPS_LOCK = 0x39,
+    KEY_SCROLL_LOCK = 0x47,
+    KEY_NUM_LOCK = 0x53,
 };
 static_assert((QUEUE_SIZE & (QUEUE_SIZE - 1)) == 0, "QUEUE_SIZE must be a power of two");
 
@@ -23,6 +30,13 @@ static Framebuffer *pointer_fb;
 static uint8_t held;   // Core 1 only
 static atomic_bool mouse_connected;
 
+// Keyboard, Core 1 only but for the atomics.
+static const KeyLayout *layout = &layout_us;
+static uint8_t keys_down[256 / 8];   // bit per HID code
+static uint8_t key_mods;             // LAYOUT_MOD_*: the modifier keys held
+static atomic_uchar locks;           // LAYOUT_LOCK_*
+static atomic_bool keyboard_connected;
+
 void input_core_init(Framebuffer *fb)
 {
     pointer_fb = fb;
@@ -31,6 +45,11 @@ void input_core_init(Framebuffer *fb)
     atomic_store(&tail, 0);
     atomic_store(&dropped, 0);
     atomic_store(&mouse_connected, false);
+    for (size_t i = 0; i < sizeof keys_down; i++)
+        keys_down[i] = 0;
+    key_mods = 0;
+    atomic_store(&locks, LAYOUT_LOCK_NUM);
+    atomic_store(&keyboard_connected, false);
     if (fb != nullptr)
         fb_pointer_set_mouse(fb, false);
 }
@@ -68,11 +87,74 @@ bool input_mouse_is_connected(void)
     return atomic_load_explicit(&mouse_connected, memory_order_relaxed);
 }
 
+bool input_keyboard_is_connected(void)
+{
+    return atomic_load_explicit(&keyboard_connected, memory_order_relaxed);
+}
+
+uint8_t input_keyboard_leds(void)
+{
+    return atomic_load_explicit(&locks, memory_order_relaxed);
+}
+
+// Protocol modifier bits from the modifier keys held. Right Alt is AltGr on
+// layouts that have one, and then not Alt.
+static uint8_t modifiers(void)
+{
+    uint8_t alt = LAYOUT_MOD_LALT | (layout->has_altgr ? 0 : LAYOUT_MOD_RALT);
+    return (uint8_t)((key_mods & (LAYOUT_MOD_LSHIFT | LAYOUT_MOD_RSHIFT) ? INPUT_MOD_SHIFT : 0)
+                     | (key_mods & (LAYOUT_MOD_LCTRL | LAYOUT_MOD_RCTRL) ? INPUT_MOD_CTRL : 0)
+                     | (key_mods & alt ? INPUT_MOD_ALT : 0)
+                     | (key_mods & (LAYOUT_MOD_LSUPER | LAYOUT_MOD_RSUPER) ? INPUT_MOD_SUPER : 0));
+}
+
+static bool key_is_down(uint8_t hid)
+{
+    return (keys_down[hid / 8] >> (hid % 8)) & 1;
+}
+
+static void toggle_lock(uint8_t hid)
+{
+    uint8_t lock = hid == KEY_CAPS_LOCK ? LAYOUT_LOCK_CAPS
+                 : hid == KEY_NUM_LOCK ? LAYOUT_LOCK_NUM
+                 : hid == KEY_SCROLL_LOCK ? LAYOUT_LOCK_SCROLL
+                 : 0;
+    if (lock != 0)
+        atomic_fetch_xor_explicit(&locks, lock, memory_order_relaxed);
+}
+
+void input_key(uint8_t hid, bool pressed)
+{
+    if (hid < FIRST_KEY || key_is_down(hid) == pressed)
+        return;
+    keys_down[hid / 8] ^= (uint8_t)(1u << (hid % 8));
+    if (hid >= FIRST_MODIFIER_KEY && hid <= LAST_MODIFIER_KEY)
+        key_mods ^= (uint8_t)(1u << (hid - FIRST_MODIFIER_KEY));
+    if (pressed)
+        toggle_lock(hid);
+    push((InputEvent){
+        .type = INPUT_KEY,
+        .pressed = pressed,
+        .modifiers = modifiers(),
+        .hid = hid,
+        .ch = layout_char(layout, hid, key_mods, input_keyboard_leds()),
+    });
+}
+
+void input_keyboard_connected(bool connected)
+{
+    if (!connected)
+        for (int hid = FIRST_KEY; hid < 256; hid++)
+            input_key((uint8_t)hid, false);
+    atomic_store_explicit(&keyboard_connected, connected, memory_order_relaxed);
+}
+
 static void push_button(uint8_t button, bool pressed)
 {
     push((InputEvent){
         .type = INPUT_MOUSE_BUTTON,
         .pressed = pressed,
+        .modifiers = modifiers(),
         .button = button,
         .x = pointer_fb->pointer.x,
         .y = pointer_fb->pointer.y,
@@ -112,6 +194,7 @@ void input_mouse_report(int16_t dx, int16_t dy, int8_t wheel, uint8_t buttons)
         fb_pointer_move(pointer_fb, dx, dy);
         push((InputEvent){
             .type = INPUT_MOUSE_MOTION,
+            .modifiers = modifiers(),
             .x = pointer_fb->pointer.x,
             .y = pointer_fb->pointer.y,
             .dx = dx,

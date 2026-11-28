@@ -4,7 +4,7 @@
 //   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
 //   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1.2 MHz
 //   either one with [--animate SECONDS]       default 10, 0 skips the animations
-//                   [--mouse SECONDS]         default 10, 0 skips the mouse step
+//                   [--input SECONDS]         default 10, 0 skips the input step
 #include "link.h"
 #include "skeleton.h"
 
@@ -15,7 +15,7 @@
 enum {
     DEFAULT_SPEED_HZ = 1200000,   // the card's advertised maximum (info query)
     DEFAULT_ANIMATE_SECONDS = 10,
-    DEFAULT_MOUSE_SECONDS = 10,
+    DEFAULT_INPUT_SECONDS = 10,
 };
 
 static void usage(void)
@@ -24,7 +24,7 @@ static void usage(void)
             "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
             "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1.2 MHz)\n"
             "       either one with [--animate SECONDS]       (default 10, 0 skips the animations)\n"
-            "                       [--mouse SECONDS]         (default 10, 0 skips the mouse step)\n");
+            "                       [--input SECONDS]         (default 10, 0 skips the input step)\n");
 }
 
 // Optional value after a switch: the next argument unless it is a switch.
@@ -41,7 +41,7 @@ int main(int argc, char **argv)
     const char *spi = nullptr;
     unsigned long speed = DEFAULT_SPEED_HZ;
     long animate = DEFAULT_ANIMATE_SECONDS;
-    long mouse = DEFAULT_MOUSE_SECONDS;
+    long input = DEFAULT_INPUT_SECONDS;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--tcp") == 0) {
             tcp = optional(argc, argv, &i, "localhost:5550");
@@ -61,11 +61,11 @@ int main(int argc, char **argv)
                 fprintf(stderr, "fortuna-host: bad animation time '%s' (0..3600 seconds)\n", argv[i]);
                 return EXIT_FAILURE;
             }
-        } else if (strcmp(argv[i], "--mouse") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "--input") == 0 && i + 1 < argc) {
             char *end;
-            mouse = strtol(argv[++i], &end, 10);
-            if (*end != '\0' || mouse < 0 || mouse > 3600) {
-                fprintf(stderr, "fortuna-host: bad mouse time '%s' (0..3600 seconds)\n", argv[i]);
+            input = strtol(argv[++i], &end, 10);
+            if (*end != '\0' || input < 0 || input > 3600) {
+                fprintf(stderr, "fortuna-host: bad input time '%s' (0..3600 seconds)\n", argv[i]);
                 return EXIT_FAILURE;
             }
         } else {
@@ -84,7 +84,7 @@ int main(int argc, char **argv)
                                : link_spi_open(spi, (uint32_t)speed, &link);
     if (!open)
         return EXIT_FAILURE;
-    bool ok = skeleton_run(&link, (int)animate, (int)mouse);
+    bool ok = skeleton_run(&link, (int)animate, (int)input);
     link.close();
     printf("\n%s\n", ok ? "skeleton done" : "skeleton FAILED");
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;

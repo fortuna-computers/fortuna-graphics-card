@@ -2,9 +2,17 @@
 
 #include <assert.h>
 
-enum { IDLE = 0xFF, INFO_SIZE = 20, ECHO_SIZE = 2, MOUSE_BUTTON_SIZE = 6, MOUSE_MOTION_SIZE = 10 };
+enum {
+    IDLE = 0xFF,
+    INFO_SIZE = 20,
+    ECHO_SIZE = 2,
+    KEY_MIN_SIZE = 3,   // header, key code, first byte of the character
+    KEY_MAX_SIZE = 6,
+    MOUSE_BUTTON_SIZE = 6,
+    MOUSE_MOTION_SIZE = 10,
+};
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
-              && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE);
+              && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
 {
@@ -160,10 +168,40 @@ int fc_pointer(uint8_t *buf, size_t max, bool show)
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
 }
 
-// Total size of an event from its first byte; 0 = type not supported.
-static size_t event_size(uint8_t header)
+// Length of a UTF-8 sequence from its first byte (an invalid one counts as
+// a single byte and decodes to U+FFFD).
+static size_t utf8_length(uint8_t first)
 {
-    switch (header >> 5) {
+    if (first < 0x80)
+        return 1;
+    if (first >= 0xC0 && first < 0xE0)
+        return 2;
+    if (first >= 0xE0 && first < 0xF0)
+        return 3;
+    if (first >= 0xF0 && first < 0xF8)
+        return 4;
+    return 1;
+}
+
+static uint32_t utf8_decode(const uint8_t *p)
+{
+    switch (utf8_length(p[0])) {
+    case 2:  return (uint32_t)(p[0] & 0x1F) << 6 | (p[1] & 0x3F);
+    case 3:  return (uint32_t)(p[0] & 0x0F) << 12 | (uint32_t)(p[1] & 0x3F) << 6 | (p[2] & 0x3F);
+    case 4:
+        return (uint32_t)(p[0] & 0x07) << 18 | (uint32_t)(p[1] & 0x3F) << 12
+               | (uint32_t)(p[2] & 0x3F) << 6 | (p[3] & 0x3F);
+    default: return p[0] < 0x80 ? p[0] : 0xFFFD;
+    }
+}
+
+// Total size of the event whose first `len` bytes (at least one) are in e;
+// 0 = type not supported. A key event's size is only known from its third
+// byte: until then this asks for three.
+static size_t event_size(const uint8_t *e, size_t len)
+{
+    switch (e[0] >> 5) {
+    case FC_EV_KEYBOARD: return len < KEY_MIN_SIZE ? KEY_MIN_SIZE : 2 + utf8_length(e[2]);
     case FC_EV_MOUSE_BUTTON: return MOUSE_BUTTON_SIZE;
     case FC_EV_MOUSE_MOTION: return MOUSE_MOTION_SIZE;
     case FC_EV_INFO: return INFO_SIZE;
@@ -207,6 +245,9 @@ static void decode(const uint8_t *e, FcEvent *out)
     case FC_EV_ECHO:
         out->echo = e[1];
         break;
+    case FC_EV_KEYBOARD:
+        out->key = (FcKey){ .hid = e[1], .ch = utf8_decode(&e[2]) };
+        break;
     case FC_EV_MOUSE_BUTTON:
         out->mouse_button = (FcMouseButton){
             .button = e[1],
@@ -238,13 +279,13 @@ bool fc_parser_feed(FcParser *p, uint8_t byte, FcEvent *out)
     if (p->len == 0) {
         if (byte == IDLE)
             return false;
-        if (event_size(byte) == 0) {
+        if (event_size(&byte, 1) == 0) {
             *out = (FcEvent){ .type = FC_EV_ERROR, .error_byte = byte };
             return true;
         }
     }
     p->buf[p->len++] = byte;
-    if (p->len < event_size(p->buf[0]))
+    if (p->len < event_size(p->buf, p->len))
         return false;
     decode(p->buf, out);
     p->len = 0;

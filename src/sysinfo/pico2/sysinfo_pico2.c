@@ -49,7 +49,7 @@ void sysinfo_get(SysInfo *info)
         // switch that no longer fits is rejected.
         .resolutions_single = output_resolutions(),
         .resolutions_double = output_resolutions(),
-        .keyboard_connected = false,   // until the keyboard (tasks 2.4-2.7)
+        .keyboard_connected = input_keyboard_is_connected(),
         .mouse_connected = input_mouse_is_connected(),
         .output_type = SYSINFO_OUTPUT_VGA,
         .max_spi_clock_khz = 1200,   // drawing keeps up with the link below ~1.7 MHz (no busy pin yet)

@@ -8,6 +8,7 @@
   :root { color-scheme: dark; font-family: system-ui, sans-serif; font-size: 15px; }
   body { margin: 0; background: #222; color: #ddd; }
   main { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; align-items: flex-start; }
+  #screen:focus { outline: 2px solid #586; }
   #screen { flex: 1 1 480px; max-width: 960px; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #000; }
   aside { flex: 0 1 26rem; display: flex; flex-direction: column; gap: 1rem; min-width: 18rem; }
   section { background: #2c2c2c; border-radius: 6px; padding: 0.75rem; }
@@ -27,7 +28,7 @@
 </head>
 <body>
 <main>
-<canvas id="screen"></canvas>
+<canvas id="screen" tabindex="0" title="Click to give the card the keyboard"></canvas>
 <aside>
   <section>
     <h2>UART (terminal)</h2>
@@ -290,6 +291,60 @@
     }, { passive: false });
   }
 
+  // KeyboardEvent.code -> USB HID key code (the physical key, so the card's
+  // own layout translates it, like a USB keyboard).
+  const HID_KEYS = (() => {
+    const map = {};
+    for (let i = 0; i < 26; i++)
+      map["Key" + String.fromCharCode(65 + i)] = 0x04 + i;
+    for (let i = 1; i <= 9; i++) {
+      map["Digit" + i] = 0x1D + i;
+      map["Numpad" + i] = 0x58 + i;
+    }
+    for (let i = 1; i <= 12; i++)
+      map["F" + i] = 0x39 + i;
+    Object.assign(map, {
+      Digit0: 0x27, Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, Space: 0x2C,
+      Minus: 0x2D, Equal: 0x2E, BracketLeft: 0x2F, BracketRight: 0x30, Backslash: 0x31,
+      Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38,
+      CapsLock: 0x39, PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, Insert: 0x49,
+      Home: 0x4A, PageUp: 0x4B, Delete: 0x4C, End: 0x4D, PageDown: 0x4E, ArrowRight: 0x4F,
+      ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, NumLock: 0x53, NumpadDivide: 0x54,
+      NumpadMultiply: 0x55, NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58,
+      Numpad0: 0x62, NumpadDecimal: 0x63, IntlBackslash: 0x64, ContextMenu: 0x65,
+      NumpadEqual: 0x67, NumpadComma: 0x85, IntlRo: 0x87,
+      ControlLeft: 0xE0, ShiftLeft: 0xE1, AltLeft: 0xE2, MetaLeft: 0xE3,
+      ControlRight: 0xE4, ShiftRight: 0xE5, AltRight: 0xE6, MetaRight: 0xE7,
+    });
+    return map;
+  })();
+
+  // The card's keyboard is the browser keyboard while the canvas has focus
+  // (click it). Keys held when it loses focus are released, since their
+  // keyup goes elsewhere. Browser repeats are dropped: the card repeats by
+  // itself (terminal mode only).
+  function startKeyboard() {
+    const screen = $("screen");
+    const held = new Set();
+    const key = (pressed) => (e) => {
+      const hid = HID_KEYS[e.code];
+      if (hid === undefined)
+        return;
+      e.preventDefault();
+      if (e.repeat)
+        return;
+      if (pressed) held.add(hid); else held.delete(hid);
+      Module._input_wasm_key(hid, pressed ? 1 : 0);
+    };
+    screen.addEventListener("keydown", key(true));
+    screen.addEventListener("keyup", key(false));
+    screen.addEventListener("blur", () => {
+      for (const hid of held)
+        Module._input_wasm_key(hid, 0);
+      held.clear();
+    });
+  }
+
   function startPage() {
     Module._page_events_init();
     for (const cmd of COMMANDS)
@@ -300,8 +355,9 @@
     $("bell").addEventListener("click", () => Module._output_bell());
     $("bell").disabled = false;
     startMouse();
+    startKeyboard();
     showCommand();
-    setInterval(readEvents, 50);   // events the card queues by itself (mouse)
+    setInterval(readEvents, 50);   // events the card queues by itself (keyboard, mouse)
   }
 
   // The page plays the SPI host: fortunaTransfer(bytes) sends the bytes to the

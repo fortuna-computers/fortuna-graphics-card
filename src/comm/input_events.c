@@ -6,7 +6,7 @@
 
 #include <stdint.h>
 
-enum { BUTTON_EVENT_SIZE = 6, MOTION_EVENT_SIZE = 10 };
+enum { KEY_EVENT_MAX_SIZE = 6, BUTTON_EVENT_SIZE = 6, MOTION_EVENT_SIZE = 10 };
 
 static bool motion_on;
 
@@ -18,6 +18,40 @@ void input_events_reset(void)
 void input_events_set_motion(bool on)
 {
     motion_on = on;
+}
+
+// UTF-8 for c into out (at most 4 bytes); 0 becomes a single zero byte.
+static size_t put_utf8(uint8_t *out, uint32_t c)
+{
+    if (c < 0x80) {
+        out[0] = (uint8_t)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        out[0] = (uint8_t)(0xC0 | c >> 6);
+        out[1] = (uint8_t)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if (c < 0x10000) {
+        out[0] = (uint8_t)(0xE0 | c >> 12);
+        out[1] = (uint8_t)(0x80 | (c >> 6 & 0x3F));
+        out[2] = (uint8_t)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    out[0] = (uint8_t)(0xF0 | c >> 18);
+    out[1] = (uint8_t)(0x80 | (c >> 12 & 0x3F));
+    out[2] = (uint8_t)(0x80 | (c >> 6 & 0x3F));
+    out[3] = (uint8_t)(0x80 | (c & 0x3F));
+    return 4;
+}
+
+static void send_key(const InputEvent *ev)
+{
+    uint8_t e[KEY_EVENT_MAX_SIZE];
+    e[0] = event_header(EVENT_KEYBOARD, ev->pressed, ev->modifiers);
+    e[1] = ev->hid;
+    size_t len = 2 + put_utf8(&e[2], ev->ch);
+    event_push(e, len);
 }
 
 static void send_button(const InputEvent *ev)
@@ -71,7 +105,10 @@ void input_events_forward(void)
             send_motion(&motion);
             have_motion = false;
         }
-        send_button(&ev);
+        if (ev.type == INPUT_KEY)
+            send_key(&ev);
+        else
+            send_button(&ev);
     }
     if (have_motion)
         send_motion(&motion);

@@ -255,10 +255,10 @@ static void test_parser(void)
     CHECK(ev.modifiers == 0x05);
     CHECK(ev.echo == 0xFF);
 
-    // Keyboard events are not parsed yet: reported, one byte consumed.
-    CHECK(fc_parser_feed(&p, 0x00, &ev));
+    // A reserved type (5) can't be parsed: reported, one byte consumed.
+    CHECK(fc_parser_feed(&p, 0xA0, &ev));
     CHECK(ev.type == FC_EV_ERROR);
-    CHECK(ev.error_byte == 0x00);
+    CHECK(ev.error_byte == 0xA0);
     CHECK(p.len == 0);
 }
 

@@ -6,12 +6,18 @@
 // Mice are asked for the report protocol (most then send the wheel as well)
 // and their reports are read with the boot layout: buttons, x, y, wheel,
 // like fortuna-vga. A mouse whose reports start with a report ID would be
-// misread (doc/OPEN_QUESTIONS.md). Keyboards are ignored until tasks 2.4-2.7.
+// misread (doc/OPEN_QUESTIONS.md). Keyboards are switched to the boot
+// protocol (modifier byte + six key codes), and each report is compared with
+// the previous one to find the keys that went down or up. The lock LEDs are
+// sent whenever the input core's lock state differs from what the keyboard
+// was last sent (input_poll; a control transfer can be refused while another
+// is running, so it is simply tried again).
 #include "input/input.h"
 #include "input/input_core.h"
 
 #include <pico/time.h>
 #include <stdio.h>
+#include <string.h>
 #include <tusb.h>
 
 // With CFG_TUSB_OS = OPT_OS_NONE, TinyUSB's delays call this; its own
@@ -44,6 +50,98 @@ static bool any_mouse(void)
     return false;
 }
 
+enum { NO_LEDS_SENT = 0xFF };
+
+// Mounted keyboard interfaces.
+static struct {
+    bool used;
+    bool ready;                     // boot protocol set, reports coming
+    uint8_t address;
+    uint8_t instance;
+    hid_keyboard_report_t last;     // previous report, to find the changes
+    uint8_t leds;                   // LED report buffer (must outlive the transfer)
+    uint8_t leds_sent;              // NO_LEDS_SENT until the first one
+} keyboards[CFG_TUH_HID];
+
+static int find_keyboard(uint8_t address, uint8_t instance)
+{
+    for (int i = 0; i < CFG_TUH_HID; i++)
+        if (keyboards[i].used && keyboards[i].address == address
+            && keyboards[i].instance == instance)
+            return i;
+    return -1;
+}
+
+static bool any_keyboard(void)
+{
+    for (int i = 0; i < CFG_TUH_HID; i++)
+        if (keyboards[i].used)
+            return true;
+    return false;
+}
+
+static bool report_has_key(const hid_keyboard_report_t *r, uint8_t key)
+{
+    for (int i = 0; i < 6; i++)
+        if (r->keycode[i] == key)
+            return true;
+    return false;
+}
+
+// Feeds the input core the keys that differ between two reports: releases
+// first, then presses, so a modifier let go before a key reads right.
+static void keyboard_changes(const hid_keyboard_report_t *old, const hid_keyboard_report_t *now)
+{
+    for (int i = 0; i < 6; i++)
+        if (old->keycode[i] != 0 && !report_has_key(now, old->keycode[i]))
+            input_key(old->keycode[i], false);
+    for (int bit = 0; bit < 8; bit++) {
+        uint8_t mask = (uint8_t)(1u << bit);
+        if ((old->modifier & mask) && !(now->modifier & mask))
+            input_key((uint8_t)(HID_KEY_CONTROL_LEFT + bit), false);
+    }
+    for (int bit = 0; bit < 8; bit++) {
+        uint8_t mask = (uint8_t)(1u << bit);
+        if (!(old->modifier & mask) && (now->modifier & mask))
+            input_key((uint8_t)(HID_KEY_CONTROL_LEFT + bit), true);
+    }
+    for (int i = 0; i < 6; i++)
+        if (now->keycode[i] != 0 && !report_has_key(old, now->keycode[i]))
+            input_key(now->keycode[i], true);
+}
+
+// A report with the "too many keys" code in every slot says nothing about
+// which keys are down: it is skipped, keeping the previous state.
+static bool is_rollover(const hid_keyboard_report_t *r)
+{
+    return r->keycode[0] >= 0x01 && r->keycode[0] <= 0x03;
+}
+
+static void keyboard_report(int slot, const uint8_t *report, uint16_t len)
+{
+    if (len < sizeof(hid_keyboard_report_t))
+        return;
+    hid_keyboard_report_t now;
+    memcpy(&now, report, sizeof now);
+    if (is_rollover(&now))
+        return;
+    keyboard_changes(&keyboards[slot].last, &now);
+    keyboards[slot].last = now;
+}
+
+static void send_leds(void)
+{
+    uint8_t leds = input_keyboard_leds();
+    for (int i = 0; i < CFG_TUH_HID; i++) {
+        if (!keyboards[i].used || !keyboards[i].ready || keyboards[i].leds_sent == leds)
+            continue;
+        keyboards[i].leds = leds;
+        if (tuh_hid_set_report(keyboards[i].address, keyboards[i].instance, 0,
+                               HID_REPORT_TYPE_OUTPUT, &keyboards[i].leds, 1))
+            keyboards[i].leds_sent = leds;
+    }
+}
+
 bool input_start(Framebuffer *fb)
 {
     input_core_init(fb);
@@ -59,6 +157,48 @@ bool input_start(Framebuffer *fb)
 void input_poll(void)
 {
     tuh_task();
+    send_leds();
+}
+
+static void mount_keyboard(uint8_t address, uint8_t instance)
+{
+    int slot = -1;
+    for (int i = 0; i < CFG_TUH_HID && slot < 0; i++)
+        if (!keyboards[i].used)
+            slot = i;
+    if (slot < 0) {
+        fprintf(stderr, "input: no room for keyboard %u/%u\n", address, instance);
+        return;
+    }
+    keyboards[slot] = (typeof(keyboards[slot])){
+        .used = true,
+        .address = address,
+        .instance = instance,
+        .leds_sent = NO_LEDS_SENT,
+    };
+    input_keyboard_connected(true);
+    printf("input: keyboard %u/%u connected\n", address, instance);
+    if (tuh_hid_set_protocol(address, instance, HID_PROTOCOL_BOOT))
+        return;   // reports start in tuh_hid_set_protocol_complete_cb
+    // Most keyboards send boot-layout reports in the report protocol too.
+    fprintf(stderr, "input: cannot set keyboard %u/%u to the boot protocol; reading it as is\n",
+            address, instance);
+    keyboards[slot].ready = true;
+    if (!tuh_hid_receive_report(address, instance))
+        fprintf(stderr, "input: cannot ask keyboard %u/%u for reports\n", address, instance);
+}
+
+void tuh_hid_set_protocol_complete_cb(uint8_t address, uint8_t instance, uint8_t protocol)
+{
+    int slot = find_keyboard(address, instance);
+    if (slot < 0)
+        return;
+    if (protocol != HID_PROTOCOL_BOOT)
+        fprintf(stderr, "input: keyboard %u/%u stayed in protocol %u; reports may be misread\n",
+                address, instance, protocol);
+    keyboards[slot].ready = true;
+    if (!tuh_hid_receive_report(address, instance))
+        fprintf(stderr, "input: cannot ask keyboard %u/%u for reports\n", address, instance);
 }
 
 void tuh_hid_mount_cb(uint8_t address, uint8_t instance, const uint8_t *report_desc,
@@ -67,6 +207,10 @@ void tuh_hid_mount_cb(uint8_t address, uint8_t instance, const uint8_t *report_d
     (void)report_desc;
     (void)desc_len;
     uint8_t protocol = tuh_hid_interface_protocol(address, instance);
+    if (protocol == HID_ITF_PROTOCOL_KEYBOARD) {
+        mount_keyboard(address, instance);
+        return;
+    }
     if (protocol != HID_ITF_PROTOCOL_MOUSE) {
         printf("input: HID device %u/%u (protocol %u) ignored for now\n", address, instance,
                protocol);
@@ -91,6 +235,15 @@ void tuh_hid_mount_cb(uint8_t address, uint8_t instance, const uint8_t *report_d
 
 void tuh_hid_umount_cb(uint8_t address, uint8_t instance)
 {
+    int keyboard = find_keyboard(address, instance);
+    if (keyboard >= 0) {
+        keyboard_changes(&keyboards[keyboard].last, &(hid_keyboard_report_t){});
+        keyboards[keyboard].used = false;
+        printf("input: keyboard %u/%u disconnected\n", address, instance);
+        if (!any_keyboard())
+            input_keyboard_connected(false);
+        return;
+    }
     int slot = find_mouse(address, instance);
     if (slot < 0)
         return;
@@ -103,7 +256,10 @@ void tuh_hid_umount_cb(uint8_t address, uint8_t instance)
 void tuh_hid_report_received_cb(uint8_t address, uint8_t instance, const uint8_t *report,
                                 uint16_t len)
 {
-    if (find_mouse(address, instance) >= 0 && len >= 3) {
+    int keyboard = find_keyboard(address, instance);
+    if (keyboard >= 0)
+        keyboard_report(keyboard, report, len);
+    else if (find_mouse(address, instance) >= 0 && len >= 3) {
         uint8_t buttons = report[0];
         int8_t dx = (int8_t)report[1];
         int8_t dy = (int8_t)report[2];

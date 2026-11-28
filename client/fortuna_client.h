@@ -116,6 +116,12 @@ enum {
 };
 
 typedef struct {
+    uint8_t hid;           // USB HID key code (modifier keys: 0xE0-0xE7)
+    uint32_t ch;           // Unicode character from the card's layout, 0 = none
+                           // (arrows, F1...); Ctrl/Alt/Super don't change it
+} FcKey;
+
+typedef struct {
     uint8_t button;        // FC_BUTTON_*
     uint16_t x, y;         // pointer position, framebuffer pixels
 } FcMouseButton;
@@ -148,6 +154,7 @@ typedef struct {
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
     union {
+        FcKey key;         // FC_EV_KEYBOARD
         FcMouseButton mouse_button;   // FC_EV_MOUSE_BUTTON
         FcMouseMotion mouse_motion;   // FC_EV_MOUSE_MOTION
         FcInfo info;       // FC_EV_INFO

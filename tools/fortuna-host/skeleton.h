@@ -6,7 +6,7 @@
 
 #include "link.h"
 
-// Runs the sequence, the animations for animate_seconds each and the mouse
-// step for mouse_seconds (0 skips them). Returns false, after logging why,
+// Runs the sequence, the animations for animate_seconds each and the input
+// step for input_seconds (0 skips them). Returns false, after logging why,
 // on the first step that fails.
-bool skeleton_run(const Link *link, int animate_seconds, int mouse_seconds);
+bool skeleton_run(const Link *link, int animate_seconds, int input_seconds);

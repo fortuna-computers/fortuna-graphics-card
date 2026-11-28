@@ -31,6 +31,66 @@ static void print_bytes(const char *label, const uint8_t *bytes, size_t n)
     printf("\n");
 }
 
+static void print_modifiers(uint8_t modifiers)
+{
+    static const char *const names[] = { "Shift", "Ctrl", "Alt", "Super" };
+    for (int i = 0; i < 4; i++)
+        if (modifiers & (1 << i))
+            printf(" +%s", names[i]);
+}
+
+static void print_input_event(const FcEvent *ev)
+{
+    static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
+    if (ev->type == FC_EV_KEYBOARD) {
+        const FcKey *k = &ev->key;
+        printf("  key 0x%02X %s", k->hid, ev->pressed ? "pressed" : "released");
+        if (k->ch >= 0x20 && k->ch < 0x7F)
+            printf(", char '%c'", (char)k->ch);
+        else if (k->ch > 0x7F)
+            printf(", char U+%04lX", (unsigned long)k->ch);
+        else if (k->ch != 0)
+            printf(", control char 0x%02lX", (unsigned long)k->ch);
+    } else if (ev->type == FC_EV_MOUSE_BUTTON) {
+        const FcMouseButton *b = &ev->mouse_button;
+        printf("  button %u (%s) %s at %u,%u", b->button, b->button < 5 ? names[b->button] : "?",
+               ev->pressed ? "pressed" : "released", b->x, b->y);
+    } else if (ev->type == FC_EV_MOUSE_MOTION) {
+        const FcMouseMotion *m = &ev->mouse_motion;
+        printf("  motion to %u,%u (moved %d,%d), buttons 0x%02X", m->x, m->y, m->dx, m->dy,
+               m->buttons);
+    } else if (ev->type == FC_EV_ERROR) {
+        printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
+        return;
+    } else {
+        printf("  event of type %d\n", ev->type);
+        return;
+    }
+    print_modifiers(ev->modifiers);
+    printf("\n");
+}
+
+// Every byte the card sends back goes through this one parser, whichever
+// step receives it: an event can arrive at any time (a key pressed while the
+// picture is drawn) and be split across two transfers.
+static FcParser stream;
+
+// Feeds received bytes to the stream parser; events that complete here are
+// not what the step waits for, so they are printed and skipped. Returns how
+// many there were.
+static long skip_events(const uint8_t *rx, size_t n)
+{
+    long events = 0;
+    FcEvent ev;
+    for (size_t i = 0; i < n; i++)
+        if (fc_parser_feed(&stream, rx[i], &ev)) {
+            printf("  skipping event:");
+            print_input_event(&ev);
+            events++;
+        }
+    return events;
+}
+
 static void pause_1ms(void)
 {
     struct timespec t = { .tv_sec = 0, .tv_nsec = 1000000 };
@@ -44,8 +104,6 @@ static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
                              FcEventType wanted, FcEvent *out)
 {
     print_bytes("send:", cmd, len);
-    FcParser parser;
-    fc_parser_init(&parser);
     uint8_t rx[READ_CHUNK];
     uint8_t idle[READ_CHUNK];
     memset(idle, 0xFF, sizeof idle);
@@ -57,14 +115,14 @@ static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
         if (!link->transfer(tx, rx, n))
             return false;
         for (size_t i = 0; i < n; i++) {
-            if (!fc_parser_feed(&parser, rx[i], out))
+            if (!fc_parser_feed(&stream, rx[i], out))
                 continue;
-            if (out->type == wanted)
+            if (out->type == wanted) {
+                skip_events(rx + i + 1, n - i - 1);   // the rest of this transfer
                 return true;
-            if (out->type == FC_EV_ERROR)
-                fprintf(stderr, "unexpected byte 0x%02X (stream out of sync?)\n", out->error_byte);
-            else
-                fprintf(stderr, "skipping event of type %d\n", out->type);
+            }
+            printf("  skipping event:");
+            print_input_event(out);
         }
         tx = idle;
         n = sizeof idle;
@@ -138,12 +196,7 @@ static bool step_picture(const Link *link)
     printf("send: %d bytes\n", len);
     if (!link->transfer(cmd, rx, (size_t)len))
         return false;
-    for (int i = 0; i < len; i++) {
-        if (rx[i] != 0xFF) {   // nothing should be queued on the card now
-            fprintf(stderr, "unexpected event bytes from the card (first 0x%02X), ignored\n", rx[i]);
-            break;
-        }
-    }
+    skip_events(rx, (size_t)len);
     return true;
 }
 
@@ -154,7 +207,7 @@ static void pause_seconds(double seconds)
     nanosleep(&t, nullptr);
 }
 
-// Sends commands that have no reply; events coming back are not expected.
+// Sends commands that have no reply; events coming back meanwhile are skipped.
 static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
 {
     uint8_t rx[2048];
@@ -164,12 +217,7 @@ static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
     }
     if (!link->transfer(cmd, rx, len))
         return false;
-    for (size_t i = 0; i < len; i++) {
-        if (rx[i] != 0xFF) {
-            fprintf(stderr, "unexpected event bytes from the card (first 0x%02X), ignored\n", rx[i]);
-            break;
-        }
-    }
+    skip_events(rx, len);
     return true;
 }
 
@@ -312,8 +360,7 @@ static bool step_animation(const Link *link, int seconds)
         }
         if (!link->transfer(cmd, rx, (size_t)len))
             return false;
-        for (int i = 0; i < len; i++)
-            events += rx[i] != 0xFF;
+        events += skip_events(rx, (size_t)len);
         frames++;
         bytes += len;
         tick_frames++;
@@ -327,7 +374,7 @@ static bool step_animation(const Link *link, int seconds)
     }
     print_rate("total", frames, bytes, now - begin);
     if (events > 0)
-        fprintf(stderr, "  %ld unexpected event bytes from the card, ignored\n", events);
+        printf("  %ld events skipped\n", events);
     return true;
 }
 
@@ -367,30 +414,13 @@ static bool step_buffered_animation(const Link *link, int seconds)
     return true;
 }
 
-static void print_mouse_event(const FcEvent *ev)
-{
-    static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
-    if (ev->type == FC_EV_MOUSE_BUTTON) {
-        const FcMouseButton *b = &ev->mouse_button;
-        printf("  button %u (%s) %s at %u,%u\n", b->button, b->button < 5 ? names[b->button] : "?",
-               ev->pressed ? "pressed" : "released", b->x, b->y);
-    } else if (ev->type == FC_EV_MOUSE_MOTION) {
-        const FcMouseMotion *m = &ev->mouse_motion;
-        printf("  motion to %u,%u (moved %d,%d), buttons 0x%02X\n", m->x, m->y, m->dx, m->dy,
-               m->buttons);
-    } else if (ev->type == FC_EV_ERROR) {
-        fprintf(stderr, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
-    } else {
-        printf("  event of type %d\n", ev->type);
-    }
-}
-
 // Shows the pointer over the test picture, turns motion events on and
-// prints every mouse event for a while; then motion events go off again and
-// the pointer stays.
-static bool step_mouse(const Link *link, int seconds)
+// prints every key and mouse event as it arrives for a while; then motion
+// events go off again and the pointer stays.
+static bool step_input(const Link *link, int seconds)
 {
-    printf("\n== mouse (0xF2 pointer, 0xF1 motion events): move and click for %d s\n", seconds);
+    printf("\n== input (0xF2 pointer, 0xF1 motion events): type, move and click for %d s\n",
+           seconds);
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480) || !step_picture(link))
         return false;
     uint8_t cmd[8];
@@ -400,8 +430,6 @@ static bool step_mouse(const Link *link, int seconds)
     if (!send_commands(link, cmd, (size_t)len))
         return false;
 
-    FcParser parser;
-    fc_parser_init(&parser);
     uint8_t idle[READ_CHUNK];
     uint8_t rx[READ_CHUNK];
     memset(idle, 0xFF, sizeof idle);
@@ -412,8 +440,8 @@ static bool step_mouse(const Link *link, int seconds)
             return false;
         FcEvent ev;
         for (size_t i = 0; i < sizeof rx; i++)
-            if (fc_parser_feed(&parser, rx[i], &ev)) {
-                print_mouse_event(&ev);
+            if (fc_parser_feed(&stream, rx[i], &ev)) {
+                print_input_event(&ev);
                 events++;
             }
         pause_seconds(0.005);
@@ -425,8 +453,9 @@ static bool step_mouse(const Link *link, int seconds)
     return send_commands(link, cmd, (size_t)len);
 }
 
-bool skeleton_run(const Link *link, int animate_seconds, int mouse_seconds)
+bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
 {
+    fc_parser_init(&stream);
     // The card keeps its mode between runs, and the previous run ended in
     // double buffer, where drawing goes to the hidden back buffer.
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
@@ -440,5 +469,5 @@ bool skeleton_run(const Link *link, int animate_seconds, int mouse_seconds)
         return false;
     if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
         return false;
-    return mouse_seconds <= 0 || step_mouse(link, mouse_seconds);
+    return input_seconds <= 0 || step_input(link, input_seconds);
 }

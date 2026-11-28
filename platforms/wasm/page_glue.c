@@ -73,9 +73,30 @@ static void append_info(char *out, int max, int *len, const FcInfo *i)
     append(out, max, len, "  max SPI clock        %u kHz\n", i->max_spi_clock_khz);
 }
 
+static void append_modifiers(char *out, int max, int *len, uint8_t modifiers)
+{
+    static const char *const names[] = { "Shift", "Ctrl", "Alt", "Super" };
+    for (int i = 0; i < 4; i++)
+        if (modifiers & (1 << i))
+            append(out, max, len, " +%s", names[i]);
+}
+
 static void append_event(char *out, int max, int *len, const FcEvent *ev)
 {
     switch (ev->type) {
+    case FC_EV_KEYBOARD: {
+        const FcKey *k = &ev->key;
+        append(out, max, len, "key 0x%02X %s", k->hid, ev->pressed ? "pressed" : "released");
+        if (k->ch >= 0x20 && k->ch < 0x7F)
+            append(out, max, len, ", char '%c'", (char)k->ch);
+        else if (k->ch > 0x7F)
+            append(out, max, len, ", char U+%04lX", (unsigned long)k->ch);
+        else if (k->ch != 0)
+            append(out, max, len, ", control char 0x%02lX", (unsigned long)k->ch);
+        append_modifiers(out, max, len, ev->modifiers);
+        append(out, max, len, "\n");
+        break;
+    }
     case FC_EV_INFO:
         append_info(out, max, len, &ev->info);
         break;
