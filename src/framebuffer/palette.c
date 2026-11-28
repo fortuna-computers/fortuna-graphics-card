@@ -15,6 +15,6 @@ const uint32_t fb_palette[16] = {
     0xFF3DC2, // 11 violet
     0xFF9D00, // 12 orange
     0xFF9DC2, // 13 pink
-    0xFFF266, // 14 yellow (tuned to the monitor; DAC math gives 0xFFDA00)
-    0xFCFAF4, // 15 white, porcelain (tuned to the monitor; DAC math gives 0xFFDAC2)
+    0xFFEA40, // 14 yellow (tuned to the monitor; DAC math gives 0xFFDA00)
+    0xFAFAFA, // 15 white, porcelain (tuned to the monitor; DAC math gives 0xFFDAC2)
 };
