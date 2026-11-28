@@ -1,0 +1,70 @@
+;
+; Hunter Adams (vha3@cornell.edu)
+; RGB generation for VGA driver
+; mod by Bruce Land for 16 colors
+
+; Program name
+.program rgb320
+
+    pull block 					; Pull from FIFO to OSR (only once)
+    mov y, osr 					; Copy value from OSR to y scratch register
+.wrap_target
+
+    set pins, 0 				; Zero RGB pins in blanking
+    mov x, y 					; Initialize counter variable
+
+    wait 1 irq 1 [3]			; Wait for vsync active mode (starts 5 cycles after execution)
+
+colorout:
+	pull block				    ; Pull color value
+	out pins, 4	[10]			; Push out to pins (first pixel, 12 cycles = 2 VGA pixels)
+	out pins, 4	[10]			; Push out to pins (next pixel)
+	jmp x-- colorout		    ; Stay here thru horizontal active mode
+
+.wrap
+
+
+% c-sdk {
+static inline void rgb320_program_init(PIO pio, uint sm, uint offset, uint pin, float clkdiv) {
+
+    // creates state machine configuration object c, sets
+    // to default configurations. I believe this function is auto-generated
+    // and gets a name of <program name>_program_get_default_config
+    // Yes, page 40 of SDK guide
+    pio_sm_config c = rgb320_program_get_default_config(offset);
+
+    // Map the state machine's SET and OUT pin group to three pins, the `pin`
+    // parameter to this function is the lowest one. These groups overlap.
+    sm_config_set_set_pins(&c, pin, 4);
+    sm_config_set_out_pins(&c, pin, 4);
+
+    // Shift left: the DMA writes one byte, which the bus replicates over all 32 bits, so OUT
+    // takes bits 31..28 (the byte's high nibble) first. That matches the framebuffer format,
+    // where the first pixel of each byte is in the high nibble. (fortuna-vga shifted right:
+    // low nibble first.)
+    sm_config_set_out_shift(&c, false, false, 32);
+
+    // The cycle counts above assume 150 MHz (1 at 150 MHz; computed by vga_init)
+    sm_config_set_clkdiv(&c, clkdiv);
+
+    // Set this pin's GPIO function (connect PIO to the pad)
+    // 12 mA drive (default is 4 mA): the colour resistors draw up to ~10 mA per pin, and at 4 mA
+    // the pin's own resistance would lower the colour levels and make them drift.
+    // Fast slew (default is slow): a pixel lasts only 40 ns, and slow edges smear the colour
+    // changes, so vertical edges and text look soft on LCD monitors.
+    for (uint i = 0; i < 4; ++i) {
+        pio_gpio_init(pio, pin + i);
+        gpio_set_drive_strength(pin + i, GPIO_DRIVE_STRENGTH_12MA);
+        gpio_set_slew_rate(pin + i, GPIO_SLEW_RATE_FAST);
+    }
+    
+    // Set the pin direction to output at the PIO (3 pins)
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 4, true);
+
+    // Load our configuration, and jump to the start of the program
+    pio_sm_init(pio, sm, offset, &c);
+
+    // Set the state machine running (commented out, I'll start this in the C)
+    // pio_sm_set_enabled(pio, sm, true);
+}
+%}

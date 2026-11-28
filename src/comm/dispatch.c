@@ -92,6 +92,10 @@ void dispatch_run(void)
     for (;;) {
         if (list != nullptr && !run_list_items())
             break;
+        // After a swap request, commands would draw into the buffer about to
+        // be shown: they wait for the VSync.
+        if (fb_swap_pending(target))
+            break;
         if (rxq_count() == 0)
             break;
 

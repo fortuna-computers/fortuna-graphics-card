@@ -12,6 +12,6 @@ target_link_options(fortuna PRIVATE
     -sALLOW_MEMORY_GROWTH=1
     # The page's command dropdown calls the client-library builders: each
     # command it offers adds its fc_* builder here.
-    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_fc_info,_fc_clear,_fc_pixel,_fc_pixels,_fc_pixels_colored,_fc_line,_fc_polyline,_fc_circle,_fc_rect
+    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_fc_info,_fc_mode_switch,_fc_clear,_fc_pixel,_fc_pixels,_fc_pixels_colored,_fc_line,_fc_polyline,_fc_circle,_fc_rect,_fc_swap
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString)
 set_property(TARGET fortuna APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html)

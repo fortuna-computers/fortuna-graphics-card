@@ -16,6 +16,13 @@ enum {
     READ_ATTEMPTS = 100,   // with a 1 ms pause between them: about 100 ms
 };
 
+static const double MODE_SHOW_SECONDS = 2.0;
+// The double-buffered animation sends one frame per tick. Nothing tells the
+// host when the card's VSync comes yet (task 1.10), and the card holds
+// everything after a swap until that VSync, so a faster host would fill its
+// queue. 59 Hz stays just under the VGA's 59.5 Hz and the emulator's 60 Hz.
+static const double BUFFERED_FRAME_SECONDS = 1.0 / 59.0;
+
 static void print_bytes(const char *label, const uint8_t *bytes, size_t n)
 {
     printf("%s", label);
@@ -140,6 +147,105 @@ static bool step_picture(const Link *link)
     return true;
 }
 
+static void pause_seconds(double seconds)
+{
+    struct timespec t = { .tv_sec = (time_t)seconds,
+                          .tv_nsec = (long)((seconds - (double)(time_t)seconds) * 1e9) };
+    nanosleep(&t, nullptr);
+}
+
+// Sends commands that have no reply; events coming back are not expected.
+static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
+{
+    uint8_t rx[2048];
+    if (len > sizeof rx) {
+        fprintf(stderr, "%zu command bytes, more than one transfer holds\n", len);
+        return false;
+    }
+    if (!link->transfer(cmd, rx, len))
+        return false;
+    for (size_t i = 0; i < len; i++) {
+        if (rx[i] != 0xFF) {
+            fprintf(stderr, "unexpected event bytes from the card (first 0x%02X), ignored\n", rx[i]);
+            break;
+        }
+    }
+    return true;
+}
+
+// Reads back the mode with the info query, so a rejected switch shows.
+static bool switch_mode(const Link *link, FcMode mode, FcResolution resolution)
+{
+    uint8_t cmd[8];
+    int len = fc_mode_switch(cmd, sizeof cmd, mode, resolution);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    len = fc_info(cmd, sizeof cmd);
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+        return false;
+    if (ev.info.mode != mode || ev.info.resolution != resolution) {
+        fprintf(stderr, "the card rejected the mode switch (it runs mode %u, resolution %u)\n",
+                ev.info.mode, ev.info.resolution);
+        return false;
+    }
+    return true;
+}
+
+// A frame that shows a mode's size: white border, 16 color bars across the
+// width, and both diagonals, so stretched or cut pixels are easy to spot.
+static int mode_frame(uint8_t *buf, size_t max, int16_t w, int16_t h)
+{
+    size_t len = 0;
+    int n = fc_clear(buf, max, 0);
+    for (int color = 0; color < 16 && n >= 0; color++) {
+        len += (size_t)n;
+        int16_t x0 = (int16_t)(color * w / 16);
+        int16_t x1 = (int16_t)((color + 1) * w / 16);
+        n = fc_rect(buf + len, max - len, x0, (int16_t)(h / 4), (uint16_t)(x1 - x0),
+                    (uint16_t)(h / 2), (uint8_t)color, true);
+    }
+    if (n >= 0) {
+        len += (size_t)n;
+        n = fc_rect(buf + len, max - len, 0, 0, (uint16_t)w, (uint16_t)h, 15, false);
+    }
+    if (n >= 0) {
+        len += (size_t)n;
+        n = fc_line(buf + len, max - len, 0, 0, (int16_t)(w - 1), (int16_t)(h - 1), 14);
+    }
+    if (n >= 0) {
+        len += (size_t)n;
+        n = fc_line(buf + len, max - len, 0, (int16_t)(h - 1), (int16_t)(w - 1), 0, 14);
+    }
+    return n < 0 ? -1 : (int)(len + (size_t)n);
+}
+
+// The lower resolutions (mode switch 0x01), each held for a moment. The
+// screen is 640x480 in every mode, so the frame must fill it exactly.
+static bool step_modes(const Link *link)
+{
+    static const struct {
+        FcResolution resolution;
+        int16_t width, height;
+        const char *name;
+    } modes[] = {
+        { FC_RESOLUTION_640X240, 640, 240, "640x240" },
+        { FC_RESOLUTION_320X240, 320, 240, "320x240" },
+    };
+    for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+        printf("\n== mode switch (0x01): %s, single buffer\n", modes[i].name);
+        if (!switch_mode(link, FC_MODE_SINGLE, modes[i].resolution))
+            return false;
+        uint8_t cmd[512];
+        int len = mode_frame(cmd, sizeof cmd, modes[i].width, modes[i].height);
+        if (len < 0 || !send_commands(link, cmd, (size_t)len))
+            return false;
+        pause_seconds(MODE_SHOW_SECONDS);
+    }
+    return true;
+}
+
 static double now_seconds(void)
 {
     struct timespec t;
@@ -197,9 +303,49 @@ static bool step_animation(const Link *link, int seconds)
     return true;
 }
 
+// The same shapes in 640x480 with double buffer: each frame is cleared,
+// drawn off screen and swapped in (0x2C), so nothing flickers or tears.
+static bool step_buffered_animation(const Link *link, int seconds)
+{
+    printf("\n== mode switch (0x01): 640x480, double buffer\n");
+    if (!switch_mode(link, FC_MODE_DOUBLE, FC_RESOLUTION_640X480))
+        return false;
+    printf("\n== double-buffered animation (%d s, clear + shapes + swap 0x2C, %.0f frames/s)\n",
+           seconds, 1.0 / BUFFERED_FRAME_SECONDS);
+    Animation anim;
+    animation_init(&anim);
+    uint8_t cmd[512];
+    long frames = 0, bytes = 0;
+    double begin = now_seconds();
+    double next = begin;
+    while (now_seconds() - begin < seconds) {
+        int len = animation_frame_buffered(&anim, cmd, sizeof cmd);
+        if (len < 0) {
+            fprintf(stderr, "animation frame larger than %zu bytes\n", sizeof cmd);
+            return false;
+        }
+        if (!send_commands(link, cmd, (size_t)len))
+            return false;
+        frames++;
+        bytes += len;
+        next += BUFFERED_FRAME_SECONDS;
+        double wait = next - now_seconds();
+        if (wait > 0)
+            pause_seconds(wait);
+        else
+            next = now_seconds();   // fell behind: don't try to catch up
+    }
+    print_rate("total", frames, bytes, now_seconds() - begin);
+    return true;
+}
+
 bool skeleton_run(const Link *link, int animate_seconds)
 {
     if (!step_picture(link) || !step_info(link))
         return false;
-    return animate_seconds <= 0 || step_animation(link, animate_seconds);
+    if (animate_seconds > 0 && !step_animation(link, animate_seconds))
+        return false;
+    if (!step_modes(link))
+        return false;
+    return animate_seconds <= 0 || step_buffered_animation(link, animate_seconds);
 }

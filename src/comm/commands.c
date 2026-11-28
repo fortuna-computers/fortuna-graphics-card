@@ -4,16 +4,32 @@
 #include "dispatch.h"
 #include "draw_commands.h"
 #include "events.h"
+#include "output/output.h"
 #include "sysinfo/sysinfo.h"
 
-// Mode byte of the info response, same format as the mode switch: until mode
-// switching exists (task 6.4) the card always runs graphics, single buffer,
-// 640x480.
-enum { CURRENT_MODE = 1 << 4 | 0 };
+#include <stdio.h>
+
+// Upper nibble of the mode byte (mode switch and info response).
+enum { MODE_TERMINAL = 0, MODE_SINGLE = 1, MODE_DOUBLE = 2 };
+
+static const char *const resolution_names[FB_RES_COUNT] = {
+    [FB_RES_640X480] = "640x480",
+    [FB_RES_640X240] = "640x240",
+    [FB_RES_320X240] = "320x240",
+};
+
+// The mode byte for the info response: the card runs graphics mode only
+// until the terminal exists (task 9). An fb_init framebuffer of another size
+// (tests) reports 640x480.
+static uint8_t current_mode(const Framebuffer *fb)
+{
+    uint8_t mode = fb_is_double(fb) ? MODE_DOUBLE : MODE_SINGLE;
+    uint8_t resolution = fb->resolution == FB_RES_CUSTOM ? FB_RES_640X480 : (uint8_t)fb->resolution;
+    return (uint8_t)(mode << 4 | resolution);
+}
 
 static void cmd_info(Framebuffer *fb, const uint8_t *params)
 {
-    (void)fb;
     (void)params;
     SysInfo info;
     sysinfo_get(&info);
@@ -21,7 +37,7 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     uint8_t e[EVENT_MAX_SIZE];
     e[0] = event_header(EVENT_INFO, false, 0);
     e[1] = PROTOCOL_VERSION;
-    e[2] = CURRENT_MODE;
+    e[2] = current_mode(fb);
     put_u32(&e[3], info.total_memory);
     put_u32(&e[7], info.available_memory);
     put_u32(&e[11], info.largest_free_block);
@@ -34,6 +50,32 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     event_push(e, sizeof e);
 }
 
+// 0x01. A rejected switch keeps the mode the card had (contents cleared if
+// the framebuffer was already reallocated); the host sees it in the info
+// response. Uploaded images and fonts will be dropped here too (tasks 7, 8).
+static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    unsigned mode = params[0] >> 4;
+    unsigned resolution = params[0] & 0x0F;
+    if (mode == MODE_TERMINAL) {
+        fprintf(stderr, "comm: mode switch to terminal rejected: no terminal yet\n");
+        return;
+    }
+    if (mode != MODE_SINGLE && mode != MODE_DOUBLE) {
+        fprintf(stderr, "comm: mode switch rejected: reserved mode %u\n", mode);
+        return;
+    }
+    if (resolution >= FB_RES_COUNT) {
+        fprintf(stderr, "comm: mode switch rejected: reserved resolution %u\n", resolution);
+        return;
+    }
+    bool double_buffer = mode == MODE_DOUBLE;
+    if (output_set_mode((FbResolution)resolution, double_buffer))
+        printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],
+               double_buffer ? "double" : "single");
+}
+
 // The host sends it while reading the event stream with nothing to say.
 static void cmd_noop(Framebuffer *fb, const uint8_t *params)
 {
@@ -44,6 +86,7 @@ static void cmd_noop(Framebuffer *fb, const uint8_t *params)
 // Indexed by opcode; a null run means not implemented.
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info },
+    [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch },
     [0x20] = { .name = "clear", .param_len = 1, .run = cmd_clear },
     [0x21] = { .name = "pixel", .param_len = 5, .run = cmd_pixel },
     [0x22] = { .name = "pixels", .param_len = 3, .run = cmd_pixels,
@@ -55,6 +98,7 @@ static const Command commands[256] = {
                .item_len = 4, .item = cmd_polyline_item, .end = cmd_polyline_end },
     [0x26] = { .name = "circle", .param_len = 8, .run = cmd_circle },
     [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect },
+    [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0xFF] = { .name = "no-op", .run = cmd_noop },
 };
 

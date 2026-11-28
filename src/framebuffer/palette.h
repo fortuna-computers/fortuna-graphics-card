@@ -16,4 +16,7 @@ extern const uint32_t fb_palette[16];
 // Converts the whole framebuffer to bytes for PC displays and PNG files:
 // R, G, B per pixel (channels 3) or R, G, B, 0xFF (channels 4), row by row
 // with no padding. out holds width * height * channels bytes.
+// fb_to_rgb converts the buffer being drawn (what fb_get_pixel reads);
+// fb_shown_to_rgb the one on screen. They differ only with double buffering.
 void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);
+void fb_shown_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);

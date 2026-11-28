@@ -95,8 +95,8 @@ static void test_info_round_trip(void)
     CHECK(info->total_memory == expected.total_memory);
     CHECK(info->available_memory == expected.available_memory);
     CHECK(info->largest_free_block == expected.largest_free_block);
-    CHECK(info->resolutions_single == FC_RES_640X480);
-    CHECK(info->resolutions_double == 0);
+    CHECK(info->resolutions_single == (FC_RES_640X480 | FC_RES_640X240 | FC_RES_320X240));
+    CHECK(info->resolutions_double == (FC_RES_640X480 | FC_RES_640X240 | FC_RES_320X240));
     CHECK(!info->keyboard_connected);
     CHECK(!info->mouse_connected);
     CHECK(info->output_type == FC_OUTPUT_EMULATOR);
@@ -117,8 +117,8 @@ static void test_info_bytes(void)
     CHECK(rx[1] == 1);      // protocol version
     CHECK(rx[2] == 0x10);   // graphics single buffer, 640x480
     CHECK(rx[3] == 0x00 && rx[4] == 0x20 && rx[5] == 0x08 && rx[6] == 0x00);   // 520 KiB, little endian
-    CHECK(rx[15] == 0x01);
-    CHECK(rx[16] == 0x00);
+    CHECK(rx[15] == 0x07);   // all three resolutions, single buffer
+    CHECK(rx[16] == 0x07);   // and double
     CHECK(rx[17] == 2 << 2);   // output type emulator in bits 4..2
     CHECK(rx[18] == 10);
 }

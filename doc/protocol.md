@@ -45,6 +45,7 @@ One parameter byte:
 
 - Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
 - Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240, others reserved. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
+- The switch clears the screen. A rejected switch (reserved values, not enough memory) is logged and leaves the card in its previous mode; the host sees the mode in the info query.
 
 ### Upload
 
@@ -92,7 +93,7 @@ General rules:
 | 0x29 | Image | X, Y, image slot; draws the whole image |
 | 0x2A | Advanced image | X, Y, image slot, options byte, optional sub-region (X, Y, width, height, 16 bits each) |
 | 0x2B | Raw pixels | X, Y, width, height (16 bits each), then data at two pixels per byte, same as FVB format 0 |
-| 0x2C | Swap buffers | none; swap happens at the next VSync |
+| 0x2C | Swap buffers | none; swap happens at the next VSync, and the commands after it wait for that VSync. With a single buffer it only waits for the VSync |
 | 0x2D | Show FPS | 1 byte (0 = off, 1 = on) |
 
 0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte.

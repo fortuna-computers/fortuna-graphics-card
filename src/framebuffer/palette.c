@@ -19,15 +19,26 @@ const uint32_t fb_palette[16] = {
     0xFAFAFA, // 15 white, porcelain (tuned to the monitor; DAC math gives 0xFFDAC2)
 };
 
-void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels)
+static void pixels_to_rgb(const Framebuffer *fb, const uint8_t *pixels, uint8_t *out, int channels)
 {
     for (int y = 0; y < fb->height; y++)
         for (int x = 0; x < fb->width; x++) {
-            uint32_t color = fb_palette[fb_get_pixel(fb, (int16_t)x, (int16_t)y)];
+            uint8_t byte = pixels[y * fb->stride + x / 2];
+            uint32_t color = fb_palette[x % 2 == 0 ? byte >> 4 : byte & 0x0F];
             *out++ = (uint8_t)(color >> 16);
             *out++ = (uint8_t)(color >> 8);
             *out++ = (uint8_t)color;
             if (channels == 4)
                 *out++ = 0xFF;
         }
+}
+
+void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels)
+{
+    pixels_to_rgb(fb, fb->pixels, out, channels);
+}
+
+void fb_shown_to_rgb(const Framebuffer *fb, uint8_t *out, int channels)
+{
+    pixels_to_rgb(fb, fb_shown(fb), out, channels);
 }

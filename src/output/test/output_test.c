@@ -1,5 +1,7 @@
 // Output for the test emulator: headless, nothing is shown; the test captures
-// the framebuffer with output_test_save_png / output_test_save_hex.
+// the framebuffer on screen with output_test_save_png / output_test_save_hex.
+// Single-threaded, so a mode switch happens at once, and each output_frame
+// call is one VSync.
 #include "output/output.h"
 #include "output_test.h"
 
@@ -10,16 +12,30 @@
 
 #include "stb_image_write.h"
 
-static const Framebuffer *shown;
+static Framebuffer *shown;
+static uint32_t vsyncs;
 
-bool output_start(const Framebuffer *fb)
+bool output_start(Framebuffer *fb)
 {
     shown = fb;
+    vsyncs = 0;
     return true;
+}
+
+bool output_set_mode(FbResolution resolution, bool double_buffer)
+{
+    return fb_set_mode(shown, resolution, double_buffer);
+}
+
+uint32_t output_vsync_count(void)
+{
+    return vsyncs;
 }
 
 bool output_frame(void)
 {
+    vsyncs++;
+    fb_vsync(shown);
     return true;
 }
 
@@ -37,7 +53,7 @@ bool output_test_save_png(const char *path)
         fprintf(stderr, "output_test: out of memory writing %s\n", path);
         return false;
     }
-    fb_to_rgb(shown, rgb, 3);
+    fb_shown_to_rgb(shown, rgb, 3);
     bool ok = stbi_write_png(path, w, h, 3, rgb, w * 3) != 0;
     free(rgb);
     if (!ok)
@@ -52,9 +68,12 @@ bool output_test_save_hex(const char *path)
         perror(path);
         return false;
     }
+    const uint8_t *pixels = fb_shown(shown);
     for (int y = 0; y < shown->height; y++) {
-        for (int x = 0; x < shown->width; x++)
-            fputc("0123456789abcdef"[fb_get_pixel(shown, x, y)], file);
+        for (int x = 0; x < shown->width; x++) {
+            uint8_t byte = pixels[y * shown->stride + x / 2];
+            fputc("0123456789abcdef"[x % 2 == 0 ? byte >> 4 : byte & 0x0F], file);
+        }
         fputc('\n', file);
     }
     bool ok = fclose(file) == 0;

@@ -1,5 +1,11 @@
 // Output for the visual emulator: an SDL3 window at scale 2, resizable with
-// the aspect ratio kept, refreshed by its own ~60 Hz timer.
+// the aspect ratio kept, refreshed by its own ~60 Hz timer. Runs on the main
+// thread (Core 1); each output_frame is one VSync. Every mode is shown on a
+// 640x480 screen, like the VGA: 640x240 and 320x240 pixels come out taller
+// (and wider).
+//
+// A mode switch asked for by the Core 0 thread is carried out here, between
+// two frames, while that thread waits.
 #include "output/output.h"
 
 #include "framebuffer/palette.h"
@@ -9,42 +15,70 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { WINDOW_SCALE = 2 };
+enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480, WINDOW_SCALE = 2 };
 static const Uint64 FRAME_NS = SDL_NS_PER_SECOND / 60;
 
-static const Framebuffer *shown;
+static Framebuffer *shown;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
-static SDL_Texture *texture;
-static uint8_t *rgba;   // framebuffer converted for the texture
+static SDL_Texture *texture;   // framebuffer size
+static uint8_t *rgba;          // framebuffer converted for the texture, sized for 640x480
 static Uint64 next_frame_ns;
+static SDL_AtomicInt vsyncs;
 
-bool output_start(const Framebuffer *fb)
+// Mode switch handed from Core 0 to the frame loop.
+static SDL_Mutex *mode_lock;
+static SDL_Condition *mode_done;
+static struct {
+    bool pending;
+    FbResolution resolution;
+    bool double_buffer;
+    bool ok;
+} mode_request;
+static bool stopping;   // no more frames: a waiting mode switch fails
+
+static bool create_texture(void)
+{
+    SDL_DestroyTexture(texture);
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                shown->width, shown->height);
+    if (texture == nullptr) {
+        fprintf(stderr, "output: cannot create %dx%d texture: %s\n", shown->width, shown->height,
+                SDL_GetError());
+        return false;
+    }
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    return true;
+}
+
+bool output_start(Framebuffer *fb)
 {
     shown = fb;
+    stopping = false;
+    SDL_SetAtomicInt(&vsyncs, 0);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "output: SDL_Init failed: %s\n", SDL_GetError());
         return false;
     }
-    if (!SDL_CreateWindowAndRenderer("Fortuna", fb->width * WINDOW_SCALE, fb->height * WINDOW_SCALE,
-                                     SDL_WINDOW_RESIZABLE, &window, &renderer)) {
-        fprintf(stderr, "output: cannot create %dx%d window: %s\n", fb->width * WINDOW_SCALE,
-                fb->height * WINDOW_SCALE, SDL_GetError());
+    if (!SDL_CreateWindowAndRenderer("Fortuna", SCREEN_WIDTH * WINDOW_SCALE,
+                                     SCREEN_HEIGHT * WINDOW_SCALE, SDL_WINDOW_RESIZABLE, &window,
+                                     &renderer)) {
+        fprintf(stderr, "output: cannot create %dx%d window: %s\n", SCREEN_WIDTH * WINDOW_SCALE,
+                SCREEN_HEIGHT * WINDOW_SCALE, SDL_GetError());
         output_stop();
         return false;
     }
-    SDL_SetRenderLogicalPresentation(renderer, fb->width, fb->height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                fb->width, fb->height);
-    if (texture == nullptr) {
-        fprintf(stderr, "output: cannot create texture: %s\n", SDL_GetError());
+    SDL_SetRenderLogicalPresentation(renderer, SCREEN_WIDTH, SCREEN_HEIGHT,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    mode_lock = SDL_CreateMutex();
+    mode_done = SDL_CreateCondition();
+    rgba = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
+    if (mode_lock == nullptr || mode_done == nullptr || rgba == nullptr) {
+        fprintf(stderr, "output: out of memory starting the output\n");
         output_stop();
         return false;
     }
-    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-    rgba = malloc((size_t)fb->width * (size_t)fb->height * 4);
-    if (rgba == nullptr) {
-        fprintf(stderr, "output: out of memory for %dx%d RGBA buffer\n", fb->width, fb->height);
+    if (!create_texture()) {
         output_stop();
         return false;
     }
@@ -52,9 +86,55 @@ bool output_start(const Framebuffer *fb)
     return true;
 }
 
+bool output_set_mode(FbResolution resolution, bool double_buffer)
+{
+    SDL_LockMutex(mode_lock);
+    mode_request.pending = !stopping;
+    mode_request.resolution = resolution;
+    mode_request.double_buffer = double_buffer;
+    mode_request.ok = false;
+    while (mode_request.pending)
+        SDL_WaitCondition(mode_done, mode_lock);
+    bool ok = mode_request.ok;
+    bool dropped = stopping;
+    SDL_UnlockMutex(mode_lock);
+    if (dropped)
+        fprintf(stderr, "output: mode switch dropped, the emulator is closing\n");
+    return ok;
+}
+
+uint32_t output_vsync_count(void)
+{
+    return (uint32_t)SDL_GetAtomicInt(&vsyncs);
+}
+
+// Between two frames: nothing reads the framebuffer now.
+static void switch_mode_if_asked(void)
+{
+    SDL_LockMutex(mode_lock);
+    if (mode_request.pending) {
+        mode_request.ok = fb_set_mode(shown, mode_request.resolution, mode_request.double_buffer);
+        // The framebuffer may have changed size even on failure (old mode back).
+        if (!create_texture())
+            mode_request.ok = false;
+        mode_request.pending = false;
+        SDL_SignalCondition(mode_done);
+    }
+    SDL_UnlockMutex(mode_lock);
+}
+
+static void stop_mode_switches(void)
+{
+    SDL_LockMutex(mode_lock);
+    stopping = true;
+    mode_request.pending = false;
+    SDL_SignalCondition(mode_done);
+    SDL_UnlockMutex(mode_lock);
+}
+
 static void upload_framebuffer(void)
 {
-    fb_to_rgb(shown, rgba, 4);
+    fb_shown_to_rgb(shown, rgba, 4);
     if (!SDL_UpdateTexture(texture, nullptr, rgba, shown->width * 4))
         fprintf(stderr, "output: cannot update texture: %s\n", SDL_GetError());
 }
@@ -73,8 +153,16 @@ bool output_frame(void)
 {
     SDL_Event event;
     while (SDL_PollEvent(&event))
-        if (event.type == SDL_EVENT_QUIT)
+        if (event.type == SDL_EVENT_QUIT) {
+            stop_mode_switches();
             return false;
+        }
+
+    // VSync: a requested swap or mode switch takes effect before the frame
+    // is shown.
+    SDL_AddAtomicInt(&vsyncs, 1);
+    switch_mode_if_asked();
+    fb_vsync(shown);
 
     upload_framebuffer();
     SDL_RenderClear(renderer);
@@ -86,6 +174,11 @@ bool output_frame(void)
 
 void output_stop(void)
 {
+    // The Core 0 thread has stopped by now, so nobody waits on these.
+    SDL_DestroyCondition(mode_done);
+    SDL_DestroyMutex(mode_lock);
+    mode_done = nullptr;
+    mode_lock = nullptr;
     free(rgba);
     rgba = nullptr;
     SDL_DestroyTexture(texture);

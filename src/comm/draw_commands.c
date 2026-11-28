@@ -116,3 +116,11 @@ void cmd_rect(Framebuffer *fb, const uint8_t *params)
     else
         fb_rect(fb, x, y, w, h, color);
 }
+
+// The flip happens at the next VSync; the dispatcher holds the following
+// commands until then (fb_swap_pending).
+void cmd_swap(Framebuffer *fb, const uint8_t *params)
+{
+    (void)params;
+    fb_request_swap(fb);
+}

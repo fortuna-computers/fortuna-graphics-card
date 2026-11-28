@@ -1,7 +1,11 @@
 // The skeleton's animation: filled circles and rectangles bouncing around a
-// black screen, built as SPI commands one frame at a time. Each frame erases
-// every shape at its old position, moves it a fixed step and draws it again,
-// so shapes move faster when the link and the card are faster.
+// black screen, built as SPI commands one frame at a time. Each frame moves
+// every shape a fixed step, so shapes move faster when frames come faster.
+//
+// Two ways to draw a frame: animation_frame erases each shape at its old
+// position and draws it again, on screen (flickers, tears); animation_frame_
+// buffered clears the back buffer, draws every shape and swaps (needs a
+// double-buffer mode; the card shows whole frames only).
 #pragma once
 
 #include <stddef.h>
@@ -28,3 +32,6 @@ void animation_init(Animation *a);
 // the screen) and advances the shapes; returns the byte count, or -1 if buf
 // is too small (512 bytes is plenty).
 int animation_frame(Animation *a, uint8_t *buf, size_t max);
+
+// Clear, shapes, swap buffers (0x2C). Same return value.
+int animation_frame_buffered(Animation *a, uint8_t *buf, size_t max);

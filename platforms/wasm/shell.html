@@ -59,6 +59,9 @@
   const COMMANDS = [
     { name: "Info", opcode: 0x00, fn: "fc_info", params: [],
       doc: "Asks for the card's information; the answer arrives as an info event." },
+    { name: "Mode switch", opcode: 0x01, fn: "fc_mode_switch",
+      params: [{ name: "mode", type: "u8", default: 2 }, { name: "resolution", type: "u8", default: 2 }],
+      doc: "Mode: 0 terminal (not yet), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240. Clears the screen; check the result with Info." },
     { name: "Clear", opcode: 0x20, fn: "fc_clear",
       params: [{ name: "color", type: "u8", default: 1 }],
       doc: "Fills the whole screen with one color." },
@@ -92,6 +95,8 @@
                { name: "width", type: "u16", default: 200 }, { name: "height", type: "u16", default: 150 },
                { name: "color", type: "u8", default: 4 }, { name: "filled", type: "bool", default: 1 }],
       doc: "Rectangle with its top-left corner at (x, y); width or height 0 draws nothing." },
+    { name: "Swap buffers", opcode: 0x2C, fn: "fc_swap", params: [],
+      doc: "Double buffer: shows what was drawn at the next VSync; later commands wait for it. Single buffer: just waits for the VSync." },
   ];
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };

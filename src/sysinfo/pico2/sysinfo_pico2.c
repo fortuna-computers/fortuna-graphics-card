@@ -42,8 +42,10 @@ void sysinfo_get(SysInfo *info)
         .total_memory = SRAM_END - SRAM_BASE,   // 520 KB
         .available_memory = available,
         .largest_free_block = largest_free_block(available),
-        .resolutions_single = SYSINFO_RES_640X480,   // others: task 6.4
-        .resolutions_double = 0,
+        // 640x480 double buffer (300 KB) fits in the 520 KB with nothing uploaded; a mode
+        // switch that no longer fits is rejected.
+        .resolutions_single = SYSINFO_RES_ALL,
+        .resolutions_double = SYSINFO_RES_ALL,
         .keyboard_connected = false,                 // until task 2
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_VGA,

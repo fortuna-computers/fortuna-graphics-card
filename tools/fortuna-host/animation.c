@@ -6,7 +6,7 @@
 // Appends one command; stops at the first one that doesn't fit.
 #define ADD(builder, ...)                                       \
     do {                                                        \
-        int n_ = builder(buf + len, max - len, __VA_ARGS__);    \
+        int n_ = builder(buf + len, max - len __VA_OPT__(,) __VA_ARGS__); \
         if (n_ < 0)                                             \
             return -1;                                          \
         len += (size_t)n_;                                      \
@@ -79,6 +79,22 @@ int animation_frame(Animation *a, uint8_t *buf, size_t max)
     }
     for (int i = 0; i < ANIMATION_SHAPES; i++)
         ADD(add_shape, &a->shapes[i], a->shapes[i].color);
+    a->drawn = true;
+    return (int)len;
+}
+
+int animation_frame_buffered(Animation *a, uint8_t *buf, size_t max)
+{
+    if (a == nullptr || buf == nullptr)
+        return -1;
+    size_t len = 0;
+    if (a->drawn)
+        for (int i = 0; i < ANIMATION_SHAPES; i++)
+            move(&a->shapes[i]);
+    ADD(fc_clear, 0);
+    for (int i = 0; i < ANIMATION_SHAPES; i++)
+        ADD(add_shape, &a->shapes[i], a->shapes[i].color);
+    ADD(fc_swap);
     a->drawn = true;
     return (int)len;
 }

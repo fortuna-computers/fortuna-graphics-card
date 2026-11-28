@@ -63,8 +63,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 6.1 Inline pixel access and horizontal line, pixel format fixed per binary (CMake)
 - [x] 6.2 Clipping, signed 16-bit coordinates
 - [x] 6.3 Primitives: clear, pixel, pixel lists, line, polyline/polygon, circle, rectangle
-- [ ] 6.4 Resolutions and allocation on mode switch
-- [ ] 6.5 Double buffering with swap at VSync
+- [x] 6.4 Resolutions and allocation on mode switch
+- [x] 6.5 Double buffering with swap at VSync
 - [ ] 6.6 Scroll, vertical and horizontal
 - [ ] 6.7 FPS overlay
 - [ ] 6.8 Defragmentation of slot memory

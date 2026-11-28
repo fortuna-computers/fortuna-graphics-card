@@ -1,8 +1,8 @@
 // System information shared by the three emulators (SDL, test, WebAssembly).
 //
 // The emulators report fixed numbers shaped like a Pico 2, so tests stay
-// deterministic and hosts see what a card would send. Only 640x480 single
-// buffer exists until task 6.4.
+// deterministic and hosts see what a card would send: memory as in the
+// starting mode (640x480, single buffer), whatever mode runs now.
 #include "sysinfo/sysinfo.h"
 
 enum {
@@ -18,8 +18,8 @@ void sysinfo_get(SysInfo *info)
         .total_memory = PICO2_RAM,
         .available_memory = EMULATED_FREE,
         .largest_free_block = EMULATED_FREE,
-        .resolutions_single = SYSINFO_RES_640X480,
-        .resolutions_double = 0,
+        .resolutions_single = SYSINFO_RES_ALL,
+        .resolutions_double = SYSINFO_RES_ALL,   // like the Pico 2
         .keyboard_connected = false,   // until the input module (task 2)
         .mouse_connected = false,
         .output_type = SYSINFO_OUTPUT_EMULATOR,

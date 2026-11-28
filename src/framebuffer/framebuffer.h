@@ -6,21 +6,43 @@
 // everything is clipped to the framebuffer bounds, so drawing partly or
 // entirely off-screen is allowed. Colors are masked to the low 4 bits.
 //
-// fb_init/fb_free are still the walking-skeleton allocation API; resolutions
-// and allocation on mode switch are task 6.4 (see doc/OPEN_QUESTIONS.md).
+// The card's framebuffer is set up with fb_set_mode (one of the protocol's
+// resolutions, single or double buffer); fb_init makes a single buffer of any
+// size, for tests and tools.
+//
+// Double buffering: `pixels` is always the buffer being drawn, so the pixel
+// functions and primitives never need to know which one it is. The output
+// shows the other one (fb_shown). Core 0 asks for a swap (fb_request_swap,
+// command 0x2C); the output flips at its next VSync (fb_vsync). Until then
+// the dispatcher runs no more commands, since they would draw into the
+// buffer about to be shown.
 #pragma once
 
+#include <stdatomic.h>
 #include <stdint.h>
 
 #if FORTUNA_BPP != 4
 #error "Only FORTUNA_BPP=4 is supported"
 #endif
 
+// Same numbers as the resolution bits of the protocol's mode switch (0x01).
+typedef enum {
+    FB_RES_640X480 = 0,
+    FB_RES_640X240 = 1,
+    FB_RES_320X240 = 2,
+    FB_RES_COUNT,
+    FB_RES_CUSTOM = -1,   // an fb_init size
+} FbResolution;
+
 typedef struct {
     int16_t width;
     int16_t height;
-    int stride;        // bytes per row
-    uint8_t *pixels;
+    int stride;           // bytes per row
+    uint8_t *pixels;      // the buffer being drawn
+    uint8_t *buffers[2];  // buffers[1] is null with a single buffer
+    int shown;            // index of the buffer on screen
+    FbResolution resolution;
+    atomic_bool swap_pending;
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.
@@ -28,10 +50,46 @@ typedef struct {
 #endif
 } Framebuffer;
 
-// Allocates a cleared (color 0) framebuffer. Returns false on bad size or
-// out of memory, leaving fb empty.
+// Allocates a cleared (color 0) single-buffer framebuffer of any size up to
+// 640x480. Returns false on bad size or out of memory, leaving fb empty.
+// fb must not hold buffers (fb_free first).
 bool fb_init(Framebuffer *fb, int width, int height);
+
+// Switches fb (empty or already set up) to a resolution, with one or two
+// buffers, all cleared. The old buffers are freed first, since the new mode
+// may need their memory. Returns false, after logging why, on a bad
+// resolution or when the new buffers don't fit; fb then gets its old mode
+// back (cleared), or is left empty if even that no longer fits.
+bool fb_set_mode(Framebuffer *fb, FbResolution resolution, bool double_buffer);
+
 void fb_free(Framebuffer *fb);
+
+// Width and height of a resolution; false for an unknown one.
+bool fb_resolution_size(FbResolution resolution, int *width, int *height);
+
+static inline bool fb_is_double(const Framebuffer *fb)
+{
+    return fb->buffers[1] != nullptr;
+}
+
+// The pixels on screen (the same as `pixels` with a single buffer).
+static inline const uint8_t *fb_shown(const Framebuffer *fb)
+{
+    return fb->buffers[fb->shown];
+}
+
+// Core 0 (command 0x2C): flip at the next VSync. With a single buffer
+// nothing flips, but the request still holds the commands until the next
+// VSync, so a host can wait for vertical blanking with it.
+void fb_request_swap(Framebuffer *fb);
+
+static inline bool fb_swap_pending(Framebuffer *fb)
+{
+    return atomic_load_explicit(&fb->swap_pending, memory_order_acquire);
+}
+
+// Called by the output at each VSync: carries out a requested swap.
+void fb_vsync(Framebuffer *fb);
 
 static inline bool fb_inside(const Framebuffer *fb, int x, int y)
 {

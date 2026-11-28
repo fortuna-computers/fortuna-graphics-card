@@ -19,6 +19,19 @@
 // Info query (0x00). The card answers with an FC_EV_INFO event.
 int fc_info(uint8_t *buf, size_t max);
 
+// Mode switch (0x01): upper and lower nibble of the parameter byte.
+typedef enum { FC_MODE_TERMINAL = 0, FC_MODE_SINGLE = 1, FC_MODE_DOUBLE = 2 } FcMode;
+typedef enum {
+    FC_RESOLUTION_640X480 = 0,
+    FC_RESOLUTION_640X240 = 1,
+    FC_RESOLUTION_320X240 = 2,
+} FcResolution;
+
+// Clears the screen. The card rejects a mode it doesn't support or has no
+// memory for, keeping its mode: check with the info query. The resolution is
+// ignored for the terminal mode.
+int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolution);
+
 // Drawing (0x20-0x27). Coordinates are signed 16-bit: the card clips
 // anything off-screen. Colors are palette indices (low 4 bits used today).
 
@@ -52,6 +65,11 @@ int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t radius,
 // (x, y) is the top-left corner; width or height 0 draws nothing.
 int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint16_t height,
             uint8_t color, bool filled);
+
+// Swap buffers (0x2C): shows what was drawn, at the card's next VSync;
+// commands sent after it run after the swap. In single-buffer mode it only
+// waits for the VSync, so drawing right after it does not tear.
+int fc_swap(uint8_t *buf, size_t max);
 
 // ---- Events --------------------------------------------------------------
 

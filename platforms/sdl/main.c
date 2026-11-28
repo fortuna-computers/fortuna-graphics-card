@@ -72,8 +72,8 @@ int main(int argc, char **argv)
     if (!parse_args(argc, argv))
         return EXIT_FAILURE;
 
-    Framebuffer fb;
-    if (!fb_init(&fb, 640, 480)) {
+    Framebuffer fb = {};
+    if (!fb_set_mode(&fb, FB_RES_640X480, false)) {
         fprintf(stderr, "fortuna: cannot allocate 640x480 framebuffer\n");
         return EXIT_FAILURE;
     }

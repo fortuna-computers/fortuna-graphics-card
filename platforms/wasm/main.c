@@ -18,7 +18,7 @@ static void frame(void)
 
 int main(void)
 {
-    if (!fb_init(&fb, 640, 480)) {
+    if (!fb_set_mode(&fb, FB_RES_640X480, false)) {
         fprintf(stderr, "fortuna: cannot allocate 640x480 framebuffer\n");
         return EXIT_FAILURE;
     }

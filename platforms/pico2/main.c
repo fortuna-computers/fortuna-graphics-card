@@ -23,7 +23,7 @@ int main(void)
 {
     stdio_init_all();
 
-    if (!fb_init(&fb, 640, 480))
+    if (!fb_set_mode(&fb, FB_RES_640X480, false))
         fail("cannot allocate 640x480 framebuffer");
     if (!output_start(&fb))
         fail("cannot start VGA output (see the message above)");

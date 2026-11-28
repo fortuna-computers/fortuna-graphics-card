@@ -32,6 +32,11 @@ static uint8_t *put_i16(uint8_t *p, int16_t v)
     return put_u16(p, (uint16_t)v);
 }
 
+int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolution)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x01, (uint8_t)(mode << 4 | (resolution & 0x0F)) }, 2);
+}
+
 int fc_clear(uint8_t *buf, size_t max, uint8_t color)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0x20, color }, 2);
@@ -128,6 +133,11 @@ int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint
     *p++ = color;
     *p = filled ? 1 : 0;
     return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_swap(uint8_t *buf, size_t max)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x2C }, 1);
 }
 
 // Total size of an event from its first byte; 0 = type not supported.

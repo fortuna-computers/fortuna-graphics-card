@@ -1,4 +1,4 @@
-// Framebuffer drawing commands (0x20-0x27, protocol.md): parameter bytes in,
+// Framebuffer drawing commands (0x20-0x27, 0x2C swap, protocol.md): parameter bytes in,
 // framebuffer primitives out. Run by the dispatcher through commands.c.
 #pragma once
 
@@ -18,3 +18,4 @@ void cmd_polyline_item(Framebuffer *fb, const uint8_t *item);
 void cmd_polyline_end(Framebuffer *fb);
 void cmd_circle(Framebuffer *fb, const uint8_t *params);
 void cmd_rect(Framebuffer *fb, const uint8_t *params);
+void cmd_swap(Framebuffer *fb, const uint8_t *params);

@@ -112,6 +112,9 @@ enum {
 // (Pico 501.5). Rough: per-command costs are not modeled.
 enum { CARD_NS_PER_PIXEL = 35 };
 
+static const Uint64 SWAP_POLL_NS = 100 * SDL_NS_PER_US;
+static const Uint64 SWAP_WAIT_LIMIT_NS = 100 * SDL_NS_PER_MS;   // several 60 Hz frames
+
 static uint16_t port = COMM_TCP_DEFAULT_PORT;
 static bool timing = true;
 static uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
@@ -245,15 +248,15 @@ static bool send_pin_changes(void)
     return true;
 }
 
-static bool wait_readable(Socket s)
+static bool wait_readable(Socket s, int timeout_ms)
 {
     struct pollfd p = { .fd = s, .events = POLLIN };
-    return poll(&p, 1, POLL_TIMEOUT_MS) > 0;
+    return poll(&p, 1, timeout_ms) > 0;
 }
 
 static void accept_host(void)
 {
-    if (!wait_readable(listen_socket))
+    if (!wait_readable(listen_socket, POLL_TIMEOUT_MS))
         return;
     struct sockaddr_in from;
     socklen_t from_len = sizeof from;
@@ -292,10 +295,27 @@ static void run_commands(void)
     core0_free_ns = (core0_free_ns > now ? core0_free_ns : now) + cost;
 }
 
+// Commands are held after a swap request until the output's next VSync. If
+// the queue fills meanwhile, wait for it rather than drop bytes, as a host
+// obeying the busy pin would; but not forever, in case the output stopped.
+static void run_commands_while_busy(void)
+{
+    run_commands();
+    Uint64 give_up = SDL_GetTicksNS() + SWAP_WAIT_LIMIT_NS;
+    while (comm_busy() && fb_swap_pending(target) && SDL_GetTicksNS() < give_up) {
+        SDL_DelayNS(SWAP_POLL_NS);
+        run_commands();
+    }
+}
+
 static void serve_host(void)
 {
-    if (!wait_readable(client_socket))
+    // Held commands run within a millisecond of the VSync that frees them.
+    int timeout_ms = fb_swap_pending(target) ? 1 : POLL_TIMEOUT_MS;
+    if (!wait_readable(client_socket, timeout_ms)) {
+        run_commands();   // commands held for a swap, if no more bytes came
         return;
+    }
 
     uint8_t header[HEADER_SIZE];
     if (!read_all(header, sizeof header)) {
@@ -318,7 +338,7 @@ static void serve_host(void)
         miso[i] = comm_spi_exchange(mosi[i]);
         // On the card, Core 0 runs commands while bytes keep arriving.
         if (comm_busy())
-            run_commands();
+            run_commands_while_busy();
     }
     // The message takes its SPI time, and longer if Core 0 is still drawing
     // earlier commands.

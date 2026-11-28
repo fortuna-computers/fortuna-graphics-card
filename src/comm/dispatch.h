@@ -13,7 +13,8 @@
 void dispatch_reset(Framebuffer *fb);
 
 // Runs every command that has fully arrived; a partial one waits for the
-// rest of its bytes.
+// rest of its bytes. While a buffer swap is pending (until the next VSync),
+// commands wait in the queue.
 void dispatch_run(void);
 
 // Trace: print every command run (opcode, name, parameter bytes) to stdout,

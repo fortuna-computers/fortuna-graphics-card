@@ -3,7 +3,7 @@
 //
 //   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
 //   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1 MHz
-//   either one with [--animate SECONDS]       default 10, 0 skips the animation
+//   either one with [--animate SECONDS]       default 10, 0 skips the animations
 #include "link.h"
 #include "skeleton.h"
 
@@ -21,7 +21,7 @@ static void usage(void)
     fprintf(stderr,
             "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
             "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1 MHz)\n"
-            "       either one with [--animate SECONDS]       (default 10, 0 skips the animation)\n");
+            "       either one with [--animate SECONDS]       (default 10, 0 skips the animations)\n");
 }
 
 // Optional value after a switch: the next argument unless it is a switch.

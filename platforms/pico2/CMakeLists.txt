@@ -39,7 +39,7 @@ set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES
 target_include_directories(fortuna SYSTEM PRIVATE
     ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include)
 
-foreach (program hsync vsync rgb640)
+foreach (program hsync vsync rgb640 rgb320)
     pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)
 endforeach ()
 
