@@ -7,7 +7,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Pins (12, two rows of six): 2 power, 2 UART, 4 SPI, 1 busy (card signals its command queue is nearly full; the host pauses sending), 1 resync (a pulse makes the card discard any partial command and wait for a new opcode), 1 interrupt (card tells the host an event or response is ready), 1 VSync (host knows when the frame finished).
 - No reset pin for now. Busy pin: high = busy, low = ready (the card holds it high while booting, so the host waits).
 - SPI mode 3 (clock idles high, data sampled on the rising edge). Not mode 0: the RP2350's SPI block in peripheral mode needs CS raised between bytes in mode 0 (see DECISIONS.md).
-- Pico 2 pins: SPI1 peripheral, GP8 RX (host MOSI), GP9 CSn, GP10 SCK, GP11 TX (host MISO). Busy, interrupt, resync and VSync pins not assigned yet.
+- Pico 2 pins: SPI0 peripheral, GP2 SCK, GP3 TX (host MISO), GP4 RX (host MOSI), GP5 CSn. Busy, interrupt, resync and VSync pins not assigned yet.
 - UART default: 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit); speed can be changed in the setup menu.
 - Maximum SPI clock: reported by each card in the info query; 10 MHz on the Pico 2 (safe for the RP2350 as SPI peripheral).
 - Two connectors: a dedicated serial header with the standard 6-pin FTDI cable layout, so the cable plugs straight in (for terminal-only use; only TX, RX and power are used, no flow control), and the 12-pin host connector (for SPI use).

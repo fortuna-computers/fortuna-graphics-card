@@ -1,6 +1,6 @@
-// Pico 2 transport: SPI1 in peripheral mode, mode 3 (see doc/DECISIONS.md for
-// why not mode 0), on GP8 RX (host MOSI), GP9 CSn, GP10 SCK, GP11 TX (host
-// MISO). The busy, interrupt, resync and VSync pins are not assigned yet.
+// Pico 2 transport: SPI0 in peripheral mode, mode 3 (see doc/DECISIONS.md for
+// why not mode 0), on GP2 SCK, GP3 TX (host MISO), GP4 RX (host MOSI), GP5
+// CSn. The busy, interrupt, resync and VSync pins are not assigned yet.
 //
 // The interrupt handler exchanges bytes 1:1: for every byte read from the RX
 // FIFO it writes the next event-stream byte to the TX FIFO. The TX FIFO starts
@@ -17,12 +17,12 @@
 
 #include <stdio.h>
 
-#define COMM_SPI spi1
+#define COMM_SPI spi0
 enum {
-    PIN_RX = 8,
-    PIN_CSN = 9,
-    PIN_SCK = 10,
-    PIN_TX = 11,
+    PIN_SCK = 2,
+    PIN_TX = 3,
+    PIN_RX = 4,
+    PIN_CSN = 5,
     FIFO_DEPTH = 8,
     // The peripheral needs clk_peri >= 12 x SCK; this only sets the divider
     // used as controller and doesn't limit the host's clock.
@@ -66,7 +66,7 @@ bool comm_init(void)
     spi_init(COMM_SPI, BAUD);
     spi_set_format(COMM_SPI, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
     spi_set_slave(COMM_SPI, true);
-    for (uint pin = PIN_RX; pin <= PIN_TX; pin++)
+    for (uint pin = PIN_SCK; pin <= PIN_CSN; pin++)
         gpio_set_function(pin, GPIO_FUNC_SPI);
 
     spi_hw_t *hw = spi_get_hw(COMM_SPI);
@@ -75,10 +75,10 @@ bool comm_init(void)
 
     // RX FIFO half full, or bytes sitting there with no new ones (timeout).
     hw->imsc = SPI_SSPIMSC_RXIM_BITS | SPI_SSPIMSC_RTIM_BITS | SPI_SSPIMSC_RORIM_BITS;
-    irq_set_exclusive_handler(SPI1_IRQ, spi_irq_handler);
-    irq_set_enabled(SPI1_IRQ, true);
+    irq_set_exclusive_handler(SPI0_IRQ, spi_irq_handler);
+    irq_set_enabled(SPI0_IRQ, true);
 
-    printf("comm: SPI1 peripheral, mode 3, GP8-11\n");
+    printf("comm: SPI0 peripheral, mode 3, GP2 SCK, GP3 TX, GP4 RX, GP5 CSn\n");
     return true;
 }
 
@@ -99,6 +99,6 @@ void comm_poll(void)
 
 void comm_stop(void)
 {
-    irq_set_enabled(SPI1_IRQ, false);
+    irq_set_enabled(SPI0_IRQ, false);
     spi_deinit(COMM_SPI);
 }

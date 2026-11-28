@@ -43,4 +43,8 @@ pico_enable_stdio_usb(fortuna 0)
 pico_enable_stdio_uart(fortuna 0)
 pico_enable_stdio_rtt(fortuna 1)
 
+# malloc returns NULL when out of memory instead of panicking: callers check
+# it, and sysinfo probes the largest free block with failing mallocs.
+target_compile_definitions(fortuna PRIVATE PICO_MALLOC_PANIC=0)
+
 pico_add_extra_outputs(fortuna)   # .uf2, .bin, .map

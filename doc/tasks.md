@@ -9,7 +9,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 ### 1. Communication — [requirements](modules/communication.md)
 
 - [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header
-- [ ] 1.2 SPI peripheral, mode 0, clock up to the reported maximum
+- [x] 1.2 SPI peripheral, mode 3, clock up to the reported maximum
 - [x] 1.3 SPI receive queue (8 KB default, CMake parameter)
 - [ ] 1.4 Busy pin at about 75% queue fill
 - [ ] 1.5 Resync pin: discard partial command
@@ -20,7 +20,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
 - [x] 1.11 Test emulator transport: in-process calls
 - [x] 1.12 WebAssembly transport: calls from the page's JavaScript
-- [ ] 1.13 Skeleton program that runs on a Raspberry Pi, and sends commands via SPI to the Pico
+- [x] 1.13 Skeleton program that runs on a Raspberry Pi, and sends commands via SPI to the Pico
 
 ### 2. Input — [requirements](modules/input.md)
 
@@ -53,8 +53,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 5. System information — [requirements](modules/system-info.md)
 
-- [ ] 5.1 Total memory, available memory, largest free block
-- [ ] 5.2 Capabilities: resolutions per buffering, keyboard/mouse, output type, SPI clock
+- [x] 5.1 Total memory, available memory, largest free block
+- [x] 5.2 Capabilities: resolutions per buffering, keyboard/mouse, output type, SPI clock
 
 ## Final modules
 
