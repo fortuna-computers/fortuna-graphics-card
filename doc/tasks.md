@@ -74,9 +74,11 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 7.1 In-memory character format
 - [ ] 7.2 Text drawing: colors, transparent background, single line
 - [ ] 7.3 Unicode range lookup and replacement character
-- [ ] 7.4 Built-in fonts: 7x14, 8x16, 4x6 (slots 0-15)
+- [ ] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-15)
 - [ ] 7.5 FVF loader
 - [ ] 7.6 Font slot upload and delete
+- [ ] 7.7 Draw missing chars on Fortuna font
+- [ ] 7.8 Add a very small font
 
 ### 8. Images — [requirements](modules/images.md)
 
