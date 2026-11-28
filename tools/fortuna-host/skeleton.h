@@ -6,5 +6,6 @@
 
 #include "link.h"
 
+// Runs the sequence, then the animation for animate_seconds (0 skips it).
 // Returns false, after logging why, on the first step that fails.
-bool skeleton_run(const Link *link);
+bool skeleton_run(const Link *link, int animate_seconds);

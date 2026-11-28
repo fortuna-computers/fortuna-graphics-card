@@ -3,6 +3,7 @@
 //
 //   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
 //   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1 MHz
+//   either one with [--animate SECONDS]       default 10, 0 skips the animation
 #include "link.h"
 #include "skeleton.h"
 
@@ -10,13 +11,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { DEFAULT_SPEED_HZ = 1000000 };   // conservative for jumper wires; the card takes 10 MHz
+enum {
+    DEFAULT_SPEED_HZ = 1000000,   // conservative for jumper wires; the card takes 10 MHz
+    DEFAULT_ANIMATE_SECONDS = 10,
+};
 
 static void usage(void)
 {
     fprintf(stderr,
             "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
-            "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1 MHz)\n");
+            "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1 MHz)\n"
+            "       either one with [--animate SECONDS]       (default 10, 0 skips the animation)\n");
 }
 
 // Optional value after a switch: the next argument unless it is a switch.
@@ -32,6 +37,7 @@ int main(int argc, char **argv)
     const char *tcp = nullptr;
     const char *spi = nullptr;
     unsigned long speed = DEFAULT_SPEED_HZ;
+    long animate = DEFAULT_ANIMATE_SECONDS;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--tcp") == 0) {
             tcp = optional(argc, argv, &i, "localhost:5550");
@@ -42,6 +48,13 @@ int main(int argc, char **argv)
             speed = strtoul(argv[++i], &end, 10);
             if (*end != '\0' || speed == 0) {
                 fprintf(stderr, "fortuna-host: bad speed '%s'\n", argv[i]);
+                return EXIT_FAILURE;
+            }
+        } else if (strcmp(argv[i], "--animate") == 0 && i + 1 < argc) {
+            char *end;
+            animate = strtol(argv[++i], &end, 10);
+            if (*end != '\0' || animate < 0 || animate > 3600) {
+                fprintf(stderr, "fortuna-host: bad animation time '%s' (0..3600 seconds)\n", argv[i]);
                 return EXIT_FAILURE;
             }
         } else {
@@ -60,7 +73,7 @@ int main(int argc, char **argv)
                                : link_spi_open(spi, (uint32_t)speed, &link);
     if (!open)
         return EXIT_FAILURE;
-    bool ok = skeleton_run(&link);
+    bool ok = skeleton_run(&link, (int)animate);
     link.close();
     printf("\n%s\n", ok ? "skeleton done" : "skeleton FAILED");
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;

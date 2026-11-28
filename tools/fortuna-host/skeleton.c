@@ -3,6 +3,7 @@
 
 #include "skeleton.h"
 
+#include "animation.h"
 #include "fortuna_client.h"
 #include "picture.h"
 
@@ -139,7 +140,66 @@ static bool step_picture(const Link *link)
     return true;
 }
 
-bool skeleton_run(const Link *link)
+static double now_seconds(void)
 {
-    return step_picture(link) && step_info(link);
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+static void print_rate(const char *label, long frames, long bytes, double seconds)
+{
+    printf("  %-6s %6.1f frames/s  %7.1f KB/s  %6.2f ms/frame  (%ld frames, %ld bytes, %.1f s)\n",
+           label, frames / seconds, bytes / seconds / 1024.0, seconds * 1000.0 / frames,
+           frames, bytes, seconds);
+}
+
+// Bouncing shapes (animation.c), streamed as fast as the link takes them:
+// no round trip per frame, so the numbers measure the link. If the card
+// draws slower than that, its receive queue fills and the card logs the
+// bytes it dropped (no busy pin yet).
+static bool step_animation(const Link *link, int seconds)
+{
+    printf("\n== animation (%d s, filled circles and rectangles, no sync)\n", seconds);
+    Animation anim;
+    animation_init(&anim);
+    uint8_t cmd[512];
+    uint8_t rx[sizeof cmd];
+    long frames = 0, bytes = 0, events = 0;
+    long tick_frames = 0, tick_bytes = 0;
+    double begin = now_seconds();
+    double tick = begin;
+    double now = begin;
+    while (now - begin < seconds) {
+        int len = animation_frame(&anim, cmd, sizeof cmd);
+        if (len < 0) {
+            fprintf(stderr, "animation frame larger than %zu bytes\n", sizeof cmd);
+            return false;
+        }
+        if (!link->transfer(cmd, rx, (size_t)len))
+            return false;
+        for (int i = 0; i < len; i++)
+            events += rx[i] != 0xFF;
+        frames++;
+        bytes += len;
+        tick_frames++;
+        tick_bytes += len;
+        now = now_seconds();
+        if (now - tick >= 1.0) {
+            print_rate("", tick_frames, tick_bytes, now - tick);
+            tick = now;
+            tick_frames = tick_bytes = 0;
+        }
+    }
+    print_rate("total", frames, bytes, now - begin);
+    if (events > 0)
+        fprintf(stderr, "  %ld unexpected event bytes from the card, ignored\n", events);
+    return true;
+}
+
+bool skeleton_run(const Link *link, int animate_seconds)
+{
+    if (!step_picture(link) || !step_info(link))
+        return false;
+    return animate_seconds <= 0 || step_animation(link, animate_seconds);
 }
