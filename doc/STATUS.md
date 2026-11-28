@@ -8,11 +8,12 @@
 - Pico VGA output (`src/output/pico_vga/`): 640x480-only port of fortuna-vga's driver. Pointer, FPS overlay and 320/640x240 modes are not ported yet (tasks 3.2, 3.3).
 - Palette switched to the fortuna-vga DAC (bit 3 red, bits 2..1 green, bit 0 blue).
 - Tasks 6.1, 6.2 done: pixel format fixed per binary (`FORTUNA_BPP`), inline `fb_set_pixel`/`fb_get_pixel`, `fb_hline` on whole bytes, clipping to the framebuffer bounds with signed 16-bit coordinates (`tests/test_framebuffer.c`).
+- Task 6.3 done: primitives in `src/framebuffer/primitives.c` (clear, line, rect, circle, polyline, filled polygon), tests and reference images in `tests/test_primitives.c`.
 - Task 10.2 done: reference-image helper `tests/reference.h` (`CHECK(reference_match(&fb, "name"))`), PNG references in `tests/reference/`, failure report PNGs, `make update-refs`.
 
 ## Next
 
 - Andre picks the next task.
-- On the bench Pi: rebuild the Pico 2 firmware (framebuffer.h and `cmake/fortuna.cmake` changed; only sdl/test/wasm were built on the PC).
+- On the bench Pi: rebuild the Pico 2 firmware (framebuffer.h, the new `primitives.c` and `cmake/fortuna.cmake` changed; only sdl/test/wasm were built on the PC).
 - The Pico firmware has USB stdio on; it goes away when TinyUSB host mode arrives (task 2), leaving UART0 stdio.
 - Playwright's Chrome is not installed on the PC machine (`npx playwright install chrome`); headless system Chromium works meanwhile.

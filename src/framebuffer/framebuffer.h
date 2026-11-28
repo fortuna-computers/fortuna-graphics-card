@@ -57,3 +57,35 @@ static inline uint8_t fb_get_pixel(const Framebuffer *fb, int16_t x, int16_t y)
 // Horizontal line from (x, y) rightwards, len pixels; len <= 0 draws nothing.
 // Works on whole bytes; the base of fills, clear and filled shapes.
 void fb_hline(Framebuffer *fb, int16_t x, int16_t y, int16_t len, uint8_t color);
+
+// Drawing primitives (src/framebuffer/primitives.c). All clip to the
+// framebuffer bounds. Filled shapes cover exactly their outline's pixels
+// plus the interior, so an outline drawn over a fill lines up with it.
+
+typedef struct {
+    int16_t x;
+    int16_t y;
+} FbPoint;
+
+// Filled polygons use a static scratch buffer of this many edge crossings.
+enum { FB_MAX_POLYGON_POINTS = 256 };
+
+void fb_clear(Framebuffer *fb, uint8_t color);
+
+// Both endpoints are drawn.
+void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
+
+// Width or height <= 0 draws nothing.
+void fb_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color);
+void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color);
+
+// Radius 0 draws one pixel; a negative radius draws nothing.
+void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color);
+void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color);
+
+// Open polyline through the points; one point draws a pixel, none draws nothing.
+void fb_polyline(Framebuffer *fb, const FbPoint *points, int count, uint8_t color);
+
+// Filled polygon, even-odd rule; the last point joins the first. Returns
+// false and draws nothing when count > FB_MAX_POLYGON_POINTS.
+bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t color);

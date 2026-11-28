@@ -84,7 +84,7 @@ General rules:
 | 0x22 | Pixels, same color | count (16 bits), color, then X and Y of each pixel |
 | 0x23 | Pixels, different colors | count (16 bits), then X, Y and color of each pixel |
 | 0x24 | Line | start X, Y, end X, Y, color |
-| 0x25 | Polyline / polygon | point count (16 bits), color, filled (1 byte), then X and Y of each point; if filled, the last point joins the first when not already joined |
+| 0x25 | Polyline / polygon | point count (16 bits), color, filled (1 byte), then X and Y of each point; if filled, the last point joins the first when not already joined; filled polygons take at most 256 points (more is an error, nothing drawn) |
 | 0x26 | Circle | center X, Y, radius (16 bits), color, filled (1 byte) |
 | 0x27 | Rectangle | corner X, Y, width, height (16 bits each), color, filled (1 byte) |
 | 0x28 | Text | X, Y, font slot, foreground color, background color (255 = transparent), text length (16 bits), UTF-8 text |

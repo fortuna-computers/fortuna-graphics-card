@@ -3,6 +3,7 @@
 
 add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
+    framebuffer/primitives.c
     framebuffer/palette.c)
 target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(fortuna_framebuffer PUBLIC FORTUNA_BPP=${FORTUNA_BPP})

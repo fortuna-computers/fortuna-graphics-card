@@ -1,0 +1,219 @@
+// Drawing primitives, all built on fb_set_pixel and fb_hline.
+//
+// Coordinates computed from int16_t inputs (x + w, cx + r, ...) can leave the
+// int16_t range, and casting them back would wrap them onto the screen. So
+// the work here is done in int, and plot/span clip before narrowing.
+#include "framebuffer.h"
+
+#include <stdint.h>
+#include <stdlib.h>
+
+static void plot(Framebuffer *fb, int x, int y, uint8_t color)
+{
+    if (fb_inside(fb, x, y))
+        fb_set_pixel(fb, (int16_t)x, (int16_t)y, color);
+}
+
+// Pixels x0..x1 (inclusive) of row y.
+static void span(Framebuffer *fb, int x0, int x1, int y, uint8_t color)
+{
+    if (y < 0 || y >= fb->height)
+        return;
+    if (x0 < 0)
+        x0 = 0;
+    if (x1 >= fb->width)
+        x1 = fb->width - 1;
+    if (x0 > x1)
+        return;
+    fb_hline(fb, (int16_t)x0, (int16_t)y, (int16_t)(x1 - x0 + 1), color);
+}
+
+static int max_int(int a, int b) { return a > b ? a : b; }
+static int min_int(int a, int b) { return a < b ? a : b; }
+
+void fb_clear(Framebuffer *fb, uint8_t color)
+{
+    // Row by row (not one memset) so the padding nibble of odd widths stays 0.
+    for (int y = 0; y < fb->height; y++)
+        fb_hline(fb, 0, (int16_t)y, fb->width, color);
+}
+
+void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
+{
+    if (y0 == y1) {
+        span(fb, min_int(x0, x1), max_int(x0, x1), y0, color);
+        return;
+    }
+    // Bresenham picks different pixels on ties depending on direction, so
+    // always walk the same way: a line and its reverse draw the same pixels.
+    if (y0 > y1) {
+        int16_t t = x0; x0 = x1; x1 = t;
+        t = y0; y0 = y1; y1 = t;
+    }
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -(y1 - y0);
+    int err = dx + dy;
+    int x = x0, y = y0;
+    for (;;) {
+        plot(fb, x, y, color);
+        if (x == x1 && y == y1)
+            break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y++;
+        }
+    }
+}
+
+void fb_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    int right = x + w - 1, bottom = y + h - 1;
+    span(fb, x, right, y, color);
+    span(fb, x, right, bottom, color);
+    int last = min_int(bottom - 1, fb->height - 1);
+    for (int row = max_int(y + 1, 0); row <= last; row++) {
+        plot(fb, x, row, color);
+        plot(fb, right, row, color);
+    }
+}
+
+void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    int last = min_int(y + h - 1, fb->height - 1);
+    for (int row = max_int(y, 0); row <= last; row++)
+        span(fb, x, x + w - 1, row, color);
+}
+
+// Midpoint circle walk over one octant: (x, y) runs from (r, 0) to the
+// diagonal. Calls draw(fb, cx, cy, x, y, color) for each step.
+typedef void CircleStep(Framebuffer *fb, int cx, int cy, int x, int y, uint8_t color);
+
+static void circle_walk(Framebuffer *fb, int cx, int cy, int r, uint8_t color, CircleStep *step)
+{
+    if (r < 0)
+        return;
+    int x = r, y = 0, d = 1 - r;
+    while (x >= y) {
+        step(fb, cx, cy, x, y, color);
+        y++;
+        if (d < 0) {
+            d += 2 * y + 1;
+        } else {
+            x--;
+            d += 2 * (y - x) + 1;
+        }
+    }
+}
+
+static void circle_points(Framebuffer *fb, int cx, int cy, int x, int y, uint8_t color)
+{
+    plot(fb, cx + x, cy + y, color);
+    plot(fb, cx - x, cy + y, color);
+    plot(fb, cx + x, cy - y, color);
+    plot(fb, cx - x, cy - y, color);
+    plot(fb, cx + y, cy + x, color);
+    plot(fb, cx - y, cy + x, color);
+    plot(fb, cx + y, cy - x, color);
+    plot(fb, cx - y, cy - x, color);
+}
+
+// Spans between the same points circle_points plots, so the fill covers the
+// outline exactly.
+static void circle_spans(Framebuffer *fb, int cx, int cy, int x, int y, uint8_t color)
+{
+    span(fb, cx - x, cx + x, cy + y, color);
+    span(fb, cx - x, cx + x, cy - y, color);
+    span(fb, cx - y, cx + y, cy + x, color);
+    span(fb, cx - y, cx + y, cy - x, color);
+}
+
+void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color)
+{
+    circle_walk(fb, cx, cy, r, color, circle_points);
+}
+
+void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color)
+{
+    circle_walk(fb, cx, cy, r, color, circle_spans);
+}
+
+void fb_polyline(Framebuffer *fb, const FbPoint *points, int count, uint8_t color)
+{
+    if (count == 1)
+        plot(fb, points[0].x, points[0].y, color);
+    for (int i = 1; i < count; i++)
+        fb_line(fb, points[i - 1].x, points[i - 1].y, points[i].x, points[i].y, color);
+}
+
+// a / b rounded to the nearest integer (halves up), for b > 0.
+static int div_round(int64_t a, int64_t b)
+{
+    int64_t n = 2 * a + b, d = 2 * b;
+    int64_t q = n / d;
+    if (n % d != 0 && n < 0)
+        q--;   // floor, not truncation toward zero
+    return (int)q;
+}
+
+// x where the edge a-b crosses row y, if it does. Half-open in y (the lower
+// end counts, the upper does not), so a vertex shared by two edges is counted
+// once when the outline passes through it and twice or never at a peak.
+static bool edge_crossing(FbPoint a, FbPoint b, int y, int *x)
+{
+    if (a.y == b.y)
+        return false;
+    if (a.y > b.y) {
+        FbPoint t = a; a = b; b = t;
+    }
+    if (y < a.y || y >= b.y)
+        return false;
+    *x = a.x + div_round((int64_t)(y - a.y) * (b.x - a.x), b.y - a.y);
+    return true;
+}
+
+bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t color)
+{
+    static int crossings[FB_MAX_POLYGON_POINTS];
+    if (count > FB_MAX_POLYGON_POINTS)
+        return false;
+    if (count <= 0)
+        return true;
+
+    int top = points[0].y, bottom = points[0].y;
+    for (int i = 1; i < count; i++) {
+        top = min_int(top, points[i].y);
+        bottom = max_int(bottom, points[i].y);
+    }
+    top = max_int(top, 0);
+    bottom = min_int(bottom, fb->height - 1);
+
+    for (int y = top; y <= bottom; y++) {
+        int n = 0;
+        for (int i = 0; i < count; i++) {
+            int x;
+            if (edge_crossing(points[i], points[(i + 1) % count], y, &x)) {
+                int j = n++;   // insertion sort as we go
+                for (; j > 0 && crossings[j - 1] > x; j--)
+                    crossings[j] = crossings[j - 1];
+                crossings[j] = x;
+            }
+        }
+        for (int i = 0; i + 1 < n; i += 2)   // even-odd: inside between pairs
+            span(fb, crossings[i], crossings[i + 1], y, color);
+    }
+
+    // The outline makes the fill cover exactly the pixels fb_polyline would.
+    fb_polyline(fb, points, count, color);
+    if (count > 2)
+        fb_line(fb, points[count - 1].x, points[count - 1].y, points[0].x, points[0].y, color);
+    return true;
+}
