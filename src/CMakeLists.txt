@@ -31,3 +31,9 @@ add_library(fortuna_images STATIC
     images/fvb.c)
 target_include_directories(fortuna_images PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 fortuna_warnings(fortuna_images)
+
+# Fonts module: FVF format so far (the converter writes, task 7 loads).
+add_library(fortuna_fonts STATIC
+    fonts/fvf.c)
+target_include_directories(fortuna_fonts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+fortuna_warnings(fortuna_fonts)

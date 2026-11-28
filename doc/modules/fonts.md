@@ -38,13 +38,25 @@ Range table (one entry per range, e.g. A–Z, a–z, 0–9, a Unicode block):
 
 Characters appear in the sheet in order, range by range.
 
+Sheet (after the range table): 1 bit per pixel, 1 = ink, leftmost pixel in bit 7. The sheet is (characters per row × width) pixels wide and (rows × height) tall, rows = ⌈characters / characters per row⌉; each pixel row starts on a new byte. Cells after the last character are 0. Shared code: `src/fonts/fvf.{h,c}`.
+
 ## Font converter input (PC)
 
-- A PNG with the character sheet, plus a UTF-8 JSON file describing the font.
-- The JSON gives the character size (width and height) and the list of ranges, each with a first and last character.
-- Characters can be written directly (e.g. "A" to "Z") or as Unicode code points (e.g. "U+0020") for ones that can't be typed or seen.
-- Characters per sheet row are computed from the image width.
-- The JSON also names the replacement character, written directly or as a U+ code point, like the ranges.
+`fvf-convert SHEET.png FONT.txt OUTPUT.fvf` (`tools/fvf-convert/`).
+
+- A PNG with the character sheet: opaque pixels (alpha ≥ 128) are ink, transparent pixels are background; the color doesn't matter. Its width must be a multiple of the character width (characters per sheet row = width / character width), its height a multiple of the character height, with enough rows for all characters. Ink after the last character is dropped with a warning; a sheet with no transparent pixels is an error.
+- A UTF-8 text file describing the font, one statement per line, `#` starts a comment line:
+
+```
+# 7x14 terminal font
+size 7x14
+replacement ?
+range U+0020 U+007E
+range U+00A0 U+00FF
+range U+2500 U+257F
+```
+
+- A character is written directly (one UTF-8 character) or as `U+` and 4–6 hex digits (needed for a space). `size`, `replacement` and at least one `range` are required; ranges must not overlap and the replacement must be in one of them. Errors name the line.
 
 ## Related
 
