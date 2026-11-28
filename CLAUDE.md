@@ -64,6 +64,7 @@ tests/                   tests (test emulator)
 PC side (`Makefile` in the root, a thin wrapper over CMake/Ninja):
 
 ```
+make help     # list all targets (PC, wasm, bench Pi, Pico)
 make          # build SDL + test emulators and tests (build/pc)
 make test     # build, then run CTest
 make run      # start the SDL visual emulator

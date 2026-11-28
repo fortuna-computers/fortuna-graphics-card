@@ -1,36 +1,41 @@
 # ---------------------------------------------------------------------------
-# Fortuna, PC side. Thin wrapper over CMake/Ninja.
+# Fortuna make targets. `make help` prints this block.
 #
-#   make            build the SDL and test emulators and the tests (build/pc)
-#   make test       build, then run the tests (CTest)
-#   make run        build, then start the SDL visual emulator: black screen,
-#                   waits on TCP port 5550, prints each command it runs
-#                   (SDL_ARGS="--port N --no-spi-limit --quiet" to change)
-#   make skeleton   run the skeleton host program against the running emulator
-#                   (in a second terminal; HOST_ARGS="--tcp otherhost:5550")
+# PC: emulators and tests (build/pc)
+#   make              build the SDL and test emulators and the tests
+#   make test         build, then run the tests (CTest)
 #   make update-refs  rewrite tests/reference/*.png from the current output
-#   make wasm       build the WebAssembly target (build/wasm)
-#   make serve      build wasm, then serve it on http://localhost:$(PORT)
-#   make host       build only the client library and host tools (build/host),
-#                   e.g. fortuna-host on the bench Pi, which has no SDL3
-#   make bear       write compile_commands.json (for clangd) in the root
-#   make clean      remove build/pc and build/wasm
+#                     (look at them before committing)
+#   make run          start the SDL visual emulator: black screen, waits on
+#                     TCP port 5550, prints each command it runs
+#                     (SDL_ARGS="--port N --no-spi-limit --quiet" to change)
+#   make skeleton     send the skeleton picture to the running emulator
+#                     (second terminal; HOST_ARGS="--tcp otherhost:5550")
+#   make bear         write compile_commands.json (for clangd) in the root
+#   make clean        remove build/pc, build/wasm and build/host
 #
-# Pico 2 firmware: a separate Pico SDK project with its own Makefile in
-# platforms/pico2 (built on the bench Pi). These targets run it from here:
+# WebAssembly (build/wasm, needs Emscripten)
+#   make wasm         build the WebAssembly target
+#   make serve        build, then serve on http://localhost:8000/fortuna.html
 #
-#   make pico       build the firmware (make all there)
-#   make check      verify the Pi can talk to the chip over SWD (writes nothing)
-#   make flash      build and program the flash over SWD (and run it)
-#   make serial     serial terminal on the USB port (Ctrl-A Ctrl-X exits)
-#   make uart       serial terminal on the Pi's UART pins (GPIO14/15)
-#   make size       show memory usage
-#   make reset      reset the chip over SWD
+# Bench Pi: host program over real SPI (build/host, no SDL3 needed)
+#   make host         build the client library and fortuna-host
+#   make spi          build, then send the skeleton picture to the Pico over
+#                     SPI (HOST_SPI_ARGS="/dev/spidev0.0 --speed 1000000")
+#
+# Bench Pi: Pico 2 firmware (runs make in platforms/pico2)
+#   make pico         build the firmware
+#   make flash        build and program it over SWD, then run it
+#   make log          show the firmware's printf output (RTT over SWD,
+#                     Ctrl-C exits; stop it before flashing)
+#   make check        verify the Pi can talk to the chip over SWD (writes nothing)
+#   make reset        reset the chip over SWD
+#   make size         show firmware memory usage
+#   make uart         serial terminal on the Pi's UART pins (GPIO14/15),
+#                     for terminal mode (Ctrl-A Ctrl-X exits)
 #   make pico-clean      remove the firmware build for the current board
 #   make pico-distclean  remove the firmware builds for all boards
-#
-# Variables given on the command line reach the Pico Makefile too, e.g.
-#   make serial PORT=/dev/ttyACM1     make flash BOARD=pico
+#   Variables reach the Pico Makefile too, e.g. make flash BOARD=pico
 # ---------------------------------------------------------------------------
 
 BUILD_TYPE = Debug
@@ -39,12 +44,16 @@ WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
 
-.PHONY: all test update-refs run skeleton wasm serve host bear clean \
-        pico check flash serial uart size reset pico-clean pico-distclean
+.PHONY: all help test update-refs run skeleton wasm serve host spi bear clean \
+        pico check flash log uart size reset pico-clean pico-distclean
 
 all:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
 	cmake --build $(PC_DIR)
+
+# Prints the comment block at the top of this file.
+help:
+	@sed -n '3,/^# ----/p' $(firstword $(MAKEFILE_LIST)) | sed '$$d; s/^# \{0,1\}//'
 
 test: all
 	ctest --test-dir $(PC_DIR) --output-on-failure
@@ -77,6 +86,10 @@ bear:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
 
+HOST_SPI_ARGS =
+spi: host
+	$(HOST_DIR)/tools/fortuna-host --spi $(HOST_SPI_ARGS)
+
 clean:
 	rm -rf $(PC_DIR) $(WASM_DIR) $(HOST_DIR)
 
@@ -85,7 +98,7 @@ PICO_DIR = platforms/pico2
 pico:
 	$(MAKE) -C $(PICO_DIR) all
 
-check flash serial uart size reset:
+check flash log uart size reset:
 	$(MAKE) -C $(PICO_DIR) $@
 
 pico-clean:
