@@ -1,15 +1,16 @@
 // System information on the Pico 2.
 //
-// Memory figures describe the heap (the RAM left for allocation after the
-// firmware's static data), since that is what uploads and buffers come from.
+// Total memory is the whole SRAM; available memory and the largest free
+// block describe the heap, since that is what uploads and buffers come from.
 #include "sysinfo/sysinfo.h"
+
+#include <hardware/regs/addressmap.h>
 
 #include <malloc.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-// Heap bounds from the Pico SDK linker script.
-extern char __end__;
+// End of the heap, from the Pico SDK linker script.
 extern char __HeapLimit;
 
 // Largest block malloc can hand out right now, found by bisection: newlib
@@ -33,13 +34,12 @@ static uint32_t largest_free_block(uint32_t upper_bound)
 
 void sysinfo_get(SysInfo *info)
 {
-    uint32_t total = (uint32_t)(&__HeapLimit - &__end__);
     struct mallinfo m = mallinfo();
     uint32_t never_used = (uint32_t)(&__HeapLimit - (char *)sbrk(0));
     uint32_t available = (uint32_t)m.fordblks + never_used;
 
     *info = (SysInfo){
-        .total_memory = total,
+        .total_memory = SRAM_END - SRAM_BASE,   // 520 KB
         .available_memory = available,
         .largest_free_block = largest_free_block(available),
         .resolutions_single = SYSINFO_RES_640X480,   // others: task 6.4

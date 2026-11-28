@@ -32,7 +32,7 @@ Query command. The response is not sent directly: it goes into the event queue a
 | --- | --- | --- |
 | Protocol version | 1 byte | Command language version |
 | Current mode and resolution | 1 byte | Same format as the mode-switch byte |
-| Total memory | 32 bits | In bytes |
+| Total memory | 32 bits | Total RAM, in bytes (520 KB on the Pico 2) |
 | Available memory | 32 bits | Total free memory, in bytes |
 | Largest free block | 32 bits | Largest contiguous free block, in bytes; the biggest upload that fits |
 | Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit 0 = 640x480, bit 1 = 640x240, bit 2 = 320x240; other bits reserved, up to 8 resolutions) |
@@ -62,7 +62,7 @@ One parameter byte:
 
 Event format:
 
-- First byte: 3 bits type (0 = keyboard, 1 = mouse button, 2 = mouse motion, 3 = info response, 4 = echo response, 5–6 reserved, 7 never used), 1 bit pressed/released, 4 bits modifiers (Shift, Ctrl, Alt, Super). Because type 7 is never used, an event's first byte can never be 0xFF. Modifiers apply to all event types.
+- First byte: bits 7..5 type (0 = keyboard, 1 = mouse button, 2 = mouse motion, 3 = info response, 4 = echo response, 5–6 reserved, 7 never used), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super). An info response therefore starts with 0x60. Because type 7 is never used, an event's first byte can never be 0xFF. Modifiers apply to all event types.
 - Echo response: 1 byte, the same byte the host sent with 0xF3.
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte.
 - Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click (16 bits each).

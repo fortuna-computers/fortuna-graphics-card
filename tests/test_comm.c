@@ -114,7 +114,7 @@ static void test_info_bytes(void)
     CHECK(rx[0] == 0x60);   // type 3 in bits 7..5
     CHECK(rx[1] == 1);      // protocol version
     CHECK(rx[2] == 0x10);   // graphics single buffer, 640x480
-    CHECK(rx[3] == 0x00 && rx[4] == 0x00 && rx[5] == 0x08 && rx[6] == 0x00);   // 512 KiB, little endian
+    CHECK(rx[3] == 0x00 && rx[4] == 0x20 && rx[5] == 0x08 && rx[6] == 0x00);   // 520 KiB, little endian
     CHECK(rx[15] == 0x01);
     CHECK(rx[16] == 0x00);
     CHECK(rx[17] == 2 << 2);   // output type emulator in bits 4..2
