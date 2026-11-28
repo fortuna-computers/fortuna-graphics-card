@@ -7,6 +7,7 @@
 #   make update-refs  rewrite tests/reference/*.png from the current output
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
+#   make bear       write compile_commands.json (for clangd) in the root
 #   make clean      remove build/pc and build/wasm
 #
 # The Pico 2 firmware is a separate Pico SDK project with its own
@@ -18,7 +19,7 @@ PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
 
-.PHONY: all test update-refs run wasm serve clean
+.PHONY: all test update-refs run wasm serve bear clean
 
 all:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
@@ -40,6 +41,12 @@ wasm:
 serve: wasm
 	@echo "Open http://localhost:$(PORT)/fortuna.html"
 	python3 -m http.server $(PORT) -d $(WASM_DIR)/platforms/wasm
+
+# CMake writes the compile database itself (complete, no rebuild needed);
+# the symlink keeps it current whenever the PC build reconfigures.
+bear:
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
 
 clean:
 	rm -rf $(PC_DIR) $(WASM_DIR)
