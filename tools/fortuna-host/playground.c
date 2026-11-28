@@ -178,11 +178,7 @@ int playground_draw(Playground *p, uint8_t *buf, size_t max)
     if (!p->dirty)
         return 0;
     size_t len = 0;
-    if (p->drawn)
-        ADD(fc_rect, p->box_x, p->box_y, p->box_size, p->box_size, BACKGROUND, true);
-    else
-        ADD(fc_clear, BACKGROUND);
-
+    ADD(fc_clear, BACKGROUND);
     int16_t x = (int16_t)p->x;
     int16_t y = (int16_t)p->y;
     int16_t r = (int16_t)p->radius;
@@ -191,16 +187,12 @@ int playground_draw(Playground *p, uint8_t *buf, size_t max)
     else
         ADD(fc_rect, (int16_t)(x - r), (int16_t)(y - r), (uint16_t)(2 * r + 1),
             (uint16_t)(2 * r + 1), p->color, true);
-    int16_t f = (int16_t)(r + FRAME_GAP);
-    if (p->dragging)
+    if (p->dragging) {
+        int16_t f = (int16_t)(r + FRAME_GAP);
         ADD(fc_rect, (int16_t)(x - f), (int16_t)(y - f), (uint16_t)(2 * f + 1),
             (uint16_t)(2 * f + 1), FRAME_COLOR, false);
-
-    // Next time, erase everything a shape of this size could have covered.
-    p->box_x = (int16_t)(x - f);
-    p->box_y = (int16_t)(y - f);
-    p->box_size = (uint16_t)(2 * f + 1);
-    p->drawn = true;
+    }
+    ADD(fc_swap);
     p->dirty = false;
     return (int)len;
 }

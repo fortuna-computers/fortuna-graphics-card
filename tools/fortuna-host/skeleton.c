@@ -416,14 +416,15 @@ static bool step_buffered_animation(const Link *link, int seconds)
 }
 
 // The playground (playground.h): a shape to move with the keyboard and drag
-// with the mouse, while every event is printed as it arrives. Ends on Esc or
+// with the mouse, double-buffered at 640x480, while every event is printed
+// as it arrives. Ends on Esc or
 // after `seconds`; then motion events go off again and the pointer stays.
 static bool step_input(const Link *link, int seconds)
 {
     printf("\n== input (0xF2 pointer, 0xF1 motion events): for %d s or until Esc\n", seconds);
     printf("  arrows move (Shift: slowly), Space/right click: color, Tab: shape,\n"
            "  left drag: move, wheel: size\n");
-    if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
+    if (!switch_mode(link, FC_MODE_DOUBLE, FC_RESOLUTION_640X480))
         return false;
     uint8_t cmd[128];
     int len = fc_pointer(cmd, sizeof cmd, true);
@@ -440,10 +441,17 @@ static bool step_input(const Link *link, int seconds)
     long events = 0;
     double now = now_seconds();
     double end = now + seconds;
+    double next_frame = now;
     while (now < end && !play.quit) {
-        // Drawing commands when the shape changed, idle bytes otherwise;
-        // events come back either way.
-        len = playground_draw(&play, cmd, sizeof cmd);
+        // A frame when the shape changed, at most one per VSync (the card
+        // holds commands after a swap until then); idle bytes otherwise.
+        // Events come back either way.
+        len = 0;
+        if (now >= next_frame) {
+            len = playground_draw(&play, cmd, sizeof cmd);
+            if (len > 0)
+                next_frame = now + BUFFERED_FRAME_SECONDS;
+        }
         if (len < 0) {
             fprintf(stderr, "playground frame larger than %zu bytes\n", sizeof cmd);
             return false;

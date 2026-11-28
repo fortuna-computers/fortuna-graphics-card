@@ -1,7 +1,8 @@
 // The input step's playground: one shape on a black screen that the card's
 // keyboard and mouse control, so keys, modifiers, clicks, drags and the wheel
 // can be tried by hand. The host does the work, as a game would: it reads the
-// card's events, updates the shape and sends the drawing commands.
+// card's events, updates the shape and sends the drawing commands. Frames
+// are double-buffered (clear, draw, swap at VSync), so nothing tears.
 //
 //   arrows        move while held (Shift: slowly); the card doesn't repeat
 //                 keys in graphics mode, so this shows press and release
@@ -28,9 +29,6 @@ typedef struct {
     int16_t grab_dx, grab_dy;   // pointer minus center when the drag began
     bool quit;             // Esc pressed
     bool dirty;            // the screen needs redrawing
-    bool drawn;            // something is on screen (else clear it first)
-    int16_t box_x, box_y;  // area drawn last time, to erase
-    uint16_t box_size;
 } Playground;
 
 void playground_init(Playground *p, int16_t width, int16_t height);
@@ -41,6 +39,7 @@ void playground_event(Playground *p, const FcEvent *ev);
 // Moves the shape for the arrows held during `seconds`.
 void playground_tick(Playground *p, double seconds);
 
-// Commands that bring the screen up to date (erase the old shape, draw the
-// new one); 0 when nothing changed, -1 if buf is too small (128 bytes do).
+// Commands for a new frame when something changed: clear the back buffer,
+// draw the shape, swap (0x2C; needs a double-buffer mode). 0 when nothing
+// changed, -1 if buf is too small (128 bytes do).
 int playground_draw(Playground *p, uint8_t *buf, size_t max);
