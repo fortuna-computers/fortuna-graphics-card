@@ -47,9 +47,7 @@ bool reference_save(const Framebuffer *fb, const char *png)
         fprintf(stderr, "reference: out of memory writing %s\n", png);
         return false;
     }
-    for (int y = 0; y < fb->height; y++)
-        for (int x = 0; x < fb->width; x++)
-            put_rgb(&rgb[(y * fb->width + x) * 3], fb_palette[fb_get_pixel(fb, (int16_t)x, (int16_t)y)]);
+    fb_to_rgb(fb, rgb, 3);
     bool ok = stbi_write_png(png, fb->width, fb->height, 3, rgb, fb->width * 3) != 0;
     free(rgb);
     if (!ok)

@@ -1,6 +1,9 @@
 #include "fortuna_client.h"
 
-enum { IDLE = 0xFF };
+#include <assert.h>
+
+enum { IDLE = 0xFF, INFO_SIZE = 19, ECHO_SIZE = 2 };
+static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
 {
@@ -20,8 +23,8 @@ int fc_info(uint8_t *buf, size_t max)
 static size_t event_size(uint8_t header)
 {
     switch (header >> 5) {
-    case FC_EV_INFO: return 19;
-    case FC_EV_ECHO: return 2;
+    case FC_EV_INFO: return INFO_SIZE;
+    case FC_EV_ECHO: return ECHO_SIZE;
     default:         return 0;
     }
 }

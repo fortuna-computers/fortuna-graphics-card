@@ -1,31 +1,7 @@
-// Test emulator transport: in-process calls, single thread.
-#include "comm/comm.h"
+// Test emulator transport: the test calls in directly (base in
+// comm/direct/comm_direct.c).
 #include "comm/comm_core.h"
-#include "comm/comm_lock.h"
 #include "comm_test.h"
-
-bool comm_init(void)
-{
-    comm_core_reset();
-    return true;
-}
-
-void comm_poll(void)
-{
-    comm_core_run();
-}
-
-void comm_stop(void)
-{
-}
-
-void comm_lock(void)
-{
-}
-
-void comm_unlock(void)
-{
-}
 
 void comm_test_transfer(const uint8_t *tx, uint8_t *rx, size_t n)
 {

@@ -15,6 +15,7 @@
 #include <hardware/spi.h>
 #include <pico/critical_section.h>
 
+#include <stdatomic.h>
 #include <stdio.h>
 
 #define COMM_SPI spi0
@@ -30,8 +31,9 @@ enum {
 };
 
 static critical_section_t lock;
-static volatile uint32_t tx_overruns;   // TX FIFO full: an event byte was lost
-static volatile uint32_t rx_overruns;   // RX FIFO overflowed: host bytes lost
+// Bumped by the interrupt, read and cleared by comm_poll.
+static atomic_uint_least32_t tx_overruns;   // TX FIFO full: an event byte was lost
+static atomic_uint_least32_t rx_overruns;   // RX FIFO overflowed: host bytes lost
 
 void comm_lock(void)
 {
@@ -51,10 +53,10 @@ static void spi_irq_handler(void)
         if (spi_is_writable(COMM_SPI))
             hw->dr = miso;
         else
-            tx_overruns++;
+            atomic_fetch_add_explicit(&tx_overruns, 1, memory_order_relaxed);
     }
     if (hw->ris & SPI_SSPRIS_RORRIS_BITS)
-        rx_overruns++;
+        atomic_fetch_add_explicit(&rx_overruns, 1, memory_order_relaxed);
     hw->icr = SPI_SSPICR_RTIC_BITS | SPI_SSPICR_RORIC_BITS;
 }
 
@@ -82,19 +84,18 @@ bool comm_init(void)
     return true;
 }
 
+static void report_overruns(atomic_uint_least32_t *counter, const char *what)
+{
+    uint32_t n = atomic_exchange_explicit(counter, 0, memory_order_relaxed);
+    if (n > 0)
+        fprintf(stderr, "comm: SPI %s (%lu times)\n", what, (unsigned long)n);
+}
+
 void comm_poll(void)
 {
     comm_core_run();
-    if (tx_overruns > 0) {
-        fprintf(stderr, "comm: SPI TX FIFO full %lu times, event bytes lost\n",
-                (unsigned long)tx_overruns);
-        tx_overruns = 0;
-    }
-    if (rx_overruns > 0) {
-        fprintf(stderr, "comm: SPI RX FIFO overflowed %lu times, host bytes lost\n",
-                (unsigned long)rx_overruns);
-        rx_overruns = 0;
-    }
+    report_overruns(&tx_overruns, "TX FIFO full, event bytes lost");
+    report_overruns(&rx_overruns, "RX FIFO overflowed, host bytes lost");
 }
 
 void comm_stop(void)

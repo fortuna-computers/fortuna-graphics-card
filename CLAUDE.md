@@ -46,7 +46,7 @@ Before revisiting a topic, check `doc/DECISIONS.md`.
 ```
 src/<module>/            one folder per module; shared modules hold their code directly
 src/<virtual>/<name>.h   interface of a virtual module (comm, input, output, config, sysinfo)
-src/<virtual>/<platform>/  per-platform implementation (pico2 or pico_vga, sdl, test, wasm)
+src/<virtual>/<platform>/  per-platform implementation (pico2 or pico_vga, sdl, test, wasm; comm/direct = base shared by test and wasm)
 platforms/<target>/      main + CMake for each target (pico2, sdl, test, wasm)
 client/                  host client library
 tools/                   PC tools

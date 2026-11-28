@@ -1,5 +1,6 @@
 #include "framebuffer.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,12 +9,18 @@ enum { FB_MAX_WIDTH = 640, FB_MAX_HEIGHT = 480 };
 bool fb_init(Framebuffer *fb, int width, int height)
 {
     *fb = (Framebuffer){0};
-    if (width <= 0 || height <= 0 || width > FB_MAX_WIDTH || height > FB_MAX_HEIGHT)
+    if (width <= 0 || height <= 0 || width > FB_MAX_WIDTH || height > FB_MAX_HEIGHT) {
+        fprintf(stderr, "framebuffer: bad size %dx%d (1x1..%dx%d)\n", width, height,
+                FB_MAX_WIDTH, FB_MAX_HEIGHT);
         return false;
+    }
     int stride = (width + 1) / 2;
-    uint8_t *pixels = calloc((size_t)stride * (size_t)height, 1);
-    if (pixels == nullptr)
+    size_t size = (size_t)stride * (size_t)height;
+    uint8_t *pixels = calloc(size, 1);
+    if (pixels == nullptr) {
+        fprintf(stderr, "framebuffer: out of memory for %dx%d (%zu bytes)\n", width, height, size);
         return false;
+    }
     *fb = (Framebuffer){
         .width = (int16_t)width, .height = (int16_t)height, .stride = stride, .pixels = pixels
     };

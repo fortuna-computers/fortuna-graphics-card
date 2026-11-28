@@ -214,6 +214,21 @@ static void test_unknown_opcode_skipped(void)
     CHECK(ev[0].type == FC_EV_INFO);
 }
 
+// A long run of garbage (e.g. a wrong SPI mode) is skipped as a whole, and
+// the command after it still runs.
+static void test_garbage_run_skipped(void)
+{
+    reset_card();
+    uint8_t cmd[1001];
+    memset(cmd, 0xEF, 1000);
+    cmd[1000] = 0x00;   // info
+    comm_test_transfer(cmd, nullptr, sizeof cmd);
+    CHECK(rxq_count() == 0);
+    FcEvent ev[2];
+    CHECK(read_events(40, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_INFO);
+}
+
 static void test_client_builders(void)
 {
     uint8_t buf[1];
@@ -257,6 +272,7 @@ int main(void)
     test_bad_events_rejected();
     test_busy_threshold();
     test_unknown_opcode_skipped();
+    test_garbage_run_skipped();
     test_client_builders();
     test_parser();
     comm_stop();

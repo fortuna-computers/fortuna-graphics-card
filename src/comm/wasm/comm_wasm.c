@@ -1,35 +1,10 @@
 // WebAssembly transport: the page's JavaScript plays the host and calls the
 // exported functions (see Module.fortunaTransfer in platforms/wasm/shell.html).
-// Single thread, like the test emulator.
-#include "comm/comm.h"
+// Single thread; the base is comm/direct/comm_direct.c.
 #include "comm/comm_core.h"
-#include "comm/comm_lock.h"
 
 #include <emscripten.h>
 #include <stdint.h>
-
-bool comm_init(void)
-{
-    comm_core_reset();
-    return true;
-}
-
-void comm_poll(void)
-{
-    comm_core_run();
-}
-
-void comm_stop(void)
-{
-}
-
-void comm_lock(void)
-{
-}
-
-void comm_unlock(void)
-{
-}
 
 // One full-duplex SPI transfer of n bytes (tx and rx point into the wasm
 // heap), then the card runs the commands that arrived.

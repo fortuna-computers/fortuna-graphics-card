@@ -14,7 +14,7 @@ static Framebuffer fb;
 [[noreturn]] static void fail(const char *why)
 {
     for (;;) {
-        printf("fortuna: %s\n", why);
+        fprintf(stderr, "fortuna: %s\n", why);
         sleep_ms(1000);
     }
 }

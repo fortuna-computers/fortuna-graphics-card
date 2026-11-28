@@ -1,6 +1,13 @@
 #include "rx_queue.h"
 
+#include <assert.h>
 #include <stdatomic.h>
+
+// head and tail wrap at SIZE_MAX; the slot (count % size) only stays
+// continuous across that wrap when the size divides 2^N.
+static_assert(FORTUNA_SPI_QUEUE_SIZE > 0
+                  && (FORTUNA_SPI_QUEUE_SIZE & (FORTUNA_SPI_QUEUE_SIZE - 1)) == 0,
+              "FORTUNA_SPI_QUEUE_SIZE must be a power of two");
 
 // head and tail count bytes forever (wrapping as size_t); the slot is the
 // count modulo the size. The producer writes head, the consumer writes tail.
@@ -37,12 +44,14 @@ size_t rxq_count(void)
 
 uint8_t rxq_peek(size_t offset)
 {
+    assert(offset < rxq_count());
     size_t t = atomic_load_explicit(&tail, memory_order_relaxed);
     return buffer[(t + offset) % FORTUNA_SPI_QUEUE_SIZE];
 }
 
 void rxq_drop(size_t n)
 {
+    assert(n <= rxq_count());
     size_t t = atomic_load_explicit(&tail, memory_order_relaxed);
     atomic_store_explicit(&tail, t + n, memory_order_release);
 }

@@ -53,6 +53,12 @@ static void sockets_stop(void)
 {
     WSACleanup();
 }
+
+static void set_receive_timeout(Socket s, int ms)
+{
+    DWORD timeout = (DWORD)ms;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+}
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -60,6 +66,7 @@ static void sockets_stop(void)
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 typedef int Socket;
@@ -83,9 +90,22 @@ static bool sockets_start(void)
 static void sockets_stop(void)
 {
 }
+
+static void set_receive_timeout(Socket s, int ms)
+{
+    struct timeval timeout = { .tv_sec = ms / 1000, .tv_usec = ms % 1000 * 1000 };
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+}
 #endif
 
-enum { POLL_TIMEOUT_MS = 100, HEADER_SIZE = 3, MAX_PAYLOAD = 0xFFFF };
+enum {
+    POLL_TIMEOUT_MS = 100,
+    // A message that has started must finish within this time, or a stalled
+    // host would block Core 0 (and quitting the emulator) forever.
+    MESSAGE_TIMEOUT_MS = 2000,
+    HEADER_SIZE = 3,
+    MAX_PAYLOAD = 0xFFFF,
+};
 
 static uint16_t port = COMM_TCP_DEFAULT_PORT;
 static bool rate_limit = true;
@@ -224,6 +244,7 @@ static void accept_host(void)
     }
     int on = 1;
     setsockopt(client_socket, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
+    set_receive_timeout(client_socket, MESSAGE_TIMEOUT_MS);
     char address[INET_ADDRSTRLEN] = "?";
     inet_ntop(AF_INET, &from.sin_addr, address, sizeof address);
     printf("comm: host connected from %s\n", address);
@@ -251,12 +272,12 @@ static void serve_host(void)
 
     uint8_t header[HEADER_SIZE];
     if (!read_all(header, sizeof header)) {
-        disconnect("connection closed");
+        disconnect("connection closed or timed out");
         return;
     }
     size_t len = header[1] | (size_t)header[2] << 8;
     if (!read_all(mosi, len)) {
-        disconnect("connection closed mid-message");
+        disconnect("connection closed or timed out mid-message");
         return;
     }
     if (header[0] != COMM_TCP_SPI) {

@@ -137,13 +137,13 @@ static void core1_entry(void)
 bool output_start(const Framebuffer *fb)
 {
     if (fb->width != WIDTH || fb->height != HEIGHT || fb->stride != WIDTH / 2) {
-        printf("output: VGA needs a %dx%d framebuffer, got %dx%d (stride %d)\n",
+        fprintf(stderr, "output: VGA needs a %dx%d framebuffer, got %dx%d (stride %d)\n",
                WIDTH, HEIGHT, fb->width, fb->height, fb->stride);
         return false;
     }
     uint32_t sys_hz = clock_get_hz(clk_sys);
     if (sys_hz < RGB_CLOCK_HZ) {
-        printf("output: system clock %lu Hz is below the %lu Hz VGA needs\n",
+        fprintf(stderr, "output: system clock %lu Hz is below the %lu Hz VGA needs\n",
                (unsigned long)sys_hz, (unsigned long)RGB_CLOCK_HZ);
         return false;
     }

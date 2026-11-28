@@ -2,8 +2,11 @@
 
 #include "comm_lock.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
+
+static_assert(FORTUNA_EVENT_QUEUE_SIZE > 0, "FORTUNA_EVENT_QUEUE_SIZE must be positive");
 
 typedef struct {
     uint8_t len;

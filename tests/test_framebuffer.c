@@ -5,6 +5,7 @@
 #include "row_text.h"
 
 #include "framebuffer/framebuffer.h"
+#include "framebuffer/palette.h"
 
 #include <string.h>
 
@@ -118,6 +119,27 @@ static void test_hline_reference(void)
     fb_free(&fb);
 }
 
+// Colors 0, 1, 14 (odd width, so the last byte holds padding).
+static void test_to_rgb(void)
+{
+    Framebuffer fb;
+    CHECK(fb_init(&fb, 3, 1));
+    fb_set_pixel(&fb, 1, 0, 1);
+    fb_set_pixel(&fb, 2, 0, 14);
+
+    uint8_t rgb[9];
+    fb_to_rgb(&fb, rgb, 3);
+    const uint8_t want_rgb[9] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0xC2, 0xFF, 0xEA, 0x40 };
+    CHECK(memcmp(rgb, want_rgb, sizeof rgb) == 0);
+
+    uint8_t rgba[12];
+    fb_to_rgb(&fb, rgba, 4);
+    const uint8_t want_rgba[12] = { 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xC2, 0xFF,
+                                    0xFF, 0xEA, 0x40, 0xFF };
+    CHECK(memcmp(rgba, want_rgba, sizeof rgba) == 0);
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_hline_alignment();
@@ -129,5 +151,6 @@ int main(void)
     test_color_masked();
     test_pixel_clipping_extremes();
     test_hline_reference();
+    test_to_rgb();
     return check_exit_code();
 }

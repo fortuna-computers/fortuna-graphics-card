@@ -37,14 +37,7 @@ bool output_test_save_png(const char *path)
         fprintf(stderr, "output_test: out of memory writing %s\n", path);
         return false;
     }
-    uint8_t *p = rgb;
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            uint32_t color = fb_palette[fb_get_pixel(shown, x, y)];
-            *p++ = (uint8_t)(color >> 16);
-            *p++ = (uint8_t)(color >> 8);
-            *p++ = (uint8_t)color;
-        }
+    fb_to_rgb(shown, rgb, 3);
     bool ok = stbi_write_png(path, w, h, 3, rgb, w * 3) != 0;
     free(rgb);
     if (!ok)

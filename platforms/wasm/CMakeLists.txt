@@ -1,5 +1,6 @@
 add_executable(fortuna main.c
     ${FORTUNA_SRC}/output/wasm/output_wasm.c
+    ${FORTUNA_SRC}/comm/direct/comm_direct.c
     ${FORTUNA_SRC}/comm/wasm/comm_wasm.c
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})

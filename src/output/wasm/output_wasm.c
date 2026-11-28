@@ -34,15 +34,7 @@ bool output_start(const Framebuffer *fb)
 
 bool output_frame(void)
 {
-    uint8_t *p = rgba;
-    for (int y = 0; y < shown->height; y++)
-        for (int x = 0; x < shown->width; x++) {
-            uint32_t color = fb_palette[fb_get_pixel(shown, x, y)];
-            *p++ = (uint8_t)(color >> 16);
-            *p++ = (uint8_t)(color >> 8);
-            *p++ = (uint8_t)color;
-            *p++ = 0xFF;
-        }
+    fb_to_rgb(shown, rgba, 4);
     js_present(rgba, shown->width, shown->height);
     return true;
 }

@@ -1,6 +1,7 @@
 // Bytecode dispatcher: runs the complete commands waiting in the receive
 // queue (protocol.md). Only the commands implemented so far are in its table;
-// an unknown opcode is logged and its byte skipped.
+// an unknown opcode's byte is skipped, and each run of skipped bytes is
+// logged once.
 #pragma once
 
 #define PROTOCOL_VERSION 1

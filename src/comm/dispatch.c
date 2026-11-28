@@ -77,13 +77,26 @@ static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *par
     printf("\n");
 }
 
+// Unknown bytes come in bursts (wrong SPI mode, lost sync), so a run of them
+// is logged once, not byte by byte: printing every byte would slow Core 0
+// down and push the queue towards busy.
+static void report_skipped(size_t count, uint8_t first)
+{
+    if (count > 0)
+        fprintf(stderr, "comm: skipped %zu unknown byte%s, first 0x%02X\n", count,
+                count == 1 ? "" : "s", first);
+}
+
 void dispatch_run(void)
 {
+    size_t skipped = 0;
+    uint8_t first_skipped = 0;
     while (rxq_count() > 0) {
         uint8_t opcode = rxq_peek(0);
         const Command *cmd = &commands[opcode];
         if (cmd->run == nullptr) {
-            fprintf(stderr, "comm: unknown opcode 0x%02X, byte skipped\n", opcode);
+            if (skipped++ == 0)
+                first_skipped = opcode;
             rxq_drop(1);
             continue;
         }
@@ -94,8 +107,10 @@ void dispatch_run(void)
             continue;
         }
         if (rxq_count() < 1u + cmd->param_len)
-            return;   // wait for the rest of the command
+            break;   // wait for the rest of the command
 
+        report_skipped(skipped, first_skipped);
+        skipped = 0;
         uint8_t params[MAX_PARAMS];
         for (size_t i = 0; i < cmd->param_len; i++)
             params[i] = rxq_peek(1 + i);
@@ -104,4 +119,5 @@ void dispatch_run(void)
             print_command(opcode, cmd, params);
         cmd->run(params);
     }
+    report_skipped(skipped, first_skipped);
 }

@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #define FC_PROTOCOL_VERSION 1
+#define FC_EVENT_MAX_SIZE 19   // the info event
 
 // ---- Commands ------------------------------------------------------------
 
@@ -68,7 +69,7 @@ typedef struct {
 
 // Collects the bytes of one event; feed it every byte received from the card.
 typedef struct {
-    uint8_t buf[19];
+    uint8_t buf[FC_EVENT_MAX_SIZE];
     size_t len;
 } FcParser;
 

@@ -18,3 +18,16 @@ const uint32_t fb_palette[16] = {
     0xFFEA40, // 14 yellow (tuned to the monitor; DAC math gives 0xFFDA00)
     0xFAFAFA, // 15 white, porcelain (tuned to the monitor; DAC math gives 0xFFDAC2)
 };
+
+void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels)
+{
+    for (int y = 0; y < fb->height; y++)
+        for (int x = 0; x < fb->width; x++) {
+            uint32_t color = fb_palette[fb_get_pixel(fb, (int16_t)x, (int16_t)y)];
+            *out++ = (uint8_t)(color >> 16);
+            *out++ = (uint8_t)(color >> 8);
+            *out++ = (uint8_t)color;
+            if (channels == 4)
+                *out++ = 0xFF;
+        }
+}
