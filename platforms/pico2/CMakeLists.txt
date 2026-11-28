@@ -32,6 +32,11 @@ target_link_libraries(fortuna PRIVATE
 # this target, so warnings go on our own source files, not the target.
 set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES
     COMPILE_OPTIONS "${FORTUNA_WARNINGS}")
+# pico_atomic's <stdatomic.h> wrapper uses #include_next (a GCC extension) and,
+# unlike the other SDK headers, isn't on the system include path, so
+# -Wpedantic flags it. Treat it as the system header it stands in for.
+target_include_directories(fortuna SYSTEM PRIVATE
+    ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include)
 
 foreach (program hsync vsync rgb640)
     pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)
