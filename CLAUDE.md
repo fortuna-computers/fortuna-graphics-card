@@ -11,6 +11,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 - Git: commit straight to `master` for now (may move to branch-per-task later).
 - Andre decides the development order: work on the task he names; don't pick the next task yourself.
 - MCP servers: this is a coding project. Use only GitHub (repo, PRs, issues) and Playwright (testing the WebAssembly page). Do not call any other MCP server or connector (Gmail, Google Drive/Docs/Sheets/Slides/Calendar, Notion, Dropbox, Canva, Claude Docs, tldraw, Tripadvisor, Zillow, etc.), and don't search for their tools. Treat them as disabled.
+- Every task that adds something visible also extends the skeleton test picture (`src/skeleton/skeleton.c`) to show it, so Andre can check the latest round visually with `make run`, wasm or the Pico. Update `tests/reference/skeleton.png` along with it.
 - `doc/protocol.md` (SPI commands, events, info query) and the virtual-module function prototypes are module interfaces: any change needs Andre's approval.
 
 ## Where to read (load only what the task needs)
