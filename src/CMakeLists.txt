@@ -25,3 +25,9 @@ target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
 fortuna_warnings(fortuna_comm)
 
+
+# Images module: FVB format so far (the converter encodes, task 8 decodes).
+add_library(fortuna_images STATIC
+    images/fvb.c)
+target_include_directories(fortuna_images PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+fortuna_warnings(fortuna_images)

@@ -17,3 +17,22 @@ if (UNIX)
     target_link_libraries(fortuna-host PRIVATE fortuna_client fortuna_picture)
     fortuna_warnings(fortuna-host)
 endif ()
+
+# fvb-convert: PNG/JPG/BMP to FVB (task 12.1). Needs the shared modules, so
+# not in the host-only build.
+if (TARGET fortuna_images)
+    add_library(fvb_convert STATIC
+        fvb-convert/convert.c
+        fvb-convert/palette_file.c)
+    target_include_directories(fvb_convert PUBLIC fvb-convert)
+    target_link_libraries(fvb_convert PUBLIC fortuna_framebuffer fortuna_images)
+    fortuna_warnings(fvb_convert)
+
+    # Vendored code is compiled without our warning flags.
+    add_library(stb_image_converter STATIC fvb-convert/stb_image.c)
+    target_include_directories(stb_image_converter PUBLIC ${CMAKE_SOURCE_DIR}/third_party/stb)
+
+    add_executable(fvb-convert fvb-convert/main.c)
+    target_link_libraries(fvb-convert PRIVATE fvb_convert stb_image_converter)
+    fortuna_warnings(fvb-convert)
+endif ()

@@ -26,3 +26,7 @@ fortuna_test(test_comm)
 target_link_libraries(test_comm PRIVATE fortuna_client)
 fortuna_test(test_draw_commands)
 target_link_libraries(test_draw_commands PRIVATE fortuna_client)
+fortuna_test(test_fvb)
+target_link_libraries(test_fvb PRIVATE fvb_convert)
+target_compile_definitions(test_fvb PRIVATE
+    FORTUNA_PALETTE_FILE="${CMAKE_SOURCE_DIR}/tools/fvb-convert/fortuna.pal")

@@ -115,7 +115,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 12. PC tools — [overview](overview.md#support-tools-pc)
 
-- [ ] 12.1 Image converter
+- [x] 12.1 Image converter
 - [ ] 12.2 Font converter
 - [ ] 12.3 Keyboard layout converter
 - [ ] 12.4 Terminal sharing tool
