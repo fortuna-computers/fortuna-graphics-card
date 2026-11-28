@@ -20,6 +20,8 @@ Hobby projects. Working with Claude has two goals:
 - Exception (to save tokens): for minor choices, group 2–3 closely related questions in one turn.
   Major decisions (interfaces, structure, infrastructure) stay one at a time.
 - Prefer asking me over deciding yourself on anything major.
+- When the interview is over, say so explicitly (e.g. "No more questions — starting development
+  now.") before starting the work, so I know I can step away.
 
 ## Decisions that are mine (always consult me)
 - Infrastructure (hosting, databases, build/deploy, external services).
