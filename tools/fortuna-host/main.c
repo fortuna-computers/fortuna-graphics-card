@@ -5,6 +5,8 @@
 //   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1.2 MHz
 //   either one with [--animate SECONDS]       default 10, 0 skips the animations
 //                   [--input SECONDS]         default 10, 0 skips the input step
+//                   [--demo]                  only start the demo (0xF0), no skeleton
+#include "fortuna_client.h"
 #include "link.h"
 #include "skeleton.h"
 
@@ -24,7 +26,8 @@ static void usage(void)
             "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
             "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1.2 MHz)\n"
             "       either one with [--animate SECONDS]       (default 10, 0 skips the animations)\n"
-            "                       [--input SECONDS]         (default 10, 0 skips the input step)\n");
+            "                       [--input SECONDS]         (default 10, 0 skips the input step)\n"
+            "                       [--demo]                  (only start the demo; reset the card to leave it)\n");
 }
 
 // Optional value after a switch: the next argument unless it is a switch.
@@ -42,6 +45,7 @@ int main(int argc, char **argv)
     unsigned long speed = DEFAULT_SPEED_HZ;
     long animate = DEFAULT_ANIMATE_SECONDS;
     long input = DEFAULT_INPUT_SECONDS;
+    bool demo = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--tcp") == 0) {
             tcp = optional(argc, argv, &i, "localhost:5550");
@@ -54,6 +58,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "fortuna-host: bad speed '%s'\n", argv[i]);
                 return EXIT_FAILURE;
             }
+        } else if (strcmp(argv[i], "--demo") == 0) {
+            demo = true;
         } else if (strcmp(argv[i], "--animate") == 0 && i + 1 < argc) {
             char *end;
             animate = strtol(argv[++i], &end, 10);
@@ -84,6 +90,14 @@ int main(int argc, char **argv)
                                : link_spi_open(spi, (uint32_t)speed, &link);
     if (!open)
         return EXIT_FAILURE;
+    if (demo) {
+        uint8_t cmd[1], rx[1];
+        bool ok = link.transfer(cmd, rx, (size_t)fc_demo(cmd, sizeof cmd));
+        link.close();
+        printf("%s\n", ok ? "demo started (0xF0): use the card's keyboard and mouse; reset to leave"
+                          : "demo FAILED to send");
+        return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     bool ok = skeleton_run(&link, (int)animate, (int)input);
     link.close();
     printf("\n%s\n", ok ? "skeleton done" : "skeleton FAILED");

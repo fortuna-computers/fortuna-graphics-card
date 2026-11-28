@@ -12,6 +12,7 @@
 #include "comm/comm_core.h"
 #include "comm/comm_lock.h"
 #include "comm_sdl.h"
+#include "demo/demo.h"
 
 #include <SDL3/SDL.h>
 
@@ -254,9 +255,16 @@ static bool wait_readable(Socket s, int timeout_ms)
     return poll(&p, 1, timeout_ms) > 0;
 }
 
+// Core 0 must come back quickly while it has drawing to do: commands held
+// for a swap, or the demo's next frame.
+static int poll_timeout_ms(void)
+{
+    return fb_swap_pending(target) || demo_running() ? 1 : POLL_TIMEOUT_MS;
+}
+
 static void accept_host(void)
 {
-    if (!wait_readable(listen_socket, POLL_TIMEOUT_MS))
+    if (!wait_readable(listen_socket, poll_timeout_ms()))
         return;
     struct sockaddr_in from;
     socklen_t from_len = sizeof from;
@@ -311,8 +319,7 @@ static void run_commands_while_busy(void)
 static void serve_host(void)
 {
     // Held commands run within a millisecond of the VSync that frees them.
-    int timeout_ms = fb_swap_pending(target) ? 1 : POLL_TIMEOUT_MS;
-    if (!wait_readable(client_socket, timeout_ms)) {
+    if (!wait_readable(client_socket, poll_timeout_ms())) {
         run_commands();   // commands held for a swap, if no more bytes came
         return;
     }
@@ -365,7 +372,10 @@ void comm_poll(void)
     else
         serve_host();
     if (client_socket == NO_SOCKET)
-        comm_core_run();   // commands keep running with no host connected
+        run_commands();   // commands keep running with no host connected
+    // The demo draws as fast as the Pico would.
+    if (timing && demo_running())
+        wait_until(core0_free_ns);
 }
 
 void comm_stop(void)

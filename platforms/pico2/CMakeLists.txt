@@ -19,6 +19,8 @@ set(CMAKE_C_EXTENSIONS ON)
 
 # Portable modules (framebuffer, comm), shared with the PC build.
 add_subdirectory(${FORTUNA_SRC} fortuna_src)
+# The client library: the demo shows the bytes of its example commands.
+add_subdirectory(${FORTUNA_ROOT}/client fortuna_client)
 
 set(FORTUNA_PICO_SOURCES main.c
     ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c

@@ -1,6 +1,7 @@
 #include "commands.h"
 
 #include "bytes.h"
+#include "demo/demo.h"
 #include "dispatch.h"
 #include "draw_commands.h"
 #include "events.h"
@@ -102,6 +103,14 @@ static void cmd_defragment(Framebuffer *fb, const uint8_t *params)
     slot_defragment();
 }
 
+// 0xF0: the demo takes over the card until reset; host bytes are ignored
+// from here on (comm_core.c).
+static void cmd_demo(Framebuffer *fb, const uint8_t *params)
+{
+    (void)params;
+    demo_start(fb);
+}
+
 // The host sends it while reading the event stream with nothing to say.
 static void cmd_noop(Framebuffer *fb, const uint8_t *params)
 {
@@ -157,6 +166,7 @@ static const Command commands[256] = {
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0xF0] = { .name = "demo", .run = cmd_demo },
     [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF4] = { .name = "defragment", .run = cmd_defragment },

@@ -1,0 +1,247 @@
+// Demo navigation: the menu, the sections and their pages, the keyboard and
+// mouse that move between them, and the mode each page needs. The pages
+// themselves only draw (pages.h).
+#include "demo.h"
+
+#include "fonts/fonts.h"
+#include "framebuffer/pointer.h"
+#include "framebuffer/slot_memory.h"
+#include "gfx.h"
+#include "images/images.h"
+#include "input/input_core.h"
+#include "output/output.h"
+#include "pages.h"
+
+#include <stdio.h>
+
+// USB HID key codes the demo reacts to.
+enum {
+    KEY_1 = 0x1E,
+    KEY_9 = 0x26,
+    KEY_ENTER = 0x28,
+    KEY_ESCAPE = 0x29,
+    KEY_BACKSPACE = 0x2A,
+    KEY_SPACE = 0x2C,
+    KEY_HOME = 0x4A,
+    KEY_PAGE_UP = 0x4B,
+    KEY_PAGE_DOWN = 0x4E,
+    KEY_RIGHT = 0x4F,
+    KEY_LEFT = 0x50,
+    KEY_DOWN = 0x51,
+    KEY_UP = 0x52,
+    KEY_KP_ENTER = 0x58,
+};
+
+static const DemoPage *const api_pages[] = { &page_api_shapes };
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+static const DemoSection sections[] = {
+    { "Animations", "Copper bars, scrollers, sprites", nullptr, 0 },
+    { "Color, text & images", "Dithering, fonts, famous paintings", nullptr, 0 },
+    { "3D wireframe", "Rotating objects drawn with lines", nullptr, 0 },
+    { "API reference", "C call, bytes and picture of each", api_pages, COUNT(api_pages) },
+};
+
+enum { MENU = -1 };
+
+static struct {
+    Framebuffer *fb;
+    bool requested;      // demo_start called
+    bool running;        // first step done
+    int section;         // MENU or an index into sections
+    int page;
+    int selected;        // menu item under the cursor
+    int pointer_x, pointer_y;   // from the mouse events
+    bool entered;        // false: the current page's mode must be set up
+    uint32_t frame;      // frames drawn since the page was entered
+} demo = { .section = MENU, .selected = COUNT(sections) - 1, .pointer_x = 320, .pointer_y = 240 };
+
+static const DemoPage menu_page = { "Menu", FB_RES_640X480, true, nullptr };
+
+void demo_start(Framebuffer *fb)
+{
+    if (demo.requested)
+        return;
+    demo.fb = fb;
+    demo.requested = true;
+    printf("demo: started; runs until reset\n");
+}
+
+bool demo_running(void)
+{
+    return demo.requested;
+}
+
+void demo_stop(void)
+{
+    demo.requested = false;
+    demo.running = false;
+    demo.section = MENU;
+    demo.page = 0;
+    demo.selected = COUNT(sections) - 1;
+    demo.entered = false;
+    demo.pointer_x = 320;
+    demo.pointer_y = 240;
+}
+
+static const DemoPage *current_page(void)
+{
+    return demo.section == MENU ? &menu_page : sections[demo.section].pages[demo.page];
+}
+
+static void go_to(int section, int page)
+{
+    demo.section = section;
+    demo.page = page;
+    demo.entered = false;
+}
+
+static void open_section(int i)
+{
+    if (i < 0 || i >= COUNT(sections))
+        return;
+    demo.selected = i;
+    if (sections[i].page_count > 0)
+        go_to(i, 0);
+}
+
+static void turn_page(int delta)
+{
+    int page = demo.page + delta;
+    if (page >= 0 && page < sections[demo.section].page_count)
+        go_to(demo.section, page);
+}
+
+static void menu_key(uint8_t hid)
+{
+    int n = COUNT(sections);
+    switch (hid) {
+    case KEY_UP: demo.selected = (demo.selected + n - 1) % n; break;
+    case KEY_DOWN: demo.selected = (demo.selected + 1) % n; break;
+    case KEY_ENTER:
+    case KEY_KP_ENTER:
+    case KEY_SPACE: open_section(demo.selected); break;
+    default:
+        if (hid >= KEY_1 && hid <= KEY_9)
+            open_section(hid - KEY_1);
+    }
+}
+
+static void page_key(uint8_t hid)
+{
+    switch (hid) {
+    case KEY_PAGE_DOWN:
+    case KEY_RIGHT:
+    case KEY_SPACE: turn_page(1); break;
+    case KEY_PAGE_UP:
+    case KEY_LEFT: turn_page(-1); break;
+    case KEY_ESCAPE:
+    case KEY_BACKSPACE:
+    case KEY_HOME: go_to(MENU, 0); break;
+    }
+}
+
+// The footer's thirds: previous page, back to the menu, next page.
+static void page_click(int x, int y)
+{
+    if (y < demo.fb->height - DEMO_FOOTER_HEIGHT)
+        return;
+    int third = x * 3 / demo.fb->width;
+    if (third == 0)
+        turn_page(-1);
+    else if (third == 1)
+        go_to(MENU, 0);
+    else
+        turn_page(1);
+}
+
+static void handle_input(void)
+{
+    InputEvent ev;
+    while (input_next_event(&ev)) {
+        bool menu = demo.section == MENU;
+        if (ev.type != INPUT_KEY) {
+            demo.pointer_x = ev.x;
+            demo.pointer_y = ev.y;
+        }
+        if (ev.type == INPUT_KEY && ev.pressed) {
+            if (menu)
+                menu_key(ev.hid);
+            else
+                page_key(ev.hid);
+        } else if (ev.type == INPUT_MOUSE_MOTION && menu) {
+            int item = menu_item_at(ev.x, ev.y, COUNT(sections));
+            if (item >= 0)
+                demo.selected = item;
+        } else if (ev.type == INPUT_MOUSE_BUTTON && ev.pressed && ev.button == INPUT_BUTTON_LEFT) {
+            if (menu)
+                open_section(menu_item_at(ev.x, ev.y, COUNT(sections)));
+            else
+                page_click(ev.x, ev.y);
+        }
+    }
+}
+
+// Sets up the page's mode.
+static void enter_page(void)
+{
+    const DemoPage *p = current_page();
+    Framebuffer *fb = demo.fb;
+    if (fb->resolution != p->resolution || fb_is_double(fb) != p->double_buffer) {
+        if (!output_set_mode(p->resolution, p->double_buffer))
+            fprintf(stderr, "demo: cannot switch to the mode of page '%s'\n", p->title);
+    }
+    printf("demo: page '%s'\n", p->title);
+    demo.entered = true;
+    demo.frame = 0;
+}
+
+// One line at the bottom, as in fortuna-vga's demo: the keys on the left,
+// where you are on the right.
+static void draw_footer(Framebuffer *fb)
+{
+    const DemoSection *s = &sections[demo.section];
+    const Font *f = gfx_fortuna();
+    int y = fb->height - DEMO_FOOTER_HEIGHT;
+    fb_fill_rect(fb, 0, (int16_t)y, (uint16_t)fb->width, DEMO_FOOTER_HEIGHT, C_BLACK);
+    gfx_text(fb, 4, y + 1, f, C_SKY, "\u25C4 \u25BA page    Esc menu");
+    char where[64];
+    snprintf(where, sizeof where, "%s %d/%d", s->name, demo.page + 1, s->page_count);
+    gfx_text(fb, fb->width - 4 - gfx_text_width(f, where), y + 1, f, C_SKY, where);
+}
+
+void demo_step(void)
+{
+    if (!demo.requested)
+        return;
+    Framebuffer *fb = demo.fb;
+    if (!demo.running) {
+        // Nothing uploaded by a host is drawn from here on, and no host can
+        // upload again: the slot memory goes back to the heap for good, for
+        // the framebuffer modes and the demo's own buffers.
+        images_delete_all();
+        fonts_delete_all();
+        slot_memory_release();
+        fb_pointer_show(fb, true);
+        demo.running = true;
+    }
+    if (fb_swap_pending(fb))
+        return;
+    handle_input();
+    if (!demo.entered)
+        enter_page();
+
+    const DemoPage *p = current_page();
+    bool full = demo.frame < (p->double_buffer ? 2u : 1u);
+    if (demo.section == MENU) {
+        menu_draw(fb, demo.frame, demo.pointer_x, demo.pointer_y, sections, COUNT(sections),
+                  demo.selected);
+    } else {
+        p->draw(fb, demo.frame, full);
+        if (full)
+            draw_footer(fb);
+    }
+    fb_request_swap(fb);
+    demo.frame++;
+}

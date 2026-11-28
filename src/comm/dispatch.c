@@ -2,6 +2,7 @@
 
 #include "bytes.h"
 #include "commands.h"
+#include "demo/demo.h"
 #include "rx_queue.h"
 
 #include <stdint.h>
@@ -127,6 +128,9 @@ void dispatch_run(void)
         // After a swap request, commands would draw into the buffer about to
         // be shown: they wait for the VSync.
         if (fb_swap_pending(target))
+            break;
+        // After 0xF0 the rest belongs to the demo (comm_core_run drops it).
+        if (demo_running())
             break;
         if (rxq_count() == 0)
             break;

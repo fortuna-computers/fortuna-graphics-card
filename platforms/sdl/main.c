@@ -7,13 +7,15 @@
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
 // audible bell once at start, to check the sound. --scale sets the window
 // size (default 2 = 1280x960, fractional allowed); Ctrl+Shift+F12 saves a
-// screenshot in --screenshot-dir (default: the current directory).
+// screenshot in --screenshot-dir (default: the current directory). --demo
+// starts the demo (0xF0) at once, as if a host had sent it.
 //
 //   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] [--bell]
-//               [--scale S] [--screenshot-dir DIR]
+//               [--scale S] [--screenshot-dir DIR] [--demo]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
+#include "demo/demo.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
 #include "output/output.h"
@@ -27,6 +29,7 @@
 
 static SDL_AtomicInt quit;
 static bool bell_at_start;
+static bool demo_at_start;
 
 static int core0_main(void *unused)
 {
@@ -51,6 +54,8 @@ static bool parse_args(int argc, char **argv)
             trace = false;
         } else if (strcmp(argv[i], "--bell") == 0) {
             bell_at_start = true;
+        } else if (strcmp(argv[i], "--demo") == 0) {
+            demo_at_start = true;
         } else if (strcmp(argv[i], "--spi-hz") == 0 && i + 1 < argc) {
             char *end;
             unsigned long n = strtoul(argv[++i], &end, 10);
@@ -81,7 +86,7 @@ static bool parse_args(int argc, char **argv)
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] "
                             "[--bell]\n"
-                            "                   [--scale S] [--screenshot-dir DIR]\n");
+                            "                   [--scale S] [--screenshot-dir DIR] [--demo]\n");
             return false;
         }
     }
@@ -115,6 +120,8 @@ int main(int argc, char **argv)
         fb_free(&fb);
         return EXIT_FAILURE;
     }
+    if (demo_at_start)
+        demo_start(&fb);
     SDL_Thread *core0 = SDL_CreateThread(core0_main, "core0", nullptr);
     if (core0 == nullptr) {
         fprintf(stderr, "fortuna: cannot start the Core 0 thread: %s\n", SDL_GetError());

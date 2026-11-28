@@ -61,7 +61,7 @@ add_library(fortuna_comm OBJECT
     comm/rx_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts)
+    fortuna_fonts fortuna_demo)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
@@ -83,3 +83,16 @@ add_library(fortuna_fonts STATIC
 target_include_directories(fortuna_fonts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_fonts PUBLIC fortuna_framebuffer fortuna_fvf)
 fortuna_warnings(fortuna_fonts)
+
+# Demo (0xF0): showcase and API reference drawn by the card itself. It calls
+# the client library to show the bytes of each example command.
+add_library(fortuna_demo STATIC
+    demo/demo.c
+    demo/gfx.c
+    demo/api_doc.c
+    demo/page_menu.c
+    demo/page_api_shapes.c)
+target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
+    fortuna_fonts fortuna_client m)
+fortuna_warnings(fortuna_demo)

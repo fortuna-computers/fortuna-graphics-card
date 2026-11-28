@@ -86,4 +86,4 @@ make flash    # build, program over SWD, run
 make log      # printf output, RTT over SWD (not while flashing); make uart = Pi UART pins
 ```
 
-The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit). Bell: GP11, low = sounding, disconnected (input, no pulls) when quiet.
+The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit). Bell: GP11, low = sounding, disconnected (input, no pulls) when quiet. Demo: GP10 low at power-on starts the demo (0xF0) without a host.

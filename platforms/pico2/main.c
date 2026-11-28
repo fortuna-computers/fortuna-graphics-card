@@ -1,6 +1,8 @@
 // Pico 2 firmware: starts with a black screen on VGA. Core 1 runs the video
-// and the USB input; core 0 runs the SPI commands.
+// and the USB input; core 0 runs the SPI commands. GPIO10 held low at power-on
+// starts the demo instead, with no host needed.
 #include "comm/comm.h"
+#include "demo/demo.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
 #include "output/output.h"
@@ -11,6 +13,8 @@
 
 static Framebuffer fb;
 
+enum { DEMO_PIN = 10 };   // low at start = run the demo (pulled up inside)
+
 // Nothing useful can run without video: report the reason over and over,
 // since output printed before the host opens the serial port is lost.
 [[noreturn]] static void fail(const char *why)
@@ -19,6 +23,18 @@ static Framebuffer fb;
         fprintf(stderr, "fortuna: %s\n", why);
         sleep_ms(1000);
     }
+}
+
+// Read once at start: the pull-up needs a moment to charge the pin.
+static bool demo_pin_low(void)
+{
+    gpio_init(DEMO_PIN);
+    gpio_set_dir(DEMO_PIN, GPIO_IN);
+    gpio_pull_up(DEMO_PIN);
+    sleep_us(100);
+    bool low = !gpio_get(DEMO_PIN);
+    gpio_disable_pulls(DEMO_PIN);   // leave it as found once read
+    return low;
 }
 
 // Core 1: the video interrupt and the USB host are installed on the core that
@@ -49,6 +65,8 @@ int main(void)
         fail("cannot start VGA output (see the message above)");
     if (!comm_init(&fb))
         fail("cannot start SPI communication (see the message above)");
+    if (demo_pin_low())
+        demo_start(&fb);
 
     for (;;)
         comm_poll();

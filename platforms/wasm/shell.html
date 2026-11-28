@@ -44,6 +44,11 @@
     <button id="send" disabled>Send</button>
   </section>
   <section>
+    <h2>Card</h2>
+    <p class="doc">The demo starts when the page loads and keeps the card until it is reset.</p>
+    <button id="reset" title="Reloads the page with a card that waits for commands">Reset (no demo)</button>
+  </section>
+  <section>
     <h2>Output</h2>
     <button id="bell" disabled title="output_bell(): the audible bell the terminal will ring">Bell</button>
   </section>
@@ -152,6 +157,8 @@
       params: [{ name: "dx", type: "i16", default: 0 }, { name: "dy", type: "i16", default: 16 },
                { name: "color", type: "u8", default: 0 }],
       doc: "Moves the screen's contents: positive dx = left, positive dy = up; the exposed area gets color. Vertical is fastest, an odd dx slowest." },
+    { name: "Demo", opcode: 0xF0, fn: "fc_demo", params: [],
+      doc: "Starts the card's built-in demo and API reference: it takes over the card until reset (the Reset button), ignores every command sent after it and answers nothing. Use the keyboard (click the screen first) or the mouse. The page sends it when it loads." },
     { name: "Mouse-motion events", opcode: 0xF1, fn: "fc_motion_events",
       params: [{ name: "on", type: "bool", default: 1 }],
       doc: "Turns mouse-motion events on or off (off at start). Button and wheel events are always sent. Move the mouse over the screen to see them." },
@@ -441,6 +448,16 @@
     });
   }
 
+  // Sends 0xF0 the way the Send button would, built by the client library.
+  function startDemo() {
+    const buf = Module._malloc(1);
+    const n = Module._fc_demo(buf, 1);
+    const bytes = Module.HEAPU8.slice(buf, buf + n);
+    Module._free(buf);
+    Module.fortunaTransfer(bytes);
+    log("demo started (0xF0): click the screen for the keyboard; Reset gives a plain card");
+  }
+
   function startPage() {
     Module._page_events_init();
     for (const cmd of COMMANDS)
@@ -450,6 +467,7 @@
     $("send").disabled = false;
     $("bell").addEventListener("click", () => Module._output_bell());
     $("bell").disabled = false;
+    $("reset").addEventListener("click", () => { location.search = "?nodemo"; });
     startMouse();
     startKeyboard();
     showCommand();
@@ -471,6 +489,11 @@
       return reply;
     },
     onRuntimeInitialized: startPage,
+    // After main(): the card is set up and can take commands.
+    postRun: () => {
+      if (!new URLSearchParams(location.search).has("nodemo"))
+        startDemo();
+    },
   };
 </script>
 {{{ SCRIPT }}}

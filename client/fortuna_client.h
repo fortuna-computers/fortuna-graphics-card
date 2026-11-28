@@ -143,6 +143,11 @@ int fc_show_fps(uint8_t *buf, size_t max, bool on);
 // scrolling is the fastest; horizontal is slower, an odd dx slower still.
 int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 
+// Demo (0xF0): the card shows its built-in demo and API reference, driven by
+// its own keyboard and mouse, until it is reset. It ignores every byte sent
+// after this one and sends no keyboard or mouse events.
+int fc_demo(uint8_t *buf, size_t max);
+
 // Mouse-motion events (0xF1): on or off (off when the card starts). Button
 // events are always sent.
 int fc_motion_events(uint8_t *buf, size_t max, bool on);
