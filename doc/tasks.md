@@ -42,7 +42,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 3.5 Visual emulator screenshot (Ctrl+Shift+F12)
 - [ ] 3.6 Test emulator: PNG and hex-text capture
 - [ ] 3.7 WebAssembly output
-- [ ] 3.8 Buzzer driving for the audible bell
+- [x] 3.8 Buzzer driving for the audible bell
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 

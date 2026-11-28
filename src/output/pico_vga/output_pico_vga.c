@@ -12,7 +12,8 @@
 //
 // Core 1 owns the video: output_start launches it, the DMA interrupt is
 // installed there so drawing on core 0 never delays a line, and mode switches
-// run there between frames.
+// run there between frames. The bell (GP11, active low) is driven from
+// core 0's timer.
 #include "output/output.h"
 
 #include <hardware/clocks.h>
@@ -32,6 +33,8 @@
 
 // GPIO pins. The color pins are consecutive, in color-index bit order (bit 0 = BLUE_PIN).
 enum { HSYNC_PIN = 16, VSYNC_PIN, BLUE_PIN, LO_GREEN_PIN, HI_GREEN_PIN, RED_PIN };
+
+enum { BELL_PIN = 11, BELL_MS = 100 };
 
 enum { SCREEN_LINES = 480 };
 
@@ -237,6 +240,41 @@ static void switch_mode(void)
     mode_pending = false;
 }
 
+// Bell: the buzzer circuit sounds while GP11 is low. When quiet the pin is
+// disconnected (input, no pulls) rather than driven high. The output latch
+// stays at 0, so switching the direction alone turns it on and off. An alarm
+// on the default pool (core 0's timer interrupt) ends the beep.
+static void start_bell(void)
+{
+    gpio_init(BELL_PIN);              // input, output latch 0
+    gpio_disable_pulls(BELL_PIN);
+}
+
+static volatile alarm_id_t bell_alarm;   // 0 when quiet
+
+static int64_t bell_off(alarm_id_t id, void *unused)
+{
+    (void)id;
+    (void)unused;
+    gpio_set_dir(BELL_PIN, GPIO_IN);
+    bell_alarm = 0;
+    return 0;                         // don't repeat
+}
+
+void output_bell(void)
+{
+    if (bell_alarm > 0)
+        cancel_alarm(bell_alarm);     // a beep in progress starts over
+    gpio_set_dir(BELL_PIN, GPIO_OUT); // low: sounding
+    alarm_id_t alarm = add_alarm_in_ms(BELL_MS, bell_off, nullptr, true);
+    if (alarm <= 0) {
+        gpio_set_dir(BELL_PIN, GPIO_IN);
+        fprintf(stderr, "output: bell dropped, no free alarm\n");
+        alarm = 0;
+    }
+    bell_alarm = alarm;
+}
+
 static void core1_entry(void)
 {
     start_vga();
@@ -268,6 +306,7 @@ bool output_start(Framebuffer *new_fb)
     }
 
     fb = new_fb;
+    start_bell();
     multicore_launch_core1(core1_entry);
     multicore_fifo_pop_blocking();
     printf("output: VGA %dx%d running on core 1\n", fb->width, fb->height);
@@ -308,15 +347,9 @@ void output_stop(void)
     stop_dma();
     pio_set_sm_mask_enabled(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM) | (1u << RGB_SM), false);
     multicore_reset_core1();
+    if (bell_alarm > 0)
+        cancel_alarm(bell_alarm);
+    gpio_set_dir(BELL_PIN, GPIO_IN);
+    bell_alarm = 0;
     fb = nullptr;
-}
-
-// No buzzer yet (task 3.8): say so once, so a chatty terminal can't flood the log.
-void output_bell(void)
-{
-    static bool logged;
-    if (!logged) {
-        printf("output: bell (no buzzer until task 3.8; further bells not logged)\n");
-        logged = true;
-    }
 }
