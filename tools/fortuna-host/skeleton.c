@@ -341,6 +341,11 @@ static bool step_buffered_animation(const Link *link, int seconds)
 
 bool skeleton_run(const Link *link, int animate_seconds)
 {
+    // The card keeps its mode between runs, and the previous run ended in
+    // double buffer, where drawing goes to the hidden back buffer.
+    printf("\n== mode switch (0x01): 640x480, single buffer\n");
+    if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
+        return false;
     if (!step_picture(link) || !step_info(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
