@@ -6,6 +6,7 @@
 #include "animation.h"
 #include "fortuna_client.h"
 #include "picture.h"
+#include "playground.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -414,39 +415,56 @@ static bool step_buffered_animation(const Link *link, int seconds)
     return true;
 }
 
-// Shows the pointer over the test picture, turns motion events on and
-// prints every key and mouse event as it arrives for a while; then motion
-// events go off again and the pointer stays.
+// The playground (playground.h): a shape to move with the keyboard and drag
+// with the mouse, while every event is printed as it arrives. Ends on Esc or
+// after `seconds`; then motion events go off again and the pointer stays.
 static bool step_input(const Link *link, int seconds)
 {
-    printf("\n== input (0xF2 pointer, 0xF1 motion events): type, move and click for %d s\n",
-           seconds);
-    if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480) || !step_picture(link))
+    printf("\n== input (0xF2 pointer, 0xF1 motion events): for %d s or until Esc\n", seconds);
+    printf("  arrows move (Shift: slowly), Space/right click: color, Tab: shape,\n"
+           "  left drag: move, wheel: size\n");
+    if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    uint8_t cmd[8];
+    uint8_t cmd[128];
     int len = fc_pointer(cmd, sizeof cmd, true);
     len += fc_motion_events(cmd + len, sizeof cmd - (size_t)len, true);
     print_bytes("send:", cmd, (size_t)len);
     if (!send_commands(link, cmd, (size_t)len))
         return false;
 
+    Playground play;
+    playground_init(&play, 640, 480);
     uint8_t idle[READ_CHUNK];
-    uint8_t rx[READ_CHUNK];
+    uint8_t rx[sizeof cmd];
     memset(idle, 0xFF, sizeof idle);
     long events = 0;
-    double end = now_seconds() + seconds;
-    while (now_seconds() < end) {
-        if (!link->transfer(idle, rx, sizeof idle))
+    double now = now_seconds();
+    double end = now + seconds;
+    while (now < end && !play.quit) {
+        // Drawing commands when the shape changed, idle bytes otherwise;
+        // events come back either way.
+        len = playground_draw(&play, cmd, sizeof cmd);
+        if (len < 0) {
+            fprintf(stderr, "playground frame larger than %zu bytes\n", sizeof cmd);
+            return false;
+        }
+        const uint8_t *tx = len > 0 ? cmd : idle;
+        size_t n = len > 0 ? (size_t)len : sizeof idle;
+        if (!link->transfer(tx, rx, n))
             return false;
         FcEvent ev;
-        for (size_t i = 0; i < sizeof rx; i++)
+        for (size_t i = 0; i < n; i++)
             if (fc_parser_feed(&stream, rx[i], &ev)) {
                 print_input_event(&ev);
+                playground_event(&play, &ev);
                 events++;
             }
         pause_seconds(0.005);
+        double later = now_seconds();
+        playground_tick(&play, later - now);
+        now = later;
     }
-    printf("  %ld events\n", events);
+    printf("  %ld events%s\n", events, play.quit ? ", ended by Esc" : "");
 
     len = fc_motion_events(cmd, sizeof cmd, false);
     print_bytes("send:", cmd, (size_t)len);

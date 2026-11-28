@@ -14,7 +14,8 @@ if (UNIX)
         fortuna-host/link_spi.c
         fortuna-host/link_tcp.c
         fortuna-host/skeleton.c
-        fortuna-host/animation.c)
+        fortuna-host/animation.c
+        fortuna-host/playground.c)
     target_link_libraries(fortuna-host PRIVATE fortuna_client fortuna_picture)
     fortuna_warnings(fortuna-host)
 endif ()
