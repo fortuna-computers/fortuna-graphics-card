@@ -106,11 +106,11 @@ enum {
     MAX_PAYLOAD = 0xFFFF,
 };
 
-// Pico drawing time per pixel written. Measured on the bench (2026-11-28):
-// the skeleton animation (about 27,600 pixels and 240 bytes per frame) kept
-// up with SPI at 1.7 MHz, so at most ~885 frames/s, i.e. ~40 ns per pixel.
-// An upper bound and a rough one: per-command costs are not modeled.
-enum { CARD_NS_PER_PIXEL = 40 };
+// Pico drawing time per pixel written. Fitted to the bench (2026-11-28): the
+// skeleton animation (about 28k pixels, 240 bytes per frame) tops out at
+// ~860 frames/s on the Pico; 35 ns gives 866 here, and 501 frames/s at 1 MHz
+// (Pico 501.5). Rough: per-command costs are not modeled.
+enum { CARD_NS_PER_PIXEL = 35 };
 
 static uint16_t port = COMM_TCP_DEFAULT_PORT;
 static bool timing = true;

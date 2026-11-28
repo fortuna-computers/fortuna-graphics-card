@@ -19,6 +19,8 @@
 - Task 12.2 done: font converter `fvf-convert` (`tools/fvf-convert/`): PNG character sheet (opaque = ink) + text description (`size`, `replacement`, `range` lines; JSON dropped) to FVF, on the shared `src/fonts/fvf.{h,c}` (header, range table, sheet size). Tests `tests/test_fvf.c` (8 test executables, all passing); checked by hand on a generated 3-character sheet, decoded back with an independent reader.
 - Skeleton animation: after the picture and info, `fortuna-host` streams bouncing filled circles/rectangles (`tools/fortuna-host/animation.c`, erase + redraw, ~240 bytes/frame, no sync) and prints frames/s, KB/s, ms/frame each second; `--animate SECONDS` (default 10, 0 skips). SDL emulator with SPI rate limit: ~3200 frames/s, ~760 KB/s, no drops. Pico 2 (2026-11-28): link-bound at 1 MHz (~507 frames/s, ~120 KB/s); fastest clock without drops is 1.7 MHz (~205 KB/s, ~860 frames/s, ~28k pixels/frame = ~24 Mpixels/s, ~6 cycles/pixel at 150 MHz); 4 MHz overflows the queue. Drawing, not the link, is the limit above ~1.7 MHz for this mix, so fast hosts need the busy pin (1.4).
 
+- Emulator timing model: SDL emulator defaults to SPI at 1 MHz (`--spi-hz`) plus 35 ns per pixel drawn (`DECISIONS.md`); the animation gives 501 / 826 / 866 frames/s at 1 / 1.7 / 4 MHz, matching the Pico. Host waits instead of the card dropping bytes (no busy pin modeled yet). Tearing/flicker remains until double buffering + VSync (6.5, 3.1, 1.10).
+
 ## Next
 
 - Andre picks the next task.
