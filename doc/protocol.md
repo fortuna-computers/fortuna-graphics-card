@@ -88,7 +88,7 @@ General rules:
 | 0x25 | Polyline / polygon | point count (16 bits), color, filled (1 byte), then X and Y of each point; if filled, the last point joins the first when not already joined; filled polygons take at most 256 points (more is an error, nothing drawn) |
 | 0x26 | Circle | center X, Y, radius (16 bits), color, filled (1 byte) |
 | 0x27 | Rectangle | corner X, Y, width, height (16 bits each), color, filled (1 byte) |
-| 0x28 | Text | X, Y, font slot, foreground color, background color (255 = transparent), text length (16 bits), UTF-8 text |
+| 0x28 | Text | X, Y, font slot, foreground color, background color (255 = transparent, at every pixel format), text length (16 bits), UTF-8 text |
 | 0x29 | Image | X, Y, image slot; draws the whole image |
 | 0x2A | Advanced image | X, Y, image slot, options byte, optional sub-region (X, Y, width, height, 16 bits each) |
 | 0x2B | Raw pixels | X, Y, width, height (16 bits each), then data at two pixels per byte, same as FVB format 0 |
