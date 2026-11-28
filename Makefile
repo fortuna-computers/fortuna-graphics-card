@@ -8,12 +8,23 @@
 #   make wasm       build the WebAssembly target (build/wasm)
 #   make serve      build wasm, then serve it on http://localhost:$(PORT)
 #   make bear       write compile_commands.json (for clangd) in the root
-#   make flash      build the Pico 2 firmware and program it over SWD
 #   make clean      remove build/pc and build/wasm
 #
-# The Pico 2 firmware is a separate Pico SDK project with its own
-# Makefile in platforms/pico2 (built on the bench Pi); `make flash` here
-# just runs `make flash` there.
+# Pico 2 firmware: a separate Pico SDK project with its own Makefile in
+# platforms/pico2 (built on the bench Pi). These targets run it from here:
+#
+#   make pico       build the firmware (make all there)
+#   make check      verify the Pi can talk to the chip over SWD (writes nothing)
+#   make flash      build and program the flash over SWD (and run it)
+#   make serial     serial terminal on the USB port (Ctrl-A Ctrl-X exits)
+#   make uart       serial terminal on the Pi's UART pins (GPIO14/15)
+#   make size       show memory usage
+#   make reset      reset the chip over SWD
+#   make pico-clean      remove the firmware build for the current board
+#   make pico-distclean  remove the firmware builds for all boards
+#
+# Variables given on the command line reach the Pico Makefile too, e.g.
+#   make serial PORT=/dev/ttyACM1     make flash BOARD=pico
 # ---------------------------------------------------------------------------
 
 BUILD_TYPE = Debug
@@ -21,7 +32,8 @@ PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
 
-.PHONY: all test update-refs run wasm serve bear flash clean
+.PHONY: all test update-refs run wasm serve bear clean \
+        pico check flash serial uart size reset pico-clean pico-distclean
 
 all:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
@@ -50,8 +62,19 @@ bear:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	ln -sf $(PC_DIR)/compile_commands.json compile_commands.json
 
-flash:
-	$(MAKE) -C platforms/pico2 flash
-
 clean:
 	rm -rf $(PC_DIR) $(WASM_DIR)
+
+PICO_DIR = platforms/pico2
+
+pico:
+	$(MAKE) -C $(PICO_DIR) all
+
+check flash serial uart size reset:
+	$(MAKE) -C $(PICO_DIR) $@
+
+pico-clean:
+	$(MAKE) -C $(PICO_DIR) clean
+
+pico-distclean:
+	$(MAKE) -C $(PICO_DIR) distclean
