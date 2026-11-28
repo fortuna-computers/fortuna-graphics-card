@@ -60,13 +60,22 @@
   // in C; each fn must also be listed in EXPORTED_FUNCTIONS (CMakeLists.txt).
   // Param types: u8, u16, i16 and bool are single values; points ("x,y x,y ...")
   // and pixels ("x,y,color ...") become an FcPoint/FcPixel array and its
-  // count, i.e. two C arguments.
+  // count, i.e. two C arguments; file (a picked file) becomes its bytes and
+  // their count; hex ("12 AB ...") becomes the bytes alone, and its `length`
+  // gives the count it must have from the other values. `call` overrides the
+  // text of the C call shown (for a builder reached through page_glue.c).
   const COMMANDS = [
     { name: "Info", opcode: 0x00, fn: "fc_info", params: [],
       doc: "Asks for the card's information; the answer arrives as an info event." },
     { name: "Mode switch", opcode: 0x01, fn: "fc_mode_switch",
       params: [{ name: "mode", type: "u8", default: 2 }, { name: "resolution", type: "u8", default: 2 }],
       doc: "Mode: 0 terminal (not yet), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240. Clears the screen; check the result with Info." },
+    { name: "Upload image", opcode: 0x10, fn: "fc_upload_image",
+      params: [{ name: "slot", type: "u16", default: 0 }, { name: "fvb", type: "file", accept: ".fvb" }],
+      doc: "Stores an FVB file (made with fvb-convert) in an image slot, 0-1023. A slot in use is not replaced: delete it first. A bad file or one that doesn't fit is dropped (logged, no event). A mode switch empties every slot." },
+    { name: "Delete image", opcode: 0x12, fn: "fc_delete_image",
+      params: [{ name: "slot", type: "u16", default: 0 }],
+      doc: "Frees an image slot." },
     { name: "Clear", opcode: 0x20, fn: "fc_clear",
       params: [{ name: "color", type: "u8", default: 1 }],
       doc: "Fills the whole screen with one color." },
@@ -100,6 +109,28 @@
                { name: "width", type: "u16", default: 200 }, { name: "height", type: "u16", default: 150 },
                { name: "color", type: "u8", default: 4 }, { name: "filled", type: "bool", default: 1 }],
       doc: "Rectangle with its top-left corner at (x, y); width or height 0 draws nothing." },
+    { name: "Image", opcode: 0x29, fn: "fc_image",
+      params: [{ name: "x", type: "i16", default: 100 }, { name: "y", type: "i16", default: 100 },
+               { name: "slot", type: "u16", default: 0 }],
+      doc: "Draws the whole image of a slot with its top-left corner at (x, y), skipping its transparent color. An empty slot draws nothing." },
+    { name: "Advanced image", opcode: 0x2A, fn: "page_image_advanced",
+      params: [{ name: "x", type: "i16", default: 100 }, { name: "y", type: "i16", default: 100 },
+               { name: "slot", type: "u16", default: 0 },
+               { name: "flip_h", type: "bool", default: 0 }, { name: "flip_v", type: "bool", default: 0 },
+               { name: "rotation", type: "u8", default: 1 }, { name: "region", type: "bool", default: 0 },
+               { name: "rx", type: "u16", default: 0 }, { name: "ry", type: "u16", default: 0 },
+               { name: "rw", type: "u16", default: 16 }, { name: "rh", type: "u16", default: 16 }],
+      call: (v) => "fc_image_advanced(buf, max, " + v.x + ", " + v.y + ", " + v.slot
+        + ", &(FcImageOptions){ .flip_h = " + !!v.flip_h + ", .flip_v = " + !!v.flip_v
+        + ", .rotation = " + v.rotation + ", .region = " + !!v.region
+        + (v.region ? ", .rx = " + v.rx + ", .ry = " + v.ry + ", .rw = " + v.rw + ", .rh = " + v.rh : "") + " })",
+      doc: "Draws a slot's image transformed: the region (if on; clipped to the image) is cut first, then flipped, then rotated clockwise by rotation x 90 degrees (0-3). (x, y) is the top-left corner of the result." },
+    { name: "Raw pixels", opcode: 0x2B, fn: "fc_raw_pixels",
+      params: [{ name: "x", type: "i16", default: 300 }, { name: "y", type: "i16", default: 200 },
+               { name: "width", type: "u16", default: 4 }, { name: "height", type: "u16", default: 4 },
+               { name: "pixels", type: "hex", default: "01 23 45 67 89 AB CD EF",
+                 length: (v) => Math.floor((v.width + 1) / 2) * v.height }],
+      doc: "Draws a rectangle of pixels straight into the framebuffer (no slot, no transparency): two pixels per byte, first in the high nibble, each row padded to a whole byte." },
     { name: "Swap buffers", opcode: 0x2C, fn: "fc_swap", params: [],
       doc: "Double buffer: shows what was drawn at the next VSync; later commands wait for it. Single buffer: just waits for the VSync." },
     { name: "Scroll", opcode: 0x2E, fn: "fc_scroll",
@@ -120,7 +151,8 @@
     points: { fields: ["x", "y"], size: 4 },             // FcPoint
     pixels: { fields: ["x", "y", "color"], size: 6 },    // FcPixel
   };
-  const BUILD_MAX = 1024;   // largest command the page can assemble
+  const BUILD_MAX = 1024;   // room for a command, plus the size of any file or hex bytes
+  const SHOW_MAX = 256;     // bytes shown in the byte view
   const IDLE_CHUNK = 32;    // 0xFF bytes clocked per read while events are pending
 
   const $ = (id) => document.getElementById(id);
@@ -156,8 +188,22 @@
 
   // Reads one field: a number, or for list types an array of entries.
   // Returns { value } or { error }.
-  function readParam(p) {
+  function readParam(p, known) {
     const input = $("param-" + p.name);
+    if (p.type === "file") {
+      if (!input.bytes)
+        return { error: "pick a file for " + p.name };
+      return { value: input.bytes };
+    }
+    if (p.type === "hex") {
+      const words = input.value.trim() === "" ? [] : input.value.trim().split(/\s+/);
+      if (!words.every((w) => /^[0-9a-fA-F]{1,2}$/.test(w)))
+        return { error: p.name + ": bytes in hex, e.g. 0F A3" };
+      const need = p.length(known);
+      if (words.length !== need)
+        return { error: p.name + ": " + need + " bytes needed, " + words.length + " given" };
+      return { value: Uint8Array.from(words, (w) => parseInt(w, 16)) };
+    }
     const list = LISTS[p.type];
     if (!list) {
       const v = p.type === "bool" ? Number(input.checked) : Number(input.value);
@@ -204,14 +250,23 @@
     const args = [];
     const callText = [];
     const lists = [];
+    const blobs = [];
+    const values = {};
     for (const p of cmd.params) {
-      const r = readParam(p);
+      const r = readParam(p, values);
       if (r.error) {
         $("bytes").textContent = r.error;
         $("call").textContent = "";
         return null;
       }
-      if (LISTS[p.type]) {
+      values[p.name] = r.value;
+      if (p.type === "file" || p.type === "hex") {
+        blobs.push(r.value);
+        args.push(undefined);   // pointer filled in below
+        if (p.type === "file")
+          args.push(r.value.length);
+        callText.push(p.name + (p.type === "file" ? ", " + r.value.length : ""));
+      } else if (LISTS[p.type]) {
         lists.push({ type: p.type, values: r.value });
         args.push(null, r.value.length);   // pointer filled in below
         callText.push(p.name, r.value.length);
@@ -220,17 +275,26 @@
         callText.push(p.type === "bool" ? (r.value ? "true" : "false") : r.value);
       }
     }
-    $("call").textContent = cmd.fn + "(buf, max" + callText.map((v) => ", " + v).join("") + ")";
+    $("call").textContent = cmd.call ? cmd.call(values)
+      : cmd.fn + "(buf, max" + callText.map((v) => ", " + v).join("") + ")";
 
     const ptrs = lists.map((l) => writeList(l.type, l.values));
-    let next = 0;
-    const cArgs = args.map((a) => (a === null ? ptrs[next++] : a));
-    const buf = Module._malloc(BUILD_MAX);
-    const n = Module["_" + cmd.fn](buf, BUILD_MAX, ...cArgs);
+    const blobPtrs = blobs.map((b) => {
+      const ptr = Module._malloc(Math.max(1, b.length));
+      Module.HEAPU8.set(b, ptr);
+      return ptr;
+    });
+    let next = 0, nextBlob = 0;
+    const cArgs = args.map((a) => (a === null ? ptrs[next++] : a === undefined ? blobPtrs[nextBlob++] : a));
+    const max = BUILD_MAX + blobs.reduce((sum, b) => sum + b.length, 0);
+    const buf = Module._malloc(max);
+    const n = Module["_" + cmd.fn](buf, max, ...cArgs);
     const bytes = n < 0 ? null : Module.HEAPU8.slice(buf, buf + n);
     Module._free(buf);
-    ptrs.forEach((ptr) => Module._free(ptr));
-    $("bytes").textContent = bytes ? hex(bytes) : "command larger than " + BUILD_MAX + " bytes";
+    ptrs.concat(blobPtrs).forEach((ptr) => Module._free(ptr));
+    $("bytes").textContent = !bytes ? "command larger than " + max + " bytes"
+      : bytes.length <= SHOW_MAX ? hex(bytes)
+      : hex(bytes.subarray(0, SHOW_MAX)) + " ... (" + bytes.length + " bytes)";
     return bytes;
   }
 
@@ -242,11 +306,18 @@
     for (const p of cmd.params) {
       const label = document.createElement("label");
       label.innerHTML = "<span></span> <input>";
-      const kind = LISTS[p.type] ? LISTS[p.type].fields.join(",") + " ..." : p.type;
+      const kind = LISTS[p.type] ? LISTS[p.type].fields.join(",") + " ..."
+        : p.type === "hex" ? "hex bytes" : p.type;
       label.firstChild.textContent = p.name + " (" + kind + ")";
       const input = label.lastChild;
       input.id = "param-" + p.name;
-      if (LISTS[p.type]) {
+      if (p.type === "file") {
+        Object.assign(input, { type: "file", accept: p.accept ?? "" });
+        input.addEventListener("change", async () => {
+          input.bytes = input.files.length ? new Uint8Array(await input.files[0].arrayBuffer()) : null;
+          build();
+        });
+      } else if (LISTS[p.type] || p.type === "hex") {
         Object.assign(input, { type: "text", value: p.default ?? "" });
       } else if (p.type === "bool") {
         Object.assign(input, { type: "checkbox", checked: Boolean(p.default) });
@@ -264,7 +335,8 @@
     const bytes = build();
     if (!bytes)
       return;
-    log("sent " + selected().name + ": " + hex(bytes));
+    log("sent " + selected().name + ": " + (bytes.length <= SHOW_MAX ? hex(bytes)
+      : hex(bytes.subarray(0, SHOW_MAX)) + " ... (" + bytes.length + " bytes)"));
     feedEvents(Module.fortunaTransfer(bytes));
     readEvents();
   }

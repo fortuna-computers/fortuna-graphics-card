@@ -10,15 +10,20 @@
 static Framebuffer *target;
 static bool trace;
 
-// The list command whose items are still arriving (null when none).
+// The list or stream command whose items or bytes are still arriving (null
+// when none).
 static const Command *list;
 static uint16_t items_left;
+static const Command *stream;
+static uint32_t stream_left;
 
 void dispatch_reset(Framebuffer *fb)
 {
     target = fb;
     list = nullptr;
     items_left = 0;
+    stream = nullptr;
+    stream_left = 0;
 }
 
 void dispatch_set_trace(bool on)
@@ -33,6 +38,8 @@ static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *par
         printf(" %02X", params[i]);
     if (cmd->item_len > 0)
         printf(" (%u items)", get_u16(params));
+    if (cmd->stream_len != nullptr)
+        printf(" (%u bytes follow)", cmd->stream_len(params));
     printf("\n");
 }
 
@@ -71,6 +78,29 @@ static bool run_list_items(void)
     return true;
 }
 
+// Hands over the stream bytes that have arrived; returns false while the
+// stream still waits for more.
+static bool run_stream(void)
+{
+    while (stream_left > 0) {
+        size_t n = rxq_count();
+        if (n == 0)
+            return false;
+        uint8_t chunk[64];
+        if (n > sizeof chunk)
+            n = sizeof chunk;
+        if (n > stream_left)
+            n = stream_left;
+        read_bytes(chunk, n);
+        stream->stream(target, chunk, n);
+        stream_left -= (uint32_t)n;
+    }
+    if (stream->end != nullptr)
+        stream->end(target);
+    stream = nullptr;
+    return true;
+}
+
 // A table entry larger than the buffers here is a bug in commands.c.
 static bool fits(uint8_t opcode, const Command *cmd)
 {
@@ -91,6 +121,8 @@ void dispatch_run(void)
     uint8_t first_skipped = 0;
     for (;;) {
         if (list != nullptr && !run_list_items())
+            break;
+        if (stream != nullptr && !run_stream())
             break;
         // After a swap request, commands would draw into the buffer about to
         // be shown: they wait for the VSync.
@@ -121,6 +153,9 @@ void dispatch_run(void)
         if (cmd->item_len > 0) {
             list = cmd;
             items_left = get_u16(params);
+        } else if (cmd->stream_len != nullptr) {
+            stream = cmd;
+            stream_left = cmd->stream_len(params);
         }
     }
     report_skipped(skipped, first_skipped);

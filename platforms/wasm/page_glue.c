@@ -16,6 +16,18 @@
 static_assert(sizeof(FcPoint) == 4 && offsetof(FcPoint, y) == 2);
 static_assert(sizeof(FcPixel) == 6 && offsetof(FcPixel, y) == 2 && offsetof(FcPixel, color) == 4);
 
+// Advanced image (0x2A) for the page: FcImageOptions as plain arguments,
+// so the page needn't write the struct into the heap.
+EMSCRIPTEN_KEEPALIVE
+int page_image_advanced(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot,
+                        bool flip_h, bool flip_v, uint8_t rotation, bool region, uint16_t rx,
+                        uint16_t ry, uint16_t rw, uint16_t rh)
+{
+    FcImageOptions opt = { .flip_h = flip_h, .flip_v = flip_v, .rotation = (FcRotation)(rotation & 3),
+                           .region = region, .rx = rx, .ry = ry, .rw = rw, .rh = rh };
+    return fc_image_advanced(buf, max, x, y, slot, &opt);
+}
+
 static FcParser parser;
 
 // Appends formatted text to out (capacity max, current length *len);

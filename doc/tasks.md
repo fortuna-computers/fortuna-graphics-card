@@ -80,11 +80,11 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 8. Images — [requirements](modules/images.md)
 
-- [ ] 8.1 FVB loader, RLE decompressed on upload
-- [ ] 8.2 Image slot table: replace, delete, empty-slot handling
-- [ ] 8.3 Draw image
-- [ ] 8.4 Advanced image: flips, rotations, sub-region
-- [ ] 8.5 Raw pixels
+- [x] 8.1 FVB loader, RLE decompressed on upload
+- [x] 8.2 Image slot table: replace, delete, empty-slot handling
+- [x] 8.3 Draw image
+- [x] 8.4 Advanced image: flips, rotations, sub-region
+- [x] 8.5 Raw pixels
 
 ### 9. Terminal — [requirements](modules/terminal.md)
 

@@ -6,8 +6,10 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - The card accepts only the FVB format (uncompressed or RLE, 4 bpp).
 - Conversion from PNG, JPG or BMP and dithering to 16 colors are done on the PC by the image converter, not on the card.
 - RLE images are decompressed on upload and stored uncompressed, so drawing is fast.
-- Uploading to an occupied slot replaces the old image and frees its memory.
+- Image slots 0–1023 (`IMAGE_SLOTS`). Uploading to an occupied slot is rejected (logged; the old image stays): the host deletes the slot first.
 - Drawing from an empty slot does nothing (same for text with an empty font slot).
+- A bad upload (header, size, RLE data) or one that does not fit is drained, logged, and leaves the slot empty. A mode switch empties every slot.
+- Code: `src/images/images.{h,c}`: `images_upload_begin/data/end` (streamed by the dispatcher, so files larger than the receive queue go through), `images_delete`, `images_delete_all`, `images_draw`, `images_draw_ex` (`ImageOptions`). Each image lives in one slot-memory block (`framebuffer/slot_memory.h`) owned by its slot entry; rows are drawn with `fb_draw_packed`, which copies whole bytes when nothing is transparent and the nibbles line up. Flips and rotations go pixel by pixel, over the on-screen part only.
 - Image commands (0x29, 0x2A) honor the transparent color from the FVB header: pixels of that color are not drawn. Images with no transparency (255) are copied directly.
 
 ## Image format — FVB (Fortuna VGA Bitmap)

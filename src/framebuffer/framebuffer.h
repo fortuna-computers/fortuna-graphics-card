@@ -190,3 +190,11 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
 // memory move; horizontal moves each row, and an odd dx also shifts every
 // byte by half a byte, so it is the slowest.
 void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg);
+
+// Packed pixels (src/framebuffer/blit.c): draws count pixels of src, packed
+// two per byte like the framebuffer (first pixel in the high nibble),
+// starting at src's pixel first_pixel, rightwards from (x, y). Pixels of
+// color `transparent` are skipped; a value above 15 (FVB's 255) skips none,
+// and then aligned runs are copied byte by byte. Clipped like everything.
+void fb_draw_packed(Framebuffer *fb, int16_t x, int16_t y, const uint8_t *src, int first_pixel,
+                    int count, uint8_t transparent);

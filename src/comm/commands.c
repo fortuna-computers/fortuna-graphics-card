@@ -5,6 +5,8 @@
 #include "draw_commands.h"
 #include "events.h"
 #include "framebuffer/pointer.h"
+#include "image_commands.h"
+#include "images/images.h"
 #include "input_events.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
@@ -54,7 +56,8 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
 
 // 0x01. A rejected switch keeps the mode the card had (contents cleared if
 // the framebuffer was already reallocated); the host sees it in the info
-// response. Uploaded images and fonts will be dropped here too (tasks 7, 8).
+// response. A switch that gets as far as the output empties every image slot
+// first (their memory may be needed); uploaded fonts will follow (task 7).
 static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 {
     (void)fb;
@@ -78,6 +81,7 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
         return;
     }
     bool double_buffer = mode == MODE_DOUBLE;
+    images_delete_all();
     if (output_set_mode((FbResolution)resolution, double_buffer))
         printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],
                double_buffer ? "double" : "single");
@@ -108,6 +112,10 @@ static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info },
     [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch },
+    [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
+               .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
+               .end = cmd_upload_image_end },
+    [0x12] = { .name = "delete image", .param_len = 2, .run = cmd_delete_image },
     [0x20] = { .name = "clear", .param_len = 1, .run = cmd_clear },
     [0x21] = { .name = "pixel", .param_len = 5, .run = cmd_pixel },
     [0x22] = { .name = "pixels", .param_len = 3, .run = cmd_pixels,
@@ -119,6 +127,12 @@ static const Command commands[256] = {
                .item_len = 4, .item = cmd_polyline_item, .end = cmd_polyline_end },
     [0x26] = { .name = "circle", .param_len = 8, .run = cmd_circle },
     [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect },
+    [0x29] = { .name = "image", .param_len = 6, .run = cmd_image },
+    [0x2A] = { .name = "advanced image", .param_len = 7, .run = cmd_image_advanced,
+               .stream_len = cmd_image_advanced_len, .stream = cmd_image_advanced_data,
+               .end = cmd_image_advanced_end },
+    [0x2B] = { .name = "raw pixels", .param_len = 8, .run = cmd_raw_pixels,
+               .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
     [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },

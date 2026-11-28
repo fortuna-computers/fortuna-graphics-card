@@ -53,8 +53,10 @@ One parameter byte:
 - Parameters: slot (16 bits, chosen by the host), file size (32 bits), then the whole file.
 - No response.
 - 0x12 delete image slot, 0x13 delete font slot: parameter is the slot (16 bits); frees its memory. Built-in font slots 0–15 cannot be deleted.
-- Slot numbers are 16 bits in every command that uses them (upload, delete, text, image, advanced image).
-- The host is responsible for checking available memory (info query) before uploading. If an upload does not fit, the card silently discards it; no error event is sent.
+- Slot numbers are 16 bits in every command that uses them (upload, delete, text, image, advanced image). Image slots are 0–1023; an upload to a higher slot is rejected, drawing or deleting it does nothing.
+- An upload into a slot that holds an image is rejected: the host deletes the slot first (0x12). Deleting an empty slot does nothing.
+- The host is responsible for checking available memory (info query) before uploading. If an upload does not fit, the card silently discards it; no error event is sent. The same goes for a bad file (wrong magic, version or format, a size that does not match the header, RLE runs that cross a row or do not fill the image exactly): the card reads and drops all of its bytes, so the command stream stays in sync, logs why, and the slot stays empty.
+- A mode switch empties every image slot.
 
 ### Events
 
@@ -98,11 +100,11 @@ General rules:
 
 0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte.
 
-Advanced image options byte: 1 bit horizontal flip, 1 bit vertical flip, 2 bits rotation (0, 90, 180 or 270 degrees), 1 bit use sub-region (off = whole image).
+Advanced image options byte: bit 0 horizontal flip, bit 1 vertical flip, bits 2–3 rotation (0 = 0, 1 = 90, 2 = 180, 3 = 270 degrees clockwise), bit 4 use sub-region (off = whole image), bits 5–7 reserved (nonzero: the command is read but nothing is drawn). The sub-region's 8 bytes follow only when bit 4 is set. A sub-region is clipped to the image; one that misses the image draws nothing.
 
 Order of operations: the sub-region is cut from the image first, then flipped, then rotated clockwise. X and Y are the top-left corner of the result. Both image commands honor the image's transparent color.
 
-Raw pixels draw straight into the framebuffer without using a slot, for content shown once; upload is better for images drawn repeatedly.
+Raw pixels draw straight into the framebuffer without using a slot, for content shown once; upload is better for images drawn repeatedly. They have no transparent color: every pixel is drawn. Width or height 0 sends no data.
 
 The text command always draws a single line: line breaks are not interpreted and there is no automatic wrapping. In graphics mode the font always comes from the slot given in the text command; the font chosen in the setup menu applies only to the terminal.
 

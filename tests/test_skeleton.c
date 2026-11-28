@@ -66,7 +66,7 @@ static void test_skeleton_picture(void)
     Framebuffer fb;
     CHECK(fb_init(&fb, PICTURE_WIDTH, PICTURE_HEIGHT));
     CHECK(comm_init(&fb));
-    uint8_t cmd[2048];
+    uint8_t cmd[4096];
     int len = picture_build(cmd, sizeof cmd);
     CHECK(len > 0);
     if (len > 0)
@@ -77,7 +77,8 @@ static void test_skeleton_picture(void)
     CHECK(fb_get_pixel(&fb, 0, 300) == 15);   // border
     CHECK(fb_get_pixel(&fb, 639, 479) == 15);
     CHECK(fb_get_pixel(&fb, 10, 250) == 14);  // diagonal
-    CHECK(fb_get_pixel(&fb, 300, 300) == 0);
+    CHECK(fb_get_pixel(&fb, 300, 400) == 0);   // empty spot
+    CHECK(fb_get_pixel(&fb, 256, 259) == 12); // sprite shaft (image 0x29)
     CHECK(reference_match(&fb, "skeleton"));
 
     CHECK(output_start(&fb));

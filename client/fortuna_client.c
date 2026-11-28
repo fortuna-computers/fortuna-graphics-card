@@ -1,6 +1,7 @@
 #include "fortuna_client.h"
 
 #include <assert.h>
+#include <stdint.h>
 
 enum {
     IDLE = 0xFF,
@@ -44,6 +45,70 @@ static uint8_t *put_i16(uint8_t *p, int16_t v)
 int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolution)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0x01, (uint8_t)(mode << 4 | (resolution & 0x0F)) }, 2);
+}
+
+static uint8_t *put_u32(uint8_t *p, uint32_t v)
+{
+    p = put_u16(p, (uint16_t)v);
+    return put_u16(p, (uint16_t)(v >> 16));
+}
+
+// Copies a variable-length payload after a fixed part of `head` bytes
+// already written to buf; returns the total, or -1 if it doesn't fit.
+static int put_payload(uint8_t *buf, size_t max, size_t head, const uint8_t *data, size_t n)
+{
+    if (n > (size_t)INT32_MAX - head || max < head + n || (data == nullptr && n > 0))
+        return -1;
+    for (size_t i = 0; i < n; i++)
+        buf[head + i] = data[i];
+    return (int)(head + n);
+}
+
+int fc_upload_image(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvb, uint32_t size)
+{
+    if (buf == nullptr || max < 7)
+        return -1;
+    buf[0] = 0x10;
+    put_u32(put_u16(&buf[1], slot), size);
+    return put_payload(buf, max, 7, fvb, size);
+}
+
+int fc_delete_image(uint8_t *buf, size_t max, uint16_t slot)
+{
+    uint8_t cmd[3] = { 0x12 };
+    put_u16(&cmd[1], slot);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_image(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot)
+{
+    uint8_t cmd[7] = { 0x29 };
+    put_u16(put_i16(put_i16(&cmd[1], x), y), slot);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_image_advanced(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot,
+                      const FcImageOptions *opt)
+{
+    if (opt == nullptr)
+        return -1;
+    uint8_t cmd[16] = { 0x2A };
+    uint8_t *p = put_u16(put_i16(put_i16(&cmd[1], x), y), slot);
+    *p++ = (uint8_t)((opt->flip_h ? 1 : 0) | (opt->flip_v ? 2 : 0) | (opt->rotation & 3) << 2
+                     | (opt->region ? 0x10 : 0));
+    if (opt->region)
+        p = put_u16(put_u16(put_u16(put_u16(p, opt->rx), opt->ry), opt->rw), opt->rh);
+    return put_bytes(buf, max, cmd, (size_t)(p - cmd));
+}
+
+int fc_raw_pixels(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width,
+                  uint16_t height, const uint8_t *pixels)
+{
+    if (buf == nullptr || max < 9)
+        return -1;
+    buf[0] = 0x2B;
+    put_u16(put_u16(put_i16(put_i16(&buf[1], x), y), width), height);
+    return put_payload(buf, max, 9, pixels, (size_t)(width + 1) / 2 * height);
 }
 
 int fc_clear(uint8_t *buf, size_t max, uint8_t color)

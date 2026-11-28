@@ -2,9 +2,12 @@
 //
 // The emulators report fixed numbers shaped like a Pico 2, so tests stay
 // deterministic and hosts see what a card would send: memory as in the
-// starting mode (640x480, single buffer), whatever mode runs now.
+// starting mode (640x480, single buffer), whatever mode runs now, minus the
+// uploaded images. Slot memory has the same budget, so an upload that would
+// not fit on a Pico 2 fails here too.
 #include "sysinfo/sysinfo.h"
 
+#include "framebuffer/slot_memory.h"
 #include "input/input_core.h"
 #include "output/output.h"
 
@@ -14,13 +17,14 @@ enum {
     FRAMEBUFFER_640X480 = 640 * 480 / 2,
     EMULATED_FREE = PICO2_RAM - EMULATED_FIRMWARE - FRAMEBUFFER_640X480,
 };
+static_assert(EMULATED_FREE == FORTUNA_SLOT_BUDGET, "FORTUNA_SLOT_BUDGET in CMakeLists.txt");
 
 void sysinfo_get(SysInfo *info)
 {
     *info = (SysInfo){
         .total_memory = PICO2_RAM,
-        .available_memory = EMULATED_FREE,
-        .largest_free_block = EMULATED_FREE,
+        .available_memory = (uint32_t)(EMULATED_FREE - slot_used()),
+        .largest_free_block = (uint32_t)(EMULATED_FREE - slot_used()),
         .resolutions_single = output_resolutions(),
         .resolutions_double = output_resolutions(),   // like the Pico 2
         .keyboard_connected = input_keyboard_is_connected(),

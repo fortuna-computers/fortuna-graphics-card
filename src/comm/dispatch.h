@@ -1,7 +1,8 @@
 // Bytecode dispatcher: runs the complete commands waiting in the receive
 // queue (protocol.md), using the table in commands.c. An unknown opcode's
 // byte is skipped, and each run of skipped bytes is logged once. List
-// commands (pixel lists, polylines) run item by item as their bytes arrive.
+// commands (pixel lists, polylines) run item by item as their bytes arrive;
+// stream commands (uploads, raw pixels) get their data in chunks.
 #pragma once
 
 #include "framebuffer/framebuffer.h"

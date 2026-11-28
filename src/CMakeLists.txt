@@ -5,11 +5,14 @@ add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
     framebuffer/primitives.c
     framebuffer/scroll.c
+    framebuffer/blit.c
+    framebuffer/slot_memory.c
     framebuffer/pointer.c
     framebuffer/palette.c)
 target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_BPP=${FORTUNA_BPP}
+    FORTUNA_SLOT_BUDGET=${FORTUNA_SLOT_BUDGET}
     FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
 
@@ -32,20 +35,23 @@ add_library(fortuna_comm OBJECT
     comm/dispatch.c
     comm/draw_commands.c
     comm/events.c
+    comm/image_commands.c
     comm/input_events.c
     comm/rx_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input)
+target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
 fortuna_warnings(fortuna_comm)
 
 
-# Images module: FVB format so far (the converter encodes, task 8 decodes).
+# Images module: FVB format (shared with the converter), image slots, drawing.
 add_library(fortuna_images STATIC
-    images/fvb.c)
+    images/fvb.c
+    images/images.c)
 target_include_directories(fortuna_images PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_images PUBLIC fortuna_framebuffer)
 fortuna_warnings(fortuna_images)
 
 # Fonts module: FVF format so far (the converter writes, task 7 loads).

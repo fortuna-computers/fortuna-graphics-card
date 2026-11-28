@@ -24,3 +24,8 @@ option(FORTUNA_WORK_COUNTERS "Count pixels drawn (emulator timing model)" ON)
 # Communication queues (doc/modules/communication.md).
 set(FORTUNA_SPI_QUEUE_SIZE 8192 CACHE STRING "SPI receive queue size in bytes")
 set(FORTUNA_EVENT_QUEUE_SIZE 64 CACHE STRING "Event queue size in events")
+
+# Cap on the memory of uploaded images and fonts (slot_memory.h), in bytes;
+# 0 = only malloc decides (the Pico 2). The emulators set it to a Pico 2's
+# free memory in 640x480 single-buffer mode (sysinfo_emulator.c checks it).
+set(FORTUNA_SLOT_BUDGET 0 CACHE STRING "Slot memory budget in bytes (0 = none)")

@@ -32,6 +32,16 @@ typedef enum {
 // ignored for the terminal mode.
 int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolution);
 
+// Image upload (0x10): stores an FVB file (from fvb-convert) in an image
+// slot, 0-1023: 7 + size bytes. The card rejects an upload into a slot in
+// use (delete it first), a bad file, or one that doesn't fit (check the
+// info query's largest free block): the slot stays as it was, no event.
+// A mode switch empties every slot.
+int fc_upload_image(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvb, uint32_t size);
+
+// Delete image slot (0x12): frees its memory; an empty slot stays empty.
+int fc_delete_image(uint8_t *buf, size_t max, uint16_t slot);
+
 // Drawing (0x20-0x27). Coordinates are signed 16-bit: the card clips
 // anything off-screen. Colors are palette indices (low 4 bits used today).
 
@@ -65,6 +75,31 @@ int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t radius,
 // (x, y) is the top-left corner; width or height 0 draws nothing.
 int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint16_t height,
             uint8_t color, bool filled);
+
+// Image (0x29): draws the whole image of a slot with its top-left corner at
+// (x, y), skipping its transparent color. An empty slot draws nothing.
+int fc_image(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot);
+
+// Advanced image (0x2A): the sub-region (when `region` is set; clipped to
+// the image) is cut first, then flipped, then rotated clockwise; (x, y) is
+// the top-left corner of the result. 8 bytes, or 16 with a region.
+typedef enum { FC_ROTATE_0 = 0, FC_ROTATE_90 = 1, FC_ROTATE_180 = 2, FC_ROTATE_270 = 3 } FcRotation;
+typedef struct {
+    bool flip_h;
+    bool flip_v;
+    FcRotation rotation;   // clockwise
+    bool region;
+    uint16_t rx, ry, rw, rh;
+} FcImageOptions;
+int fc_image_advanced(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t slot,
+                      const FcImageOptions *opt);
+
+// Raw pixels (0x2B): a width x height rectangle at (x, y), drawn straight
+// into the framebuffer (no slot, no transparency). `pixels` is packed like
+// FVB format 0: two per byte, first in the high nibble, each row padded to
+// a whole byte: 9 + (width + 1) / 2 * height bytes.
+int fc_raw_pixels(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width,
+                  uint16_t height, const uint8_t *pixels);
 
 // Swap buffers (0x2C): shows what was drawn, at the card's next VSync;
 // commands sent after it run after the swap. In single-buffer mode it only

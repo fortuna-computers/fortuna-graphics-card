@@ -5,6 +5,7 @@
 
 #include "framebuffer/framebuffer.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 // A command is the opcode, then param_len fixed parameter bytes.
@@ -13,13 +14,19 @@
 // count, followed after the fixed part by that many items of item_len bytes
 // each. Items are handed over one by one as they arrive, so a list larger
 // than the receive queue still streams through.
+//
+// A stream command (stream_len set) is followed by stream_len(params) bytes
+// of data (an uploaded file, raw pixels), handed over in chunks as they
+// arrive. A command has items or a stream, not both.
 typedef struct {
     const char *name;
     uint8_t param_len;
-    void (*run)(Framebuffer *fb, const uint8_t *params);   // for a list: its start
+    void (*run)(Framebuffer *fb, const uint8_t *params);   // for a list or stream: its start
     uint8_t item_len;
     void (*item)(Framebuffer *fb, const uint8_t *item);
-    void (*end)(Framebuffer *fb);   // after the last item; may be null
+    uint32_t (*stream_len)(const uint8_t *params);
+    void (*stream)(Framebuffer *fb, const uint8_t *data, size_t n);
+    void (*end)(Framebuffer *fb);   // after the last item or byte; may be null
 } Command;
 
 enum {

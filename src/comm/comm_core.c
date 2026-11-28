@@ -2,6 +2,7 @@
 
 #include "dispatch.h"
 #include "events.h"
+#include "images/images.h"
 #include "input/input_core.h"
 #include "input_events.h"
 #include "rx_queue.h"
@@ -18,6 +19,7 @@ bool comm_core_init(Framebuffer *fb)
     events_reset();
     input_events_reset();
     dispatch_reset(fb);
+    images_delete_all();   // a card starts with empty slots
     return true;
 }
 

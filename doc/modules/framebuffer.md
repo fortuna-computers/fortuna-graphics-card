@@ -26,6 +26,9 @@ Framebuffer design:
 - Terminal mode also draws into the framebuffer, at the resolution chosen in the setup menu, using the same drawing functions as graphics mode. The output module works the same in every mode. (A classic text mode rendered by the output would save memory but force every output to understand fonts.)
 - Scroll (`fb_scroll(fb, dx, dy, bg)`, `src/framebuffer/scroll.c`): shifts the whole buffer being drawn, with command 0x2E's signs (positive dx = contents move left, positive dy = up); the exposed area is filled with `bg` through `fb_hline`, and offsets at or beyond the size fill everything. Vertical = one `memmove` of whole rows; horizontal moves each row (even dx = byte move, odd dx = half-byte shift of every byte). Used by the terminal to scroll quickly; also SPI command 0x2E.
 
+- Packed pixels (`fb_draw_packed`, `src/framebuffer/blit.c`): draws a run of pixels packed like the framebuffer (from any source nibble), skipping a transparent color; with none and the same nibble alignment it copies whole bytes. Images (0x29/0x2A) and raw pixels (0x2B) draw through it.
+- Slot memory (`src/framebuffer/slot_memory.{h,c}`): `slot_alloc(&owner, size)`, `slot_free(&owner)`, `slot_used()`. Blocks come from malloc; each has one owner pointer (e.g. an image slot's entry), so defragmentation (task 6.8) can move a block and update its owner. `FORTUNA_SLOT_BUDGET` caps the total: 0 (none) on the Pico, a Pico 2's free memory at 640x480 single (346112 bytes) in the emulators, whose info query reports that budget minus `slot_used()`.
+
 ## Related
 
 - SPI drawing commands: [protocol.md § Framebuffer drawing](../protocol.md#framebuffer-drawing)

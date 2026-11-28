@@ -10,6 +10,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/fortuna.cmake)
 set(FORTUNA_SRC ${CMAKE_SOURCE_DIR}/src)
+# Every target here is an emulator: uploads fit where they fit on a Pico 2
+# (520 KB - 32 KB firmware - 150 KB framebuffer; see sysinfo_emulator.c).
+set(FORTUNA_SLOT_BUDGET 346112 CACHE STRING "" FORCE)
 
 # Host side only (client library and host tools), e.g. on the bench Pi,
 # which has no SDL3: make host.
