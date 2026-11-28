@@ -121,7 +121,7 @@ static bool slot_draws_nothing(uint16_t slot)
 
 // ---- Info query --------------------------------------------------------------
 
-static uint32_t available_memory(void)
+static FcInfo info_now(void)
 {
     uint8_t b[1];
     send(b, fc_info(b, sizeof b));
@@ -135,8 +135,16 @@ static uint32_t available_memory(void)
         if (fc_parser_feed(&p, rx[i], &e))
             break;
     CHECK(e.type == FC_EV_INFO);
-    CHECK(e.info.available_memory == e.info.largest_free_block);
-    return e.info.available_memory;
+    return e.info;
+}
+
+// Free memory with no fragmentation (the tests that do not fragment on
+// purpose): available and largest block agree.
+static uint32_t available_memory(void)
+{
+    FcInfo info = info_now();
+    CHECK(info.available_memory == info.largest_free_block);
+    return info.available_memory;
 }
 
 // ---- Builders ----------------------------------------------------------------
@@ -149,6 +157,7 @@ static void test_builder_bytes(void)
                     (const uint8_t[]){ 0x10, 2, 1, 2, 0, 0, 0, 0xAA, 0xBB }, 9));
     CHECK(bytes_are(b, fc_delete_image(b, sizeof b, 1023),
                     (const uint8_t[]){ 0x12, 0xFF, 0x03 }, 3));
+    CHECK(bytes_are(b, fc_defragment(b, sizeof b), (const uint8_t[]){ 0xF4 }, 1));
     CHECK(bytes_are(b, fc_image(b, sizeof b, -1, 2, 7),
                     (const uint8_t[]){ 0x29, 0xFF, 0xFF, 2, 0, 7, 0 }, 7));
     FcImageOptions plain = { .flip_h = true, .rotation = FC_ROTATE_270 };
@@ -357,6 +366,44 @@ static void test_upload_too_big(void)
     draw(6, 0, 0);
     expect_picture(0, 0, -1);
     CHECK(same());
+}
+
+// 0xF4: after a block in the middle is freed, the free memory is split;
+// defragmenting joins it, and the images that moved still draw the same.
+static void test_defragment(void)
+{
+    reset();
+    upload_picture(1, FVB_NO_TRANSPARENCY, FVB_RAW);
+    upload_picture(2, FVB_NO_TRANSPARENCY, FVB_RAW);
+    upload_picture(3, 0, FVB_RLE);
+    uint8_t b[8];
+    send(b, fc_delete_image(b, sizeof b, 2));
+    FcInfo split = info_now();
+    CHECK(split.largest_free_block < split.available_memory);
+
+    send(b, fc_defragment(b, sizeof b));
+    FcInfo joined = info_now();
+    CHECK(joined.largest_free_block == joined.available_memory);
+    CHECK(joined.available_memory >= split.available_memory);
+    CHECK(still_in_sync());
+
+    draw(1, 0, 0);
+    draw(3, 10, 0);
+    expect_picture(0, 0, -1);
+    expect_picture(10, 0, 0);
+    CHECK(same());
+
+    // Slot 2 is empty and can be used again; nothing else is disturbed.
+    CHECK(slot_draws_nothing(2));
+    upload_picture(2, FVB_NO_TRANSPARENCY, FVB_RAW);
+    draw(2, 20, 0);
+    expect_picture(20, 0, -1);
+    CHECK(same());
+
+    // With nothing uploaded, or nothing to move, it changes nothing.
+    reset();
+    send(b, fc_defragment(b, sizeof b));
+    CHECK(available_memory() == FORTUNA_SLOT_BUDGET);
 }
 
 static void test_mode_switch_empties_slots(void)
@@ -596,6 +643,7 @@ int main(void)
     test_slot_range();
     test_memory_in_info();
     test_upload_too_big();
+    test_defragment();
     test_mode_switch_empties_slots();
     test_bad_files();
     test_advanced_flips_and_rotations();

@@ -32,6 +32,7 @@ target_link_libraries(fortuna_framebuffer PUBLIC fortuna_glyphs)
 target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_BPP=${FORTUNA_BPP}
     FORTUNA_SLOT_BUDGET=${FORTUNA_SLOT_BUDGET}
+    FORTUNA_HEAP_RESERVE=${FORTUNA_HEAP_RESERVE}
     FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
 

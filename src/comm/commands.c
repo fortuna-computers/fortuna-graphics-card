@@ -7,6 +7,7 @@
 #include "font_commands.h"
 #include "fonts/fonts.h"
 #include "framebuffer/pointer.h"
+#include "framebuffer/slot_memory.h"
 #include "image_commands.h"
 #include "images/images.h"
 #include "input_events.h"
@@ -85,9 +86,20 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
     bool double_buffer = mode == MODE_DOUBLE;
     images_delete_all();
     fonts_delete_all();
+    slot_memory_release();   // the new framebuffer may need its memory
     if (output_set_mode((FbResolution)resolution, double_buffer))
         printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],
                double_buffer ? "double" : "single");
+    slot_memory_claim();
+}
+
+// 0xF4: compacts the slot memory of images and fonts. They keep their slot
+// numbers; only their place in memory changes.
+static void cmd_defragment(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    (void)params;
+    slot_defragment();
 }
 
 // The host sends it while reading the event stream with nothing to say.
@@ -147,6 +159,7 @@ static const Command commands[256] = {
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
     [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
+    [0xF4] = { .name = "defragment", .run = cmd_defragment },
     [0xFF] = { .name = "no-op", .run = cmd_noop },
 };
 

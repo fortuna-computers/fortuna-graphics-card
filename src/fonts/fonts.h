@@ -17,7 +17,8 @@
 
 enum { FONT_SLOTS = 16, FONT_BUILTIN_SLOTS = 8 };
 
-// The font in a slot, or null for an empty or out-of-range slot.
+// The font in a slot, or null for an empty or out-of-range slot. Valid
+// until the slot is deleted or slot memory is defragmented (0xF4).
 const Font *fonts_get(uint16_t slot);
 
 // Upload (0x11): begin, then every byte of the FVF file (in any chunks),

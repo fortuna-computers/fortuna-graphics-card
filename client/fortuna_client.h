@@ -152,6 +152,12 @@ int fc_motion_events(uint8_t *buf, size_t max, bool on);
 // switches. The card moves it by itself, from the mouse; the image is fixed.
 int fc_pointer(uint8_t *buf, size_t max, bool show);
 
+// Defragment (0xF4): compacts the memory of uploaded images and fonts so its
+// free bytes become one block; slots keep their numbers and contents. Worth
+// sending when the info query's largest free block is well below the
+// available memory and an upload needs more than the largest block.
+int fc_defragment(uint8_t *buf, size_t max);
+
 // ---- Events --------------------------------------------------------------
 
 typedef enum {

@@ -3,22 +3,106 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifndef FORTUNA_SLOT_BUDGET
 #define FORTUNA_SLOT_BUDGET 0
 #endif
+#ifndef FORTUNA_HEAP_RESERVE
+#define FORTUNA_HEAP_RESERVE 16384
+#endif
 
-// Each block starts with its size, so slot_free can keep `used` right.
+// The arena is a run of chunks, each a header followed by its data, in
+// address order with no gaps between them. A free chunk has no owner.
 typedef struct {
-    size_t size;
-    max_align_t align;   // the caller's data starts here, aligned
-} Block;
+    size_t size;     // whole chunk, header included; a multiple of ALIGN
+    void **owner;    // null: free
+} Header;
 
-static size_t used;
+enum {
+    ALIGN = alignof(max_align_t),
+    HEADER = (sizeof(Header) + ALIGN - 1) / ALIGN * ALIGN,
+    MALLOC_PROBE_LIMIT = 1024 * 1024,   // more than any card's RAM
+};
 
-static Block *block_of(void *data)
+static uint8_t *arena;
+static size_t arena_size;
+
+static size_t round_up(size_t n)
 {
-    return (Block *)((char *)data - offsetof(Block, align));
+    return (n + ALIGN - 1) / ALIGN * ALIGN;
+}
+
+static Header *at(size_t offset)
+{
+    return (Header *)(arena + offset);
+}
+
+// Joins the free chunks that follow a free chunk into it.
+static void merge_following(size_t offset)
+{
+    Header *h = at(offset);
+    while (offset + h->size < arena_size && at(offset + h->size)->owner == nullptr)
+        h->size += at(offset + h->size)->size;
+}
+
+// Largest block malloc can hand out right now, found by bisection: newlib
+// has no direct query, and this costs about 20 malloc/free pairs.
+static size_t largest_malloc(void)
+{
+    size_t low = 0;
+    size_t high = MALLOC_PROBE_LIMIT;
+    while (low < high) {
+        size_t mid = low + (high - low + 1) / 2;
+        void *block = malloc(mid);
+        if (block != nullptr) {
+            free(block);
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return low;
+}
+
+static size_t arena_size_wanted(void)
+{
+    if (FORTUNA_SLOT_BUDGET > 0)
+        return HEADER + round_up(FORTUNA_SLOT_BUDGET);   // the budget is what the free chunk holds
+    size_t largest = largest_malloc();
+    return largest > FORTUNA_HEAP_RESERVE ? (largest - FORTUNA_HEAP_RESERVE) / ALIGN * ALIGN : 0;
+}
+
+bool slot_memory_claim(void)
+{
+    if (arena != nullptr) {
+        fprintf(stderr, "framebuffer: slot memory claimed twice (bug)\n");
+        return false;
+    }
+    size_t size = arena_size_wanted();
+    if (size < HEADER + ALIGN || (arena = malloc(size)) == nullptr) {
+        fprintf(stderr, "framebuffer: no heap left for slot memory (%zu bytes); uploads will fail\n",
+                size);
+        return false;
+    }
+    arena_size = size;
+    *at(0) = (Header){ .size = size, .owner = nullptr };
+    printf("framebuffer: slot memory %zu bytes\n", size - HEADER);
+    return true;
+}
+
+void slot_memory_release(void)
+{
+    if (arena == nullptr)
+        return;
+    merge_following(0);
+    if (at(0)->owner != nullptr || at(0)->size != arena_size) {
+        fprintf(stderr, "framebuffer: slot memory released while blocks are held (bug); kept\n");
+        return;
+    }
+    free(arena);
+    arena = nullptr;
+    arena_size = 0;
 }
 
 bool slot_alloc(void **owner, size_t size)
@@ -31,33 +115,93 @@ bool slot_alloc(void **owner, size_t size)
         fprintf(stderr, "framebuffer: slot_alloc of 0 bytes\n");
         return false;
     }
-    if (FORTUNA_SLOT_BUDGET > 0 && size > (size_t)FORTUNA_SLOT_BUDGET - used) {
-        fprintf(stderr, "framebuffer: slot memory full: %zu bytes asked, %zu of %zu free\n",
-                size, (size_t)FORTUNA_SLOT_BUDGET - used, (size_t)FORTUNA_SLOT_BUDGET);
+    if (arena == nullptr) {
+        fprintf(stderr, "framebuffer: no slot memory for a %zu-byte block\n", size);
         return false;
     }
-    Block *b = size <= SIZE_MAX - sizeof(Block) ? malloc(offsetof(Block, align) + size) : nullptr;
-    if (b == nullptr) {
-        fprintf(stderr, "framebuffer: out of memory for a %zu-byte slot block\n", size);
-        return false;
+    size_t need = size <= arena_size ? HEADER + round_up(size) : SIZE_MAX;
+    for (size_t offset = 0; offset < arena_size; offset += at(offset)->size) {
+        Header *h = at(offset);
+        if (h->owner != nullptr)
+            continue;
+        merge_following(offset);
+        if (h->size < need)
+            continue;
+        if (h->size - need >= HEADER + ALIGN) {   // split off the rest as a free chunk
+            *at(offset + need) = (Header){ .size = h->size - need, .owner = nullptr };
+            h->size = need;
+        }
+        h->owner = owner;
+        *owner = arena + offset + HEADER;
+        return true;
     }
-    b->size = size;
-    used += size;
-    *owner = &b->align;
-    return true;
+    fprintf(stderr, "framebuffer: slot memory full: %zu bytes asked, %zu free, largest gap %zu\n",
+            size, slot_available(), slot_largest_free());
+    return false;
 }
 
 void slot_free(void **owner)
 {
     if (*owner == nullptr)
         return;
-    Block *b = block_of(*owner);
-    used -= b->size;
-    free(b);
+    uint8_t *data = *owner;
+    if (arena == nullptr || data < arena + HEADER || data >= arena + arena_size ||
+        ((Header *)(data - HEADER))->owner != owner) {
+        fprintf(stderr, "framebuffer: slot_free of %p, not a block of this owner (bug)\n",
+                (void *)data);
+        return;
+    }
+    size_t offset = (size_t)(data - HEADER - arena);
+    at(offset)->owner = nullptr;
+    merge_following(offset);
     *owner = nullptr;
 }
 
-size_t slot_used(void)
+size_t slot_available(void)
 {
-    return used;
+    size_t total = 0;
+    for (size_t offset = 0; offset < arena_size; offset += at(offset)->size) {
+        if (at(offset)->owner == nullptr) {
+            merge_following(offset);
+            total += at(offset)->size - HEADER;
+        }
+    }
+    return total;
+}
+
+size_t slot_largest_free(void)
+{
+    size_t largest = 0;
+    for (size_t offset = 0; offset < arena_size; offset += at(offset)->size) {
+        if (at(offset)->owner == nullptr) {
+            merge_following(offset);
+            if (at(offset)->size - HEADER > largest)
+                largest = at(offset)->size - HEADER;
+        }
+    }
+    return largest;
+}
+
+void slot_defragment(void)
+{
+    if (arena == nullptr)
+        return;
+    size_t to = 0, moved = 0, moved_bytes = 0;
+    for (size_t from = 0; from < arena_size;) {
+        Header h = *at(from);   // a copy: moving may overwrite the original
+        if (h.owner != nullptr) {
+            if (from != to) {
+                memmove(arena + to, arena + from, h.size);
+                *h.owner = arena + to + HEADER;
+                moved++;
+                moved_bytes += h.size;
+            }
+            to += h.size;
+        }
+        from += h.size;
+    }
+    if (to < arena_size)
+        *at(to) = (Header){ .size = arena_size - to, .owner = nullptr };
+    printf("framebuffer: defragmented: %zu blocks moved (%zu bytes), %zu bytes free in one gap\n",
+           moved, moved_bytes, slot_largest_free());
 }

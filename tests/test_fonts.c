@@ -337,6 +337,26 @@ static uint32_t available_memory(void)
     return e.info.available_memory;
 }
 
+// 0xF4 moves an uploaded font's blocks: text still draws with it.
+static void test_defragment_moves_font(void)
+{
+    reset();
+    uint8_t filler[9 + 32 * 32 / 2] = { 'F', 'B', 1, 32, 0, 32, 0, 255, 0 };
+    size_t max = 7 + sizeof filler;
+    uint8_t *b = malloc(max);
+    send(b, fc_upload_image(b, max, 0, filler, sizeof filler));   // a block before the font
+    free(b);
+    upload_test_font(9);
+    const uint8_t *before = fonts_get(9)->glyphs;
+    uint8_t c[4];
+    send(c, fc_delete_image(c, sizeof c, 0));
+    send(c, fc_defragment(c, sizeof c));
+    const Font *f = fonts_get(9);
+    CHECK(f != nullptr && f->glyphs != before);   // it moved
+    text(5, 7, 9, 12, 3, "Ab", 2);
+    CHECK(test_glyph_at(2, 5, 7, 12, 3) && test_glyph_at(1, 5 + TW, 7, 12, 3));
+}
+
 static void test_split_upload(void)
 {
     reset();
@@ -672,6 +692,7 @@ int main(void)
     test_lookup_and_slicing();
     test_draw_char();
     test_text_command();
+    test_defragment_moves_font();
     test_split_upload();
     test_large_upload();
     test_slots();

@@ -3,6 +3,7 @@
 #include "dispatch.h"
 #include "events.h"
 #include "fonts/fonts.h"
+#include "framebuffer/slot_memory.h"
 #include "images/images.h"
 #include "input/input_core.h"
 #include "input_events.h"
@@ -22,6 +23,8 @@ bool comm_core_init(Framebuffer *fb)
     dispatch_reset(fb);
     images_delete_all();   // a card starts with empty slots
     fonts_delete_all();
+    slot_memory_release();
+    slot_memory_claim();   // logs if the heap is full; the card still draws
     return true;
 }
 

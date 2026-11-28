@@ -158,6 +158,8 @@
     { name: "Mouse pointer", opcode: 0xF2, fn: "fc_pointer",
       params: [{ name: "show", type: "bool", default: 1 }],
       doc: "Shows or hides the card's mouse pointer. It shows by default while a mouse is connected (always, on this page); hiding it lasts until shown again. It follows the mouse over the screen; the browser cursor hides while it shows." },
+    { name: "Defragment", opcode: 0xF4, fn: "fc_defragment", params: [],
+      doc: "Compacts the memory of uploaded images and fonts into one free block; slots keep their numbers. Compare available memory and largest free block in Info before and after." },
   ];
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };

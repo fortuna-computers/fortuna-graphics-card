@@ -223,6 +223,54 @@ static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
     return true;
 }
 
+// Fragments slot memory on purpose: three images in spare slots, the middle
+// one deleted, so the free memory is split. Defragment (0xF4) must join it:
+// the info query's largest free block then equals the available memory.
+// Nothing on screen changes.
+enum { FRAG_SIDE = 40, FRAG_FIRST_SLOT = 1000 };
+
+static bool memory_info(const Link *link, const char *label, FcInfo *info)
+{
+    uint8_t cmd[8];
+    int len = fc_info(cmd, sizeof cmd);
+    FcEvent ev;
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+        return false;
+    *info = ev.info;
+    printf("  %-18s available %lu, largest free block %lu bytes\n", label,
+           (unsigned long)info->available_memory, (unsigned long)info->largest_free_block);
+    return true;
+}
+
+static bool step_defragment(const Link *link)
+{
+    printf("\n== defragment (0xF4): three %dx%d images in slots %d-%d, the middle one deleted\n",
+           FRAG_SIDE, FRAG_SIDE, FRAG_FIRST_SLOT, FRAG_FIRST_SLOT + 2);
+    enum { PIXEL_BYTES = FRAG_SIDE * FRAG_SIDE / 2 };
+    uint8_t fvb[9 + PIXEL_BYTES] = { 'F', 'B', 1, FRAG_SIDE, 0, FRAG_SIDE, 0, 255, 0 };
+    memset(fvb + 9, 0x77, PIXEL_BYTES);
+    uint8_t cmd[sizeof fvb + 16];
+    for (uint16_t slot = FRAG_FIRST_SLOT; slot < FRAG_FIRST_SLOT + 3; slot++) {
+        int len = fc_delete_image(cmd, sizeof cmd, slot);   // left over from an aborted run
+        len += fc_upload_image(cmd + len, sizeof cmd - (size_t)len, slot, fvb, sizeof fvb);
+        if (!send_commands(link, cmd, (size_t)len))
+            return false;
+    }
+    FcInfo before, after;
+    int len = fc_delete_image(cmd, sizeof cmd, FRAG_FIRST_SLOT + 1);
+    if (!send_commands(link, cmd, (size_t)len) || !memory_info(link, "fragmented:", &before))
+        return false;
+    len = fc_defragment(cmd, sizeof cmd);
+    if (!send_commands(link, cmd, (size_t)len) || !memory_info(link, "defragmented:", &after))
+        return false;
+    printf("  %s\n", after.largest_free_block == after.available_memory
+                          ? "ok: the free memory is one block"
+                          : "WRONG: the free memory is still split");
+    len = fc_delete_image(cmd, sizeof cmd, FRAG_FIRST_SLOT);
+    len += fc_delete_image(cmd + len, sizeof cmd - (size_t)len, FRAG_FIRST_SLOT + 2);
+    return send_commands(link, cmd, (size_t)len);
+}
+
 // Reads back the mode with the info query, so a rejected switch shows.
 static bool switch_mode(const Link *link, FcMode mode, FcResolution resolution)
 {
@@ -492,7 +540,8 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    if (!step_picture(link) || !step_info(link) || !step_scroll(link))
+    if (!step_picture(link) || !step_info(link) || !step_defragment(link) ||
+        !step_scroll(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;

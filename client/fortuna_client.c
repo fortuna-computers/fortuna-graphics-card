@@ -267,6 +267,11 @@ int fc_pointer(uint8_t *buf, size_t max, bool show)
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
 }
 
+int fc_defragment(uint8_t *buf, size_t max)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0xF4 }, 1);
+}
+
 // Length of a UTF-8 sequence from its first byte (an invalid one counts as
 // a single byte and decodes to U+FFFD).
 static size_t utf8_length(uint8_t first)

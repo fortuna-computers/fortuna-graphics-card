@@ -3,7 +3,7 @@
 // The emulators report fixed numbers shaped like a Pico 2, so tests stay
 // deterministic and hosts see what a card would send: memory as in the
 // starting mode (640x480, single buffer), whatever mode runs now, minus the
-// uploaded images. Slot memory has the same budget, so an upload that would
+// uploaded images and fonts (the slot memory arena's free bytes). Slot memory has the same budget, so an upload that would
 // not fit on a Pico 2 fails here too.
 #include "sysinfo/sysinfo.h"
 
@@ -23,8 +23,8 @@ void sysinfo_get(SysInfo *info)
 {
     *info = (SysInfo){
         .total_memory = PICO2_RAM,
-        .available_memory = (uint32_t)(EMULATED_FREE - slot_used()),
-        .largest_free_block = (uint32_t)(EMULATED_FREE - slot_used()),
+        .available_memory = (uint32_t)slot_available(),
+        .largest_free_block = (uint32_t)slot_largest_free(),
         .resolutions_single = output_resolutions(),
         .resolutions_double = output_resolutions(),   // like the Pico 2
         .keyboard_connected = input_keyboard_is_connected(),

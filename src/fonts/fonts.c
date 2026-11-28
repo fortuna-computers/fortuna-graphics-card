@@ -15,8 +15,8 @@ static const Font *const builtin[FONT_BUILTIN_SLOTS] = {
 
 // An uploaded font: its ranges and glyphs live in two slot memory blocks,
 // owned by these pointers (slot_memory.h); `font` points into them and is
-// valid while `glyphs` is not null. (Defragmentation, task 6.8, must point
-// `font` at the moved blocks again.)
+// valid while `glyphs` is not null. Defragmentation moves the blocks, so
+// fonts_get points `font` at them again before handing it out.
 typedef struct {
     Font font;
     void *ranges;
@@ -29,9 +29,12 @@ const Font *fonts_get(uint16_t slot)
 {
     if (slot < FONT_BUILTIN_SLOTS)
         return builtin[slot];
-    if (slot < FONT_SLOTS && uploaded[slot - FONT_BUILTIN_SLOTS].glyphs != nullptr)
-        return &uploaded[slot - FONT_BUILTIN_SLOTS].font;
-    return nullptr;
+    if (slot >= FONT_SLOTS || uploaded[slot - FONT_BUILTIN_SLOTS].glyphs == nullptr)
+        return nullptr;
+    Uploaded *u = &uploaded[slot - FONT_BUILTIN_SLOTS];
+    u->font.ranges = u->ranges;
+    u->font.glyphs = u->glyphs;
+    return &u->font;
 }
 
 static void free_uploaded(Uploaded *u)

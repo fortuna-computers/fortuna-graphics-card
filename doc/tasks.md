@@ -67,7 +67,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 6.5 Double buffering with swap at VSync
 - [x] 6.6 Scroll, vertical and horizontal
 - [x] 6.7 FPS overlay
-- [ ] 6.8 Defragmentation of slot memory
+- [x] 6.8 Defragmentation of slot memory
 
 ### 7. Fonts — [requirements](modules/fonts.md)
 
