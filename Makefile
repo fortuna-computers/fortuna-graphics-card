@@ -8,7 +8,8 @@
 #                     (look at them before committing)
 #   make run          start the SDL visual emulator: black screen, waits on
 #                     TCP port 5550, prints each command it runs
-#                     (SDL_ARGS="--port N --spi-hz HZ --no-spi-limit --quiet")
+#                     (SDL_ARGS="--port N --spi-hz HZ --no-spi-limit --quiet
+#                      --bell --scale S --screenshot-dir DIR")
 #   make skeleton     send the skeleton picture to the running emulator
 #                     (second terminal; HOST_ARGS="--tcp otherhost:5550")
 #   make bear         write compile_commands.json (for clangd) in the root

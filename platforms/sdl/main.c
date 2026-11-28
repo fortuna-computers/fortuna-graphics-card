@@ -5,15 +5,19 @@
 // Prints every command it runs unless --quiet. Runs at about the Pico's
 // speed: SPI at --spi-hz (default 1.2 MHz, the advertised maximum) and drawing time
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
-// audible bell once at start, to check the sound.
+// audible bell once at start, to check the sound. --scale sets the window
+// size (default 2 = 1280x960, fractional allowed); Ctrl+Shift+F12 saves a
+// screenshot in --screenshot-dir (default: the current directory).
 //
 //   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] [--bell]
+//               [--scale S] [--screenshot-dir DIR]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
 #include "output/output.h"
+#include "output_sdl.h"
 
 #include <SDL3/SDL.h>
 
@@ -38,6 +42,8 @@ static bool parse_args(int argc, char **argv)
     bool timing = true;
     uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
     bool trace = true;
+    float scale = OUTPUT_SDL_DEFAULT_SCALE;
+    const char *screenshot_dir = ".";
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-spi-limit") == 0) {
             timing = false;
@@ -53,6 +59,17 @@ static bool parse_args(int argc, char **argv)
                 return false;
             }
             spi_hz = (uint32_t)n;
+        } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
+            char *end;
+            float n = strtof(argv[++i], &end);
+            if (*end != '\0' || !(n >= OUTPUT_SDL_MIN_SCALE && n <= OUTPUT_SDL_MAX_SCALE)) {
+                fprintf(stderr, "fortuna: bad scale '%s' (%g..%g)\n", argv[i],
+                        (double)OUTPUT_SDL_MIN_SCALE, (double)OUTPUT_SDL_MAX_SCALE);
+                return false;
+            }
+            scale = n;
+        } else if (strcmp(argv[i], "--screenshot-dir") == 0 && i + 1 < argc) {
+            screenshot_dir = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             char *end;
             long n = strtol(argv[++i], &end, 10);
@@ -63,11 +80,13 @@ static bool parse_args(int argc, char **argv)
             port = (uint16_t)n;
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] "
-                            "[--bell]\n");
+                            "[--bell]\n"
+                            "                   [--scale S] [--screenshot-dir DIR]\n");
             return false;
         }
     }
     comm_sdl_configure(port, timing, spi_hz);
+    output_sdl_configure(scale, screenshot_dir);
     dispatch_set_trace(trace);
     return true;
 }

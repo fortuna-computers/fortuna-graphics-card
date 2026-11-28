@@ -1,7 +1,6 @@
 # Open questions
 
 - **Terminal ANSI colors → palette.** The palette is now the fortuna-vga DAC order (not ANSI order) and has no grays, so ANSI colors can't map directly as `terminal.md` says. Provisional: a table like fortuna-vga's `ansi_colors` (dark gray → sky blue, light gray → white), to be decided in task 9. Lives in: nowhere yet (task 9).
-- **WebAssembly output.** Provisional: plain `<canvas>` via `EM_JS` + `putImageData`, no SDL3 Emscripten port (no extra download, small). Revisit when wasm input/threads arrive (tasks 3.7, 11.3). Lives in: `src/output/wasm/output_wasm.c`, `platforms/wasm/shell.html`.
 - **Visual emulator on Windows: untested.** The Winsock branch in `comm_sdl.c` (`#ifdef _WIN32`) has never been compiled (no MinGW/MSVC here). Check it the first time someone builds on Windows, then remove this entry. Lives in: `src/comm/sdl/comm_sdl.c`, `platforms/sdl/CMakeLists.txt` (ws2_32).
 - **Mode switch to terminal before task 9.** Provisional: rejected (logged), the card keeps its mode. Lives in: `src/comm/commands.c` (`cmd_mode_switch`), `tests/test_modes.c`.
 - **Resolution capabilities in the info query.** Provisional: Pico 2 and emulators report all three resolutions for single and double buffer (640x480 double = 300 KB fits in 520 KB with nothing uploaded); a switch that no longer fits is rejected. Revisit once uploads use memory (tasks 7, 8): maybe compute from free memory. The emulators' memory numbers stay those of 640x480 single in every mode. Lives in: `src/sysinfo/`.

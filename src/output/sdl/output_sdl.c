@@ -1,5 +1,5 @@
-// Output for the visual emulator: an SDL3 window at scale 2, resizable with
-// the aspect ratio kept. Presents in step with the monitor (no tearing); on
+// Output for the visual emulator: an SDL3 window at scale 2 (or the scale
+// given to output_sdl_configure), resizable with the aspect ratio kept. Presents in step with the monitor (no tearing); on
 // a ~60 Hz monitor that sets the pace, otherwise its own 60 Hz timer does. Runs on the main
 // thread (Core 1); each output_frame is one VSync. Every mode is shown on a
 // 640x480 screen, like the VGA: 640x240 and 320x240 pixels come out taller
@@ -10,9 +10,13 @@
 //
 // The mouse pointer is drawn on top of the framebuffer (fb_screen_to_rgb).
 //
+// Ctrl+Shift+F12 saves the shown framebuffer (no pointer) as a PNG at its
+// own resolution: fortuna-YYYYMMDD-HHMMSS.png in the screenshot directory.
+//
 // The bell is a square wave through SDL audio; with no audio device the
 // emulator runs silent (logged once at start).
 #include "output/output.h"
+#include "output_sdl.h"
 
 #include "framebuffer/palette.h"
 
@@ -21,7 +25,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480, WINDOW_SCALE = 2 };
+#include "stb_image_write.h"
+
+enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480 };
 static const Uint64 FRAME_NS = SDL_NS_PER_SECOND / 60;
 
 static Framebuffer *shown;
@@ -32,6 +38,9 @@ static uint8_t *rgba;          // framebuffer converted for the texture, sized f
 static Uint64 next_frame_ns;
 static bool paced_by_display;  // vsync on a ~60 Hz monitor: no timer needed
 static SDL_AtomicInt vsyncs;
+
+static float window_scale = OUTPUT_SDL_DEFAULT_SCALE;
+static const char *screenshot_dir = ".";
 
 enum { BELL_RATE = 48000, BELL_HZ = 880, BELL_MS = 100 };
 static SDL_AudioStream *bell_stream;   // null without audio
@@ -111,6 +120,12 @@ void output_bell(void)
     SDL_PutAudioStreamData(bell_stream, bell_wave, sizeof bell_wave);
 }
 
+void output_sdl_configure(float scale, const char *dir)
+{
+    window_scale = scale;
+    screenshot_dir = dir;
+}
+
 bool output_start(Framebuffer *fb)
 {
     shown = fb;
@@ -120,11 +135,12 @@ bool output_start(Framebuffer *fb)
         fprintf(stderr, "output: SDL_Init failed: %s\n", SDL_GetError());
         return false;
     }
-    if (!SDL_CreateWindowAndRenderer("Fortuna", SCREEN_WIDTH * WINDOW_SCALE,
-                                     SCREEN_HEIGHT * WINDOW_SCALE, SDL_WINDOW_RESIZABLE, &window,
+    int width = (int)SDL_roundf(SCREEN_WIDTH * window_scale);
+    int height = (int)SDL_roundf(SCREEN_HEIGHT * window_scale);
+    if (!SDL_CreateWindowAndRenderer("Fortuna", width, height, SDL_WINDOW_RESIZABLE, &window,
                                      &renderer)) {
-        fprintf(stderr, "output: cannot create %dx%d window: %s\n", SCREEN_WIDTH * WINDOW_SCALE,
-                SCREEN_HEIGHT * WINDOW_SCALE, SDL_GetError());
+        fprintf(stderr, "output: cannot create %dx%d window: %s\n", width, height,
+                SDL_GetError());
         output_stop();
         return false;
     }
@@ -215,14 +231,74 @@ static void wait_next_frame(void)
         next_frame_ns = now; // fell behind: don't try to catch up
 }
 
+// Path of a new screenshot: timestamped, with -2, -3... if a file of that
+// name exists (two shots in one second). Returns false if none is free.
+static bool screenshot_path(char *path, size_t size)
+{
+    SDL_Time now;
+    SDL_DateTime t;
+    if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &t, true)) {
+        fprintf(stderr, "output: screenshot: no clock: %s\n", SDL_GetError());
+        return false;
+    }
+    for (int n = 1; n < 100; n++) {
+        char suffix[8] = "";
+        if (n > 1)
+            snprintf(suffix, sizeof suffix, "-%d", n);
+        int len = snprintf(path, size, "%s/fortuna-%04d%02d%02d-%02d%02d%02d%s.png",
+                           screenshot_dir, t.year, t.month, t.day, t.hour, t.minute, t.second,
+                           suffix);
+        if (len < 0 || (size_t)len >= size) {
+            fprintf(stderr, "output: screenshot: directory name too long: %s\n",
+                    screenshot_dir);
+            return false;
+        }
+        if (!SDL_GetPathInfo(path, nullptr))
+            return true;
+    }
+    fprintf(stderr, "output: screenshot: no free file name in %s\n", screenshot_dir);
+    return false;
+}
+
+// Between two frames, on the output's thread: the mode can't change under
+// it. In single buffer mode Core 0 may be drawing, like on the real screen.
+static void save_screenshot(void)
+{
+    char path[4096];
+    if (!screenshot_path(path, sizeof path))
+        return;
+    int w = shown->width;
+    int h = shown->height;
+    uint8_t *rgb = malloc((size_t)w * (size_t)h * 3);
+    if (rgb == nullptr) {
+        fprintf(stderr, "output: screenshot: out of memory\n");
+        return;
+    }
+    fb_shown_to_rgb(shown, rgb, 3);
+    if (stbi_write_png(path, w, h, 3, rgb, w * 3))
+        printf("output: screenshot %dx%d saved to %s\n", w, h, path);
+    else
+        fprintf(stderr, "output: screenshot: cannot write %s\n", path);
+    free(rgb);
+}
+
+static bool is_screenshot_key(const SDL_KeyboardEvent *key)
+{
+    return key->key == SDLK_F12 && !key->repeat && (key->mod & SDL_KMOD_CTRL) &&
+           (key->mod & SDL_KMOD_SHIFT);
+}
+
 bool output_frame(void)
 {
     SDL_Event event;
-    while (SDL_PollEvent(&event))
+    while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
             stop_mode_switches();
             return false;
         }
+        if (event.type == SDL_EVENT_KEY_DOWN && is_screenshot_key(&event.key))
+            save_screenshot();
+    }
 
     // VSync: a requested swap or mode switch takes effect before the frame
     // is shown.

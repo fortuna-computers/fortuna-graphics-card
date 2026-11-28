@@ -38,10 +38,10 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 3.1 Output interface: supported resolutions, start, VSync notification, bell
 - [x] 3.2 Pico 2 VGA: adapt Andre's existing implementation
 - [x] 3.3 Mouse pointer drawn on top of the framebuffer
-- [ ] 3.4 Visual emulator: SDL3 window, 60 Hz timer, scale parameter, aspect-preserving resize
-- [ ] 3.5 Visual emulator screenshot (Ctrl+Shift+F12)
-- [ ] 3.6 Test emulator: PNG and hex-text capture
-- [ ] 3.7 WebAssembly output
+- [x] 3.4 Visual emulator: SDL3 window, 60 Hz timer, scale parameter, aspect-preserving resize
+- [x] 3.5 Visual emulator screenshot (Ctrl+Shift+F12)
+- [x] 3.6 Test emulator: PNG and hex-text capture
+- [x] 3.7 WebAssembly output
 - [x] 3.8 Buzzer driving for the audible bell
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
