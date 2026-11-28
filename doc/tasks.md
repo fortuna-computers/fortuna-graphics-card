@@ -25,9 +25,9 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 ### 2. Input — [requirements](modules/input.md)
 
 - [x] 2.1 Standard event structure (keyboard, mouse button, mouse motion)
-- [ ] 2.2 Pico 2: TinyUSB host through USB hub, keyboard and mouse
+- [x] 2.2 Pico 2: TinyUSB host through USB hub, keyboard and mouse
 - [x] 2.3 Hot-plug and connected bits
-- [ ] 2.4 Keyboard LEDs
+- [x] 2.4 Keyboard LEDs
 - [ ] 2.5 Key repeat (terminal mode only)
 - [x] 2.6 Mouse pointer movement, kept on screen
 - [ ] 2.7 Keyboard layout tables and dead keys
