@@ -1,6 +1,7 @@
 // Walking-skeleton test: the test picture lands in the framebuffer, pixel
 // packing is right, and the test emulator can capture PNG and hex text.
 #include "check.h"
+#include "reference.h"
 
 #include "framebuffer/framebuffer.h"
 #include "output/output.h"
@@ -67,6 +68,7 @@ static void test_skeleton_picture(void)
     CHECK(fb_get_pixel(&fb, 639, 479) == 15);
     CHECK(fb_get_pixel(&fb, 10, 250) == 14);  // diagonal
     CHECK(fb_get_pixel(&fb, 300, 300) == 0);
+    CHECK(reference_match(&fb, "skeleton"));
 
     CHECK(output_start(&fb));
     CHECK(output_frame());
