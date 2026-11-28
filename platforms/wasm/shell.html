@@ -5,13 +5,158 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fortuna Graphics Card</title>
 <style>
-  body { margin: 0; background: #222; display: grid; place-items: center; min-height: 100vh; }
-  #screen { width: min(100vw, 133.33vh); aspect-ratio: 4 / 3; image-rendering: pixelated; background: #000; }
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; font-size: 15px; }
+  body { margin: 0; background: #222; color: #ddd; }
+  main { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; align-items: flex-start; }
+  #screen { flex: 1 1 480px; max-width: 960px; aspect-ratio: 4 / 3; image-rendering: pixelated; background: #000; }
+  aside { flex: 0 1 26rem; display: flex; flex-direction: column; gap: 1rem; min-width: 18rem; }
+  section { background: #2c2c2c; border-radius: 6px; padding: 0.75rem; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #999; margin: 0 0 0.5rem; }
+  label { display: block; margin: 0.4rem 0; }
+  label span { display: inline-block; min-width: 6rem; color: #aaa; }
+  input, select, button { font: inherit; }
+  input[type=number] { width: 7rem; }
+  input[type=text], select { width: 100%; box-sizing: border-box; }
+  button { margin-top: 0.5rem; padding: 0.3rem 1rem; }
+  .doc { color: #aaa; margin: 0.4rem 0; }
+  code, pre { font-family: ui-monospace, monospace; font-size: 0.9rem; }
+  #bytes { color: #8f8; word-break: break-all; }
+  #call { color: #aaa; }
+  #events { max-height: 22rem; overflow-y: auto; margin: 0; white-space: pre-wrap; }
 </style>
 </head>
 <body>
+<main>
 <canvas id="screen"></canvas>
+<aside>
+  <section>
+    <h2>UART (terminal)</h2>
+    <input type="text" disabled placeholder="Not available yet: the terminal comes with task 9">
+  </section>
+  <section>
+    <h2>SPI command</h2>
+    <select id="command"></select>
+    <p class="doc" id="doc"></p>
+    <div id="params"></div>
+    <p>Bytes: <code id="bytes"></code></p>
+    <p><code id="call"></code></p>
+    <button id="send" disabled>Send</button>
+  </section>
+  <section>
+    <h2>Log</h2>
+    <pre id="events"></pre>
+  </section>
+</aside>
+</main>
 <script>
+  // Commands the dropdown offers: one entry per command the card implements,
+  // added along with the command. The bytes come from the client library's
+  // builder (client/fortuna_client.h), called as fn(buf, max, ...params) like
+  // in C; each fn must also be listed in EXPORTED_FUNCTIONS (CMakeLists.txt).
+  // Param types: u8, u16, i16.
+  const COMMANDS = [
+    { name: "Info", opcode: 0x00, fn: "fc_info", params: [],
+      doc: "Asks for the card's information; the answer arrives as an info event." },
+  ];
+
+  const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767] };
+  const BUILD_MAX = 1024;   // largest command the page can assemble
+  const IDLE_CHUNK = 32;    // 0xFF bytes clocked per read while events are pending
+
+  const $ = (id) => document.getElementById(id);
+  const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+
+  function log(text) {
+    const events = $("events");
+    events.textContent += text.endsWith("\n") ? text : text + "\n";
+    events.scrollTop = events.scrollHeight;
+  }
+
+  // Feeds bytes received from the card to the event parser (page_events.c).
+  function feedEvents(bytes) {
+    const max = 4096;
+    const inp = Module._malloc(bytes.length), out = Module._malloc(max);
+    Module.HEAPU8.set(bytes, inp);
+    if (Module._page_events_feed(inp, bytes.length, out, max) > 0)
+      log(Module.UTF8ToString(out));
+    Module._free(inp);
+    Module._free(out);
+  }
+
+  // Clocks idle bytes while the card has events queued (its interrupt line).
+  function readEvents() {
+    const idle = new Uint8Array(IDLE_CHUNK).fill(0xFF);
+    while (Module._comm_wasm_irq())
+      feedEvents(Module.fortunaTransfer(idle));
+  }
+
+  function selected() {
+    return COMMANDS[$("command").selectedIndex];
+  }
+
+  function paramValues(cmd) {
+    return cmd.params.map((p) => Number($("param-" + p.name).value));
+  }
+
+  // Builds the selected command's bytes with the client library; returns
+  // null (and says why) if it can't.
+  function build() {
+    const cmd = selected();
+    const values = paramValues(cmd);
+    $("call").textContent = cmd.fn + "(buf, max" + values.map((v) => ", " + v).join("") + ")";
+    for (const [i, p] of cmd.params.entries()) {
+      const [lo, hi] = RANGES[p.type];
+      if (!Number.isInteger(values[i]) || values[i] < lo || values[i] > hi) {
+        $("bytes").textContent = p.name + " must be an integer from " + lo + " to " + hi;
+        return null;
+      }
+    }
+    const buf = Module._malloc(BUILD_MAX);
+    const n = Module["_" + cmd.fn](buf, BUILD_MAX, ...values);
+    const bytes = n < 0 ? null : Module.HEAPU8.slice(buf, buf + n);
+    Module._free(buf);
+    $("bytes").textContent = bytes ? hex(bytes) : "command larger than " + BUILD_MAX + " bytes";
+    return bytes;
+  }
+
+  function showCommand() {
+    const cmd = selected();
+    $("doc").textContent = cmd.doc;
+    const params = $("params");
+    params.replaceChildren();
+    for (const p of cmd.params) {
+      const [lo, hi] = RANGES[p.type];
+      const label = document.createElement("label");
+      label.innerHTML = "<span></span> <input type='number'>";
+      label.firstChild.textContent = p.name + " (" + p.type + ")";
+      const input = label.lastChild;
+      Object.assign(input, { id: "param-" + p.name, min: lo, max: hi, step: 1, value: p.default ?? 0 });
+      input.addEventListener("input", build);
+      params.append(label);
+    }
+    build();
+  }
+
+  function send() {
+    const bytes = build();
+    if (!bytes)
+      return;
+    log("sent " + selected().name + ": " + hex(bytes));
+    feedEvents(Module.fortunaTransfer(bytes));
+    readEvents();
+  }
+
+  function startPage() {
+    Module._page_events_init();
+    for (const cmd of COMMANDS)
+      $("command").add(new Option(cmd.name + " (0x" + cmd.opcode.toString(16).padStart(2, "0").toUpperCase() + ")"));
+    $("command").addEventListener("change", showCommand);
+    $("send").addEventListener("click", send);
+    $("send").disabled = false;
+    showCommand();
+    setInterval(readEvents, 50);   // events the card queues by itself (input, later)
+  }
+
   // The page plays the SPI host: fortunaTransfer(bytes) sends the bytes to the
   // card and returns the bytes it sent back (same count), like one SPI
   // transfer. Responses to a command arrive in a later transfer (send 0xFF).
@@ -26,6 +171,7 @@
       Module._free(rx);
       return reply;
     },
+    onRuntimeInitialized: startPage,
   };
 </script>
 {{{ SCRIPT }}}

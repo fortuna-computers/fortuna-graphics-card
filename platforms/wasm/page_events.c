@@ -1,0 +1,103 @@
+// Event decoding for the page (shell.html): the page feeds every byte it
+// receives from the card, and the client library's parser turns them into
+// events, returned as readable text. Keeps the event format in one place
+// (client/fortuna_client.c) instead of a second decoder in JavaScript.
+#include "fortuna_client.h"
+
+#include <emscripten.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+static FcParser parser;
+
+// Appends formatted text to out (capacity max, current length *len);
+// text that doesn't fit is cut off.
+[[gnu::format(printf, 4, 5)]]
+static void append(char *out, int max, int *len, const char *fmt, ...)
+{
+    if (*len >= max - 1)
+        return;
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(out + *len, (size_t)(max - *len), fmt, args);
+    va_end(args);
+    if (n > 0)
+        *len = n < max - *len ? *len + n : max - 1;
+}
+
+static const char *output_name(uint8_t type)
+{
+    switch (type) {
+    case FC_OUTPUT_VGA:      return "VGA";
+    case FC_OUTPUT_DVI:      return "DVI";
+    case FC_OUTPUT_EMULATOR: return "emulator";
+    default:                 return "unknown";
+    }
+}
+
+static void append_resolutions(char *out, int max, int *len, const char *label, uint8_t bits)
+{
+    append(out, max, len, "  %-20s", label);
+    if (bits == 0)
+        append(out, max, len, " none");
+    if (bits & FC_RES_640X480)
+        append(out, max, len, " 640x480");
+    if (bits & FC_RES_640X240)
+        append(out, max, len, " 640x240");
+    if (bits & FC_RES_320X240)
+        append(out, max, len, " 320x240");
+    append(out, max, len, "\n");
+}
+
+static void append_info(char *out, int max, int *len, const FcInfo *i)
+{
+    append(out, max, len, "info event\n");
+    append(out, max, len, "  protocol version     %u\n", i->protocol_version);
+    append(out, max, len, "  mode / resolution    %u / %u\n", i->mode, i->resolution);
+    append(out, max, len, "  total memory         %lu bytes\n", (unsigned long)i->total_memory);
+    append(out, max, len, "  available memory     %lu bytes\n", (unsigned long)i->available_memory);
+    append(out, max, len, "  largest free block   %lu bytes\n", (unsigned long)i->largest_free_block);
+    append_resolutions(out, max, len, "single buffer", i->resolutions_single);
+    append_resolutions(out, max, len, "double buffer", i->resolutions_double);
+    append(out, max, len, "  keyboard / mouse     %s / %s\n", i->keyboard_connected ? "yes" : "no",
+           i->mouse_connected ? "yes" : "no");
+    append(out, max, len, "  output               %s\n", output_name(i->output_type));
+    append(out, max, len, "  max SPI clock        %u MHz\n", i->max_spi_clock_mhz);
+}
+
+static void append_event(char *out, int max, int *len, const FcEvent *ev)
+{
+    switch (ev->type) {
+    case FC_EV_INFO:
+        append_info(out, max, len, &ev->info);
+        break;
+    case FC_EV_ECHO:
+        append(out, max, len, "echo event: 0x%02X\n", ev->echo);
+        break;
+    case FC_EV_ERROR:
+        append(out, max, len, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
+        break;
+    default:
+        append(out, max, len, "event of type %d (not decoded yet)\n", ev->type);
+        break;
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE void page_events_init(void)
+{
+    fc_parser_init(&parser);
+}
+
+// Feeds n received bytes; writes the events they complete into out as text
+// (NUL-terminated, cut off at max) and returns its length (0 = no event).
+EMSCRIPTEN_KEEPALIVE int page_events_feed(const uint8_t *bytes, int n, char *out, int max)
+{
+    int len = 0;
+    if (max > 0)
+        out[0] = '\0';
+    FcEvent ev;
+    for (int i = 0; i < n; i++)
+        if (fc_parser_feed(&parser, bytes[i], &ev))
+            append_event(out, max, &len, &ev);
+    return len;
+}
