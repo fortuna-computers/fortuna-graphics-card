@@ -80,8 +80,8 @@ void images_upload_begin(uint16_t slot, uint32_t size)
                 slot);
         up.state = UPLOAD_DRAIN;
     } else if (size < FVB_HEADER_SIZE) {
-        fprintf(stderr, "images: upload to slot %u rejected: %u bytes is shorter than an FVB header\n",
-                slot, size);
+        fprintf(stderr, "images: upload to slot %u rejected: %lu bytes is shorter than an FVB header\n",
+                slot, (unsigned long)size);
         up.state = UPLOAD_DRAIN;
     }
 }
@@ -101,8 +101,8 @@ static void start_pixels(void)
     size_t raw_size = fvb_raw_size(h.width, h.height);
     if (h.format == FVB_RAW && up.size - FVB_HEADER_SIZE != raw_size) {
         char why[96];
-        snprintf(why, sizeof why, "%ux%u raw needs %zu data bytes, file has %u", h.width,
-                 h.height, raw_size, up.size - FVB_HEADER_SIZE);
+        snprintf(why, sizeof why, "%ux%u raw needs %zu data bytes, file has %lu", h.width,
+                 h.height, raw_size, (unsigned long)(up.size - FVB_HEADER_SIZE));
         upload_fail(why);
         return;
     }

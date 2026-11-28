@@ -39,7 +39,7 @@ static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *par
     if (cmd->item_len > 0)
         printf(" (%u items)", get_u16(params));
     if (cmd->stream_len != nullptr)
-        printf(" (%u bytes follow)", cmd->stream_len(params));
+        printf(" (%lu bytes follow)", (unsigned long)cmd->stream_len(params));
     printf("\n");
 }
 
