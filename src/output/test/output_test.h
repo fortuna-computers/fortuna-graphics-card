@@ -2,7 +2,8 @@
 // count the bells.
 #pragma once
 
-// Write the framebuffer shown by output_start as a palette-colored PNG, or as
+// Write what the screen shows (the framebuffer given to output_start, its
+// shown buffer, with the mouse pointer on top) as a palette-colored PNG, or as
 // text (one hex digit per pixel, one line per row). Return false, after
 // logging the path, if the file cannot be written.
 bool output_test_save_png(const char *path);

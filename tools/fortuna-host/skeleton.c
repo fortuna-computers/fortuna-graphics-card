@@ -367,7 +367,65 @@ static bool step_buffered_animation(const Link *link, int seconds)
     return true;
 }
 
-bool skeleton_run(const Link *link, int animate_seconds)
+static void print_mouse_event(const FcEvent *ev)
+{
+    static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
+    if (ev->type == FC_EV_MOUSE_BUTTON) {
+        const FcMouseButton *b = &ev->mouse_button;
+        printf("  button %u (%s) %s at %u,%u\n", b->button, b->button < 5 ? names[b->button] : "?",
+               ev->pressed ? "pressed" : "released", b->x, b->y);
+    } else if (ev->type == FC_EV_MOUSE_MOTION) {
+        const FcMouseMotion *m = &ev->mouse_motion;
+        printf("  motion to %u,%u (moved %d,%d), buttons 0x%02X\n", m->x, m->y, m->dx, m->dy,
+               m->buttons);
+    } else if (ev->type == FC_EV_ERROR) {
+        fprintf(stderr, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
+    } else {
+        printf("  event of type %d\n", ev->type);
+    }
+}
+
+// Shows the pointer over the test picture, turns motion events on and
+// prints every mouse event for a while; then motion events go off again and
+// the pointer stays.
+static bool step_mouse(const Link *link, int seconds)
+{
+    printf("\n== mouse (0xF2 pointer, 0xF1 motion events): move and click for %d s\n", seconds);
+    if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480) || !step_picture(link))
+        return false;
+    uint8_t cmd[8];
+    int len = fc_pointer(cmd, sizeof cmd, true);
+    len += fc_motion_events(cmd + len, sizeof cmd - (size_t)len, true);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+
+    FcParser parser;
+    fc_parser_init(&parser);
+    uint8_t idle[READ_CHUNK];
+    uint8_t rx[READ_CHUNK];
+    memset(idle, 0xFF, sizeof idle);
+    long events = 0;
+    double end = now_seconds() + seconds;
+    while (now_seconds() < end) {
+        if (!link->transfer(idle, rx, sizeof idle))
+            return false;
+        FcEvent ev;
+        for (size_t i = 0; i < sizeof rx; i++)
+            if (fc_parser_feed(&parser, rx[i], &ev)) {
+                print_mouse_event(&ev);
+                events++;
+            }
+        pause_seconds(0.005);
+    }
+    printf("  %ld events\n", events);
+
+    len = fc_motion_events(cmd, sizeof cmd, false);
+    print_bytes("send:", cmd, (size_t)len);
+    return send_commands(link, cmd, (size_t)len);
+}
+
+bool skeleton_run(const Link *link, int animate_seconds, int mouse_seconds)
 {
     // The card keeps its mode between runs, and the previous run ended in
     // double buffer, where drawing goes to the hidden back buffer.
@@ -380,5 +438,7 @@ bool skeleton_run(const Link *link, int animate_seconds)
         return false;
     if (!step_modes(link))
         return false;
-    return animate_seconds <= 0 || step_buffered_animation(link, animate_seconds);
+    if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
+        return false;
+    return mouse_seconds <= 0 || step_mouse(link, mouse_seconds);
 }

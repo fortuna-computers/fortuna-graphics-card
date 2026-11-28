@@ -1,0 +1,106 @@
+// Input for the visual emulator: the PC mouse over the window. The card's
+// pointer follows the OS cursor (window position converted to framebuffer
+// pixels); each motion's movement is the change from the previous position.
+// While the card shows its pointer, the OS cursor is hidden over the window.
+//
+// The output pumps SDL's events (output_frame, main thread); an event watch
+// picks the mouse events out as they arrive, on the same thread, so input and
+// output stay independent. A PC always has a mouse: connected from the start.
+#include "input/input.h"
+#include "input/input_core.h"
+
+#include "framebuffer/pointer.h"
+
+#include <SDL3/SDL.h>
+
+#include <stdio.h>
+
+enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480 };   // the output's logical size
+
+static Framebuffer *pointer_fb;
+static uint8_t held;          // INPUT_BUTTON_* bits
+static bool cursor_hidden;
+
+static int button_bit(Uint8 sdl_button)
+{
+    switch (sdl_button) {
+    case SDL_BUTTON_LEFT:   return 1 << INPUT_BUTTON_LEFT;
+    case SDL_BUTTON_RIGHT:  return 1 << INPUT_BUTTON_RIGHT;
+    case SDL_BUTTON_MIDDLE: return 1 << INPUT_BUTTON_MIDDLE;
+    default:                return 0;
+    }
+}
+
+// Window coordinates -> framebuffer pixels, through the output's letterboxed
+// 640x480 logical presentation. Outside the picture the pointer stops at the
+// edge (input core).
+static void move_to(SDL_WindowID window_id, float wx, float wy)
+{
+    SDL_Renderer *renderer = SDL_GetRenderer(SDL_GetWindowFromID(window_id));
+    float lx, ly;
+    if (renderer == nullptr || !SDL_RenderCoordinatesFromWindow(renderer, wx, wy, &lx, &ly))
+        return;
+    int x = (int)SDL_floorf(lx * (float)pointer_fb->width / SCREEN_WIDTH);
+    int y = (int)SDL_floorf(ly * (float)pointer_fb->height / SCREEN_HEIGHT);
+    int dx = SDL_clamp(x - pointer_fb->pointer.x, INT16_MIN, INT16_MAX);
+    int dy = SDL_clamp(y - pointer_fb->pointer.y, INT16_MIN, INT16_MAX);
+    if (dx != 0 || dy != 0)
+        input_mouse_report((int16_t)dx, (int16_t)dy, 0, held);
+}
+
+static bool SDLCALL watch(void *unused, SDL_Event *event)
+{
+    (void)unused;
+    switch (event->type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        move_to(event->motion.windowID, event->motion.x, event->motion.y);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        move_to(event->button.windowID, event->button.x, event->button.y);
+        int bit = button_bit(event->button.button);
+        held = (uint8_t)(event->button.down ? held | bit : held & ~bit);
+        input_mouse_report(0, 0, 0, held);
+        break;
+    }
+    case SDL_EVENT_MOUSE_WHEEL: {
+        int notches = event->wheel.integer_y;
+        if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+            notches = -notches;
+        if (notches != 0)
+            input_mouse_report(0, 0, (int8_t)SDL_clamp(notches, INT8_MIN, INT8_MAX), held);
+        break;
+    }
+    default:
+        break;
+    }
+    return true;
+}
+
+bool input_start(Framebuffer *fb)
+{
+    input_core_init(fb);
+    pointer_fb = fb;
+    held = 0;
+    cursor_hidden = false;
+    if (!SDL_AddEventWatch(watch, nullptr)) {
+        fprintf(stderr, "input: cannot watch SDL events: %s\n", SDL_GetError());
+        return false;
+    }
+    input_mouse_connected(true);
+    return true;
+}
+
+void input_poll(void)
+{
+    if (pointer_fb == nullptr)
+        return;
+    FbPointerFrame p = fb_pointer_frame(pointer_fb);
+    if (p.visible == cursor_hidden)
+        return;
+    cursor_hidden = p.visible;
+    if (cursor_hidden)
+        SDL_HideCursor();
+    else
+        SDL_ShowCursor();
+}

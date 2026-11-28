@@ -1,9 +1,11 @@
 // Pico 2 firmware: starts with a black screen on VGA. Core 1 runs the video
-// (started by output_start); core 0 runs the SPI commands.
+// and the USB input; core 0 runs the SPI commands.
 #include "comm/comm.h"
 #include "framebuffer/framebuffer.h"
+#include "input/input.h"
 #include "output/output.h"
 
+#include <pico/multicore.h>
 #include <pico/stdlib.h>
 #include <stdio.h>
 
@@ -19,13 +21,31 @@ static Framebuffer fb;
     }
 }
 
+// Core 1: the video interrupt and the USB host are installed on the core that
+// starts them, so both start here. Tells core 0 whether the video runs.
+static void core1_main(void)
+{
+    if (!output_start(&fb)) {
+        multicore_fifo_push_blocking(0);
+        return;
+    }
+    if (!input_start(&fb))
+        fprintf(stderr, "fortuna: running without USB input (see the message above)\n");
+    multicore_fifo_push_blocking(1);
+    for (;;) {
+        output_frame();
+        input_poll();
+    }
+}
+
 int main(void)
 {
     stdio_init_all();
 
     if (!fb_set_mode(&fb, FB_RES_640X480, false))
         fail("cannot allocate 640x480 framebuffer");
-    if (!output_start(&fb))
+    multicore_launch_core1(core1_main);
+    if (multicore_fifo_pop_blocking() == 0)
         fail("cannot start VGA output (see the message above)");
     if (!comm_init(&fb))
         fail("cannot start SPI communication (see the message above)");

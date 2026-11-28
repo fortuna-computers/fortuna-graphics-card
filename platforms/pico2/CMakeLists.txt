@@ -22,13 +22,18 @@ add_subdirectory(${FORTUNA_SRC} fortuna_src)
 
 set(FORTUNA_PICO_SOURCES main.c
     ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c
+    ${FORTUNA_SRC}/input/pico2/input_pico2.c
     ${FORTUNA_SRC}/comm/pico2/comm_pico2.c
     ${FORTUNA_SRC}/sysinfo/pico2/sysinfo_pico2.c)
 add_executable(fortuna ${FORTUNA_PICO_SOURCES})
-target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})
+# tusb_config.h for TinyUSB (USB host for keyboard and mouse) is next to input_pico2.c.
+target_include_directories(fortuna PRIVATE ${FORTUNA_SRC} ${FORTUNA_SRC}/input/pico2)
 target_link_libraries(fortuna PRIVATE
-    fortuna_framebuffer fortuna_comm
-    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq hardware_spi)
+    fortuna_framebuffer fortuna_comm fortuna_input
+    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq hardware_spi
+    tinyusb_host)
+# The pointer overlay runs in the video interrupt: pointer.c puts it in RAM.
+target_compile_definitions(fortuna_framebuffer PRIVATE FORTUNA_PICO=1)
 # The SDK's libraries are INTERFACE libraries: their sources compile inside
 # this target, so warnings go on our own source files, not the target.
 set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES
@@ -36,8 +41,11 @@ set_source_files_properties(${FORTUNA_PICO_SOURCES} PROPERTIES
 # pico_atomic's <stdatomic.h> wrapper uses #include_next (a GCC extension) and,
 # unlike the other SDK headers, isn't on the system include path, so
 # -Wpedantic flags it. Treat it as the system header it stands in for.
+# TinyUSB's headers aren't on the system include path either, and aren't
+# written for -Wpedantic.
 target_include_directories(fortuna SYSTEM PRIVATE
-    ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include)
+    ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include
+    ${PICO_SDK_PATH}/lib/tinyusb/src)
 
 foreach (program hsync vsync rgb640 rgb320)
     pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)

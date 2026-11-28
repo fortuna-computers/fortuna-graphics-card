@@ -4,6 +4,8 @@
 #include "dispatch.h"
 #include "draw_commands.h"
 #include "events.h"
+#include "framebuffer/pointer.h"
+#include "input_events.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
 
@@ -88,6 +90,19 @@ static void cmd_noop(Framebuffer *fb, const uint8_t *params)
     (void)params;
 }
 
+// 0xF1: any nonzero byte turns mouse-motion events on.
+static void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    input_events_set_motion(params[0] != 0);
+}
+
+// 0xF2: any nonzero byte shows the pointer.
+static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
+{
+    fb_pointer_show(fb, params[0] != 0);
+}
+
 // Indexed by opcode; a null run means not implemented.
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info },
@@ -105,6 +120,8 @@ static const Command commands[256] = {
     [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
+    [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xFF] = { .name = "no-op", .run = cmd_noop },
 };
 

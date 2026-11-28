@@ -1,5 +1,6 @@
 // Output for the test emulator: headless, nothing is shown; the test captures
-// the framebuffer on screen with output_test_save_png / output_test_save_hex.
+// what the screen would show (the shown buffer with the mouse pointer on top)
+// with output_test_save_png / output_test_save_hex.
 // Single-threaded, so a mode switch happens at once, and each output_frame
 // call is one VSync. The bell only counts its calls.
 #include "output/output.h"
@@ -9,6 +10,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "stb_image_write.h"
 
@@ -70,7 +72,7 @@ bool output_test_save_png(const char *path)
         fprintf(stderr, "output_test: out of memory writing %s\n", path);
         return false;
     }
-    fb_shown_to_rgb(shown, rgb, 3);
+    fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgb, 3);
     bool ok = stbi_write_png(path, w, h, 3, rgb, w * 3) != 0;
     free(rgb);
     if (!ok)
@@ -86,9 +88,13 @@ bool output_test_save_hex(const char *path)
         return false;
     }
     const uint8_t *pixels = fb_shown(shown);
+    FbPointerFrame pointer = fb_pointer_frame(shown);
+    uint8_t row[FB_MAX_STRIDE];
     for (int y = 0; y < shown->height; y++) {
+        memcpy(row, &pixels[y * shown->stride], (size_t)shown->stride);
+        fb_pointer_overlay_row(shown, pointer, y, row);
         for (int x = 0; x < shown->width; x++) {
-            uint8_t byte = pixels[y * shown->stride + x / 2];
+            uint8_t byte = row[x / 2];
             fputc("0123456789abcdef"[x % 2 == 0 ? byte >> 4 : byte & 0x0F], file);
         }
         fputc('\n', file);

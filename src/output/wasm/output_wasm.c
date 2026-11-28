@@ -1,5 +1,5 @@
 // Output for the WebAssembly build: converts the framebuffer on screen to
-// RGBA and hands it to the page, which draws it on <canvas id="screen">
+// RGBA, with the mouse pointer on top, and hands it to the page, which draws it on <canvas id="screen">
 // (stretched to 4:3 by the page's CSS, so 640x240 looks like the VGA).
 // The browser drives the frame rate (requestAnimationFrame): each frame is
 // one VSync, and output_frame does not wait. Single-threaded, so a mode
@@ -76,7 +76,7 @@ bool output_frame(void)
 {
     vsyncs++;
     fb_vsync(shown);
-    fb_shown_to_rgb(shown, rgba, 4);
+    fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
     js_present(rgba, shown->width, shown->height);
     return true;
 }

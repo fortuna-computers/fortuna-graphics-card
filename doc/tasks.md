@@ -29,7 +29,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 2.3 Hot-plug and connected bits
 - [ ] 2.4 Keyboard LEDs
 - [ ] 2.5 Key repeat (terminal mode only)
-- [ ] 2.6 Mouse pointer movement, kept on screen
+- [x] 2.6 Mouse pointer movement, kept on screen
 - [ ] 2.7 Keyboard layout tables and dead keys
 - [ ] 2.8 SDL3 input in the visual emulator; emulated input in the test emulator
 
@@ -37,7 +37,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 - [x] 3.1 Output interface: supported resolutions, start, VSync notification, bell
 - [x] 3.2 Pico 2 VGA: adapt Andre's existing implementation
-- [ ] 3.3 Mouse pointer drawn on top of the framebuffer
+- [x] 3.3 Mouse pointer drawn on top of the framebuffer
 - [ ] 3.4 Visual emulator: SDL3 window, 60 Hz timer, scale parameter, aspect-preserving resize
 - [ ] 3.5 Visual emulator screenshot (Ctrl+Shift+F12)
 - [ ] 3.6 Test emulator: PNG and hex-text capture

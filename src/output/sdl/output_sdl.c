@@ -8,6 +8,8 @@
 // A mode switch asked for by the Core 0 thread is carried out here, between
 // two frames, while that thread waits.
 //
+// The mouse pointer is drawn on top of the framebuffer (fb_screen_to_rgb).
+//
 // The bell is a square wave through SDL audio; with no audio device the
 // emulator runs silent (logged once at start).
 #include "output/output.h"
@@ -194,7 +196,7 @@ static void stop_mode_switches(void)
 
 static void upload_framebuffer(void)
 {
-    fb_shown_to_rgb(shown, rgba, 4);
+    fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
     if (!SDL_UpdateTexture(texture, nullptr, rgba, shown->width * 4))
         fprintf(stderr, "output: cannot update texture: %s\n", SDL_GetError());
 }

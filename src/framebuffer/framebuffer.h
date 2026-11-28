@@ -25,6 +25,9 @@
 #error "Only FORTUNA_BPP=4 is supported"
 #endif
 
+// Largest framebuffer: fb_init and every mode fit in it.
+enum { FB_MAX_WIDTH = 640, FB_MAX_HEIGHT = 480, FB_MAX_STRIDE = FB_MAX_WIDTH / 2 };
+
 // Same numbers as the resolution bits of the protocol's mode switch (0x01).
 typedef enum {
     FB_RES_640X480 = 0,
@@ -33,6 +36,16 @@ typedef enum {
     FB_RES_COUNT,
     FB_RES_CUSTOM = -1,   // an fb_init size
 } FbResolution;
+
+// Mouse pointer (pointer.h). The output draws it on top of the shown buffer;
+// it is never written into the pixels. x and y (the pointer's tip, always
+// inside the framebuffer) are written and read only on Core 1 (input and
+// output); visible is set by Core 0 (command 0xF2).
+typedef struct {
+    int16_t x;
+    int16_t y;
+    atomic_bool visible;
+} FbPointer;
 
 typedef struct {
     int16_t width;
@@ -43,6 +56,7 @@ typedef struct {
     int shown;            // index of the buffer on screen
     FbResolution resolution;
     atomic_bool swap_pending;
+    FbPointer pointer;    // centred by fb_init / fb_set_mode; visibility kept
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.

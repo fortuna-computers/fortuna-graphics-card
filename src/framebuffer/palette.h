@@ -7,6 +7,7 @@
 #pragma once
 
 #include "framebuffer.h"
+#include "pointer.h"
 
 #include <stdint.h>
 
@@ -20,3 +21,7 @@ extern const uint32_t fb_palette[16];
 // fb_shown_to_rgb the one on screen. They differ only with double buffering.
 void fb_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);
 void fb_shown_to_rgb(const Framebuffer *fb, uint8_t *out, int channels);
+
+// What the screen shows: the shown buffer with the pointer on top (as
+// fb_pointer_frame took it).
+void fb_screen_to_rgb(const Framebuffer *fb, FbPointerFrame pointer, uint8_t *out, int channels);

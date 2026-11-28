@@ -3,6 +3,7 @@
 
 add_library(fortuna_test_emulator STATIC
     ${FORTUNA_SRC}/output/test/output_test.c
+    ${FORTUNA_SRC}/input/test/input_test.c
     ${FORTUNA_SRC}/comm/direct/comm_direct.c
     ${FORTUNA_SRC}/comm/test/comm_test.c
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)

@@ -1,5 +1,5 @@
 // Output for the Pico 2: VGA on the fortuna-vga circuit, ported from
-// fortuna-vga/firmware/vga (no pointer or FPS overlay yet). The signal is
+// fortuna-vga/firmware/vga (no FPS overlay yet). The signal is
 // always 640x480@60; 640x240 sends each framebuffer row twice, and 320x240
 // also doubles each pixel (the rgb320 program holds it twice as long).
 //
@@ -10,11 +10,19 @@
 // read address from next_line_address and restarts it. The end-of-line
 // interrupt sets next_line_address to the line after the one being sent.
 //
-// Core 1 owns the video: output_start launches it, the DMA interrupt is
-// installed there so drawing on core 0 never delays a line, and mode switches
-// run there between frames. The bell (GP11, active low) is driven from
-// core 0's timer.
+// Mouse pointer: for each screen line the pointer crosses, the interrupt
+// copies the framebuffer row into one of two line buffers (one is being sent
+// while the other is prepared), draws the pointer on the copy and sends that
+// instead. So the pointer always sits on the live framebuffer, with nothing
+// to go stale. Its position is taken once per frame, so it never tears.
+//
+// Core 1 owns the video: output_start runs there (platforms/pico2/main.c),
+// so the DMA interrupt is installed there and drawing on core 0 never delays
+// a line; mode switches run there between frames (output_frame). The bell
+// (GP11, active low) is driven from core 0's timer.
 #include "output/output.h"
+
+#include "framebuffer/pointer.h"
 
 #include <hardware/clocks.h>
 #include <hardware/dma.h>
@@ -22,7 +30,6 @@
 #include <hardware/irq.h>
 #include <hardware/pio.h>
 #include <hardware/sync.h>
-#include <pico/multicore.h>
 #include <pico/stdlib.h>
 #include <stdio.h>
 
@@ -60,6 +67,9 @@ static int current_line;                // screen line DMA channel 0 is sending
 static const uint8_t *frame_pixels;     // buffer the frame being sent comes from
 static bool flip_at_vsync;              // the frame being sent comes from the other buffer
 static volatile uint32_t vsyncs;        // bumped as vertical blanking starts
+static FbPointerFrame frame_pointer;    // the pointer as the frame being sent shows it
+static uint32_t line_buffers[2][FB_MAX_STRIDE / 4];   // rows with the pointer drawn on
+static int line_buffer;                 // the one prepared last
 
 // Mode switch handed from core 0 to core 1.
 static volatile bool mode_pending;
@@ -67,10 +77,21 @@ static FbResolution mode_resolution;
 static bool mode_double;
 static bool mode_ok;
 
-static const void *line_address(const uint8_t *pixels, int line)
+// The row for a screen line, or a copy of it with the pointer drawn on (about 2 us of work in the
+// interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
+static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int line)
 {
     int row = fb->height == SCREEN_LINES ? line : line / 2;
-    return pixels + (size_t)row * (size_t)fb->stride;
+    const uint8_t *src = pixels + (size_t)row * (size_t)fb->stride;
+    if (!fb_pointer_on_row(frame_pointer, row))
+        return src;
+    line_buffer ^= 1;
+    uint32_t *dst = line_buffers[line_buffer];
+    const uint32_t *src32 = (const uint32_t *)src;
+    for (int i = fb->stride / 4 - 1; i >= 0; i--)
+        dst[i] = src32[i];
+    fb_pointer_overlay_row(fb, frame_pointer, row, (uint8_t *)dst);
+    return dst;
 }
 
 // Channel 0 has finished a line. Channel 1 has already restarted it on the next line (chained, so
@@ -99,6 +120,7 @@ static void __not_in_flash_func(dma_handler)(void)
         // With double buffering the drawn buffer becomes the shown one; with a single buffer
         // `pixels` is the shown buffer anyway.
         frame_pixels = flip_at_vsync ? fb->pixels : fb_shown(fb);
+        frame_pointer = fb_pointer_frame(fb);
     }
     next_line_address = line_address(frame_pixels, next_line);
 }
@@ -112,6 +134,7 @@ static void start_dma(void)
     channel_config_set_dreq(&c0, pio_get_dreq(pio0, RGB_SM, true));
     channel_config_set_chain_to(&c0, rgb_chan_1);
     frame_pixels = fb_shown(fb);
+    frame_pointer = fb_pointer_frame(fb);
     flip_at_vsync = false;
     dma_channel_configure(rgb_chan_0, &c0, &pio0->txf[RGB_SM], line_address(frame_pixels, 0),
                           (uint)fb->stride, false);
@@ -275,17 +298,6 @@ void output_bell(void)
     bell_alarm = alarm;
 }
 
-static void core1_entry(void)
-{
-    start_vga();
-    multicore_fifo_push_blocking(0);    // tell core 0 the video is running
-    for (;;) {
-        __wfi();                        // lines happen in dma_handler; this wakes every line
-        if (mode_pending)
-            switch_mode();
-    }
-}
-
 uint8_t output_resolutions(void)
 {
     return (1u << FB_RES_COUNT) - 1;   // all of them; the signal is always 640x480@60
@@ -307,9 +319,8 @@ bool output_start(Framebuffer *new_fb)
 
     fb = new_fb;
     start_bell();
-    multicore_launch_core1(core1_entry);
-    multicore_fifo_pop_blocking();
-    printf("output: VGA %dx%d running on core 1\n", fb->width, fb->height);
+    start_vga();
+    printf("output: VGA %dx%d running on core %u\n", fb->width, fb->height, get_core_num());
     return true;
 }
 
@@ -330,13 +341,14 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
-// The frame is already on screen (the DMA reads the framebuffer directly); just wait for the
-// start of the next vertical blanking.
+// One pass of core 1's loop: the frame is already on screen (the DMA reads the framebuffer
+// directly), so just sleep until the next interrupt (about once per line) and carry out a mode
+// switch core 0 asked for. Returns quickly, so the loop can serve input as well.
 bool output_frame(void)
 {
-    uint32_t frame = vsyncs;
-    while (vsyncs == frame)
-        tight_loop_contents();
+    __wfi();
+    if (mode_pending)
+        switch_mode();
     return true;
 }
 
@@ -346,7 +358,6 @@ void output_stop(void)
         return;
     stop_dma();
     pio_set_sm_mask_enabled(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM) | (1u << RGB_SM), false);
-    multicore_reset_core1();
     if (bell_alarm > 0)
         cancel_alarm(bell_alarm);
     gpio_set_dir(BELL_PIN, GPIO_IN);

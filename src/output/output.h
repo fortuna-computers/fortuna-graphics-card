@@ -4,7 +4,8 @@
 // The output runs on Core 1 (the main thread in the visual emulator; the
 // only thread in the test and WebAssembly builds). At each VSync, the start
 // of vertical blanking, it calls fb_vsync on the framebuffer it shows, which
-// carries out a requested buffer swap.
+// carries out a requested buffer swap. The mouse pointer (framebuffer
+// pointer.h) is drawn on top of the shown buffer.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
@@ -16,8 +17,9 @@
 // callable any time, even before output_start.
 uint8_t output_resolutions(void);
 
-// Starts showing fb at its current mode; fb must outlive the output. Returns
-// false (after logging why) if the output cannot start.
+// Starts showing fb at its current mode; fb must outlive the output. Call it
+// on Core 1 (on the Pico 2 the video interrupt is installed on the calling
+// core). Returns false (after logging why) if the output cannot start.
 bool output_start(Framebuffer *fb);
 
 // Core 0: switches the framebuffer to a new mode (fb_set_mode) on the
@@ -29,10 +31,12 @@ bool output_set_mode(FbResolution resolution, bool double_buffer);
 // VSyncs since output_start; any core may read it.
 uint32_t output_vsync_count(void);
 
-// The output's frame loop, on Core 1: shows the current frame and waits for
-// the next one (~60 Hz). Returns false when the user asked to quit. The test
-// emulator has no clock: each call there is one VSync. On the Pico 2 the
-// video runs by itself on core 1 and nothing needs to call it.
+// One pass of Core 1's loop, which also polls the input: shows the current
+// frame and waits for the next one (~60 Hz). Returns false when the user
+// asked to quit. The test emulator has no clock: each call there is one
+// VSync. On the Pico 2 the video runs by itself in interrupts: a call only
+// sleeps until the next interrupt (about one per line) and carries out a
+// pending mode switch.
 bool output_frame(void);
 
 // Stops the video and frees what output_start took; fb is left alone.

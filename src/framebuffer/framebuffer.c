@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FB_MAX_WIDTH = 640, FB_MAX_HEIGHT = 480 };
 
 static const struct {
     int16_t width, height;
@@ -58,6 +57,8 @@ static bool allocate(Framebuffer *fb, int width, int height, bool double_buffer)
     fb->buffers[1] = back;
     fb->shown = 0;
     fb->pixels = double_buffer ? back : front;
+    fb->pointer.x = (int16_t)(width / 2);
+    fb->pointer.y = (int16_t)(height / 2);
     return true;
 }
 

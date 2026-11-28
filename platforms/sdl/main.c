@@ -12,6 +12,7 @@
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
 #include "framebuffer/framebuffer.h"
+#include "input/input.h"
 #include "output/output.h"
 
 #include <SDL3/SDL.h>
@@ -86,6 +87,8 @@ int main(int argc, char **argv)
         fb_free(&fb);
         return EXIT_FAILURE;
     }
+    if (!input_start(&fb))
+        fprintf(stderr, "fortuna: running without mouse input\n");
     if (bell_at_start)
         output_bell();
     if (!comm_init(&fb)) {
@@ -100,7 +103,7 @@ int main(int argc, char **argv)
     }
 
     while (!SDL_GetAtomicInt(&quit) && output_frame())
-        ;
+        input_poll();
 
     SDL_SetAtomicInt(&quit, 1);
     if (core0 != nullptr)

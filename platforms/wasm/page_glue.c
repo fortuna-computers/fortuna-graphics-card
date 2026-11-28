@@ -82,6 +82,20 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
     case FC_EV_ECHO:
         append(out, max, len, "echo event: 0x%02X\n", ev->echo);
         break;
+    case FC_EV_MOUSE_BUTTON: {
+        static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
+        const FcMouseButton *b = &ev->mouse_button;
+        const char *name = b->button < 5 ? names[b->button] : "unknown";
+        append(out, max, len, "mouse button %u (%s) %s at %u,%u\n", b->button, name,
+               ev->pressed ? "pressed" : "released", b->x, b->y);
+        break;
+    }
+    case FC_EV_MOUSE_MOTION: {
+        const FcMouseMotion *m = &ev->mouse_motion;
+        append(out, max, len, "mouse motion to %u,%u (moved %d,%d), buttons 0x%02X\n", m->x, m->y,
+               m->dx, m->dy, m->buttons);
+        break;
+    }
     case FC_EV_ERROR:
         append(out, max, len, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         break;

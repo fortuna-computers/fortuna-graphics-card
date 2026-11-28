@@ -105,6 +105,12 @@
       params: [{ name: "dx", type: "i16", default: 0 }, { name: "dy", type: "i16", default: 16 },
                { name: "color", type: "u8", default: 0 }],
       doc: "Moves the screen's contents: positive dx = left, positive dy = up; the exposed area gets color. Vertical is fastest, an odd dx slowest." },
+    { name: "Mouse-motion events", opcode: 0xF1, fn: "fc_motion_events",
+      params: [{ name: "on", type: "bool", default: 1 }],
+      doc: "Turns mouse-motion events on or off (off at start). Button and wheel events are always sent. Move the mouse over the screen to see them." },
+    { name: "Mouse pointer", opcode: 0xF2, fn: "fc_pointer",
+      params: [{ name: "show", type: "bool", default: 1 }],
+      doc: "Shows or hides the card's mouse pointer (hidden at start). It follows the mouse over the screen; the browser cursor hides while it shows." },
   ];
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };
@@ -262,6 +268,28 @@
     readEvents();
   }
 
+  // The card's mouse is the browser mouse over the canvas (input_wasm.c):
+  // positions go in as framebuffer pixels (the canvas is the framebuffer's
+  // size, stretched by CSS). The card's events reach the log through
+  // readEvents.
+  function startMouse() {
+    const screen = $("screen");
+    const toCard = (e) => {
+      const r = screen.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) * screen.width / r.width);
+      const y = Math.floor((e.clientY - r.top) * screen.height / r.height);
+      Module._input_wasm_mouse(x, y, e.buttons & 7);
+    };
+    for (const type of ["mousemove", "mousedown", "mouseup"])
+      screen.addEventListener(type, toCard);
+    screen.addEventListener("contextmenu", (e) => e.preventDefault());   // right button goes to the card
+    screen.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (e.deltaY !== 0)
+        Module._input_wasm_wheel(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+  }
+
   function startPage() {
     Module._page_events_init();
     for (const cmd of COMMANDS)
@@ -271,8 +299,9 @@
     $("send").disabled = false;
     $("bell").addEventListener("click", () => Module._output_bell());
     $("bell").disabled = false;
+    startMouse();
     showCommand();
-    setInterval(readEvents, 50);   // events the card queues by itself (input, later)
+    setInterval(readEvents, 50);   // events the card queues by itself (mouse)
   }
 
   // The page plays the SPI host: fortunaTransfer(bytes) sends the bytes to the

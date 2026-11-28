@@ -2,6 +2,8 @@
 
 #include "dispatch.h"
 #include "events.h"
+#include "input/input_core.h"
+#include "input_events.h"
 #include "rx_queue.h"
 
 #include <stdio.h>
@@ -14,6 +16,7 @@ bool comm_core_init(Framebuffer *fb)
     }
     rxq_reset();
     events_reset();
+    input_events_reset();
     dispatch_reset(fb);
     return true;
 }
@@ -36,12 +39,17 @@ bool comm_irq(void)
 
 void comm_core_run(void)
 {
+    input_events_forward();
     dispatch_run();
 
     uint32_t lost_bytes = rxq_take_dropped();
     if (lost_bytes > 0)
         fprintf(stderr, "comm: receive queue full, %lu bytes dropped (host ignored busy?)\n",
                 (unsigned long)lost_bytes);
+    uint32_t lost_input = input_take_dropped();
+    if (lost_input > 0)
+        fprintf(stderr, "comm: input queue full, %lu input events dropped\n",
+                (unsigned long)lost_input);
     uint32_t lost_events = events_take_dropped();
     if (lost_events > 0)
         fprintf(stderr, "comm: event queue full, %lu oldest events dropped\n",

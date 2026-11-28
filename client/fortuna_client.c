@@ -2,8 +2,9 @@
 
 #include <assert.h>
 
-enum { IDLE = 0xFF, INFO_SIZE = 20, ECHO_SIZE = 2 };
-static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE);
+enum { IDLE = 0xFF, INFO_SIZE = 20, ECHO_SIZE = 2, MOUSE_BUTTON_SIZE = 6, MOUSE_MOTION_SIZE = 10 };
+static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
+              && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
 {
@@ -149,10 +150,22 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_motion_events(uint8_t *buf, size_t max, bool on)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0xF1, on ? 1 : 0 }, 2);
+}
+
+int fc_pointer(uint8_t *buf, size_t max, bool show)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
+}
+
 // Total size of an event from its first byte; 0 = type not supported.
 static size_t event_size(uint8_t header)
 {
     switch (header >> 5) {
+    case FC_EV_MOUSE_BUTTON: return MOUSE_BUTTON_SIZE;
+    case FC_EV_MOUSE_MOTION: return MOUSE_MOTION_SIZE;
     case FC_EV_INFO: return INFO_SIZE;
     case FC_EV_ECHO: return ECHO_SIZE;
     default:         return 0;
@@ -162,6 +175,11 @@ static size_t event_size(uint8_t header)
 static uint32_t get_u32(const uint8_t *p)
 {
     return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint16_t get_u16(const uint8_t *p)
+{
+    return (uint16_t)(p[0] | p[1] << 8);
 }
 
 static void decode(const uint8_t *e, FcEvent *out)
@@ -188,6 +206,22 @@ static void decode(const uint8_t *e, FcEvent *out)
         break;
     case FC_EV_ECHO:
         out->echo = e[1];
+        break;
+    case FC_EV_MOUSE_BUTTON:
+        out->mouse_button = (FcMouseButton){
+            .button = e[1],
+            .x = get_u16(&e[2]),
+            .y = get_u16(&e[4]),
+        };
+        break;
+    case FC_EV_MOUSE_MOTION:
+        out->mouse_motion = (FcMouseMotion){
+            .x = get_u16(&e[1]),
+            .y = get_u16(&e[3]),
+            .dx = (int16_t)get_u16(&e[5]),
+            .dy = (int16_t)get_u16(&e[7]),
+            .buttons = e[9],
+        };
         break;
     default:
         break;

@@ -5,6 +5,7 @@
 // starting mode (640x480, single buffer), whatever mode runs now.
 #include "sysinfo/sysinfo.h"
 
+#include "input/input_core.h"
 #include "output/output.h"
 
 enum {
@@ -22,8 +23,8 @@ void sysinfo_get(SysInfo *info)
         .largest_free_block = EMULATED_FREE,
         .resolutions_single = output_resolutions(),
         .resolutions_double = output_resolutions(),   // like the Pico 2
-        .keyboard_connected = false,   // until the input module (task 2)
-        .mouse_connected = false,
+        .keyboard_connected = false,   // until the keyboard (tasks 2.4-2.7)
+        .mouse_connected = input_mouse_is_connected(),
         .output_type = SYSINFO_OUTPUT_EMULATOR,
         .max_spi_clock_khz = 1200,     // same as the Pico 2
     };

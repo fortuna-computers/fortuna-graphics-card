@@ -76,6 +76,14 @@ int fc_swap(uint8_t *buf, size_t max);
 // scrolling is the fastest; horizontal is slower, an odd dx slower still.
 int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 
+// Mouse-motion events (0xF1): on or off (off when the card starts). Button
+// events are always sent.
+int fc_motion_events(uint8_t *buf, size_t max, bool on);
+
+// Mouse pointer (0xF2): show or hide it (hidden when the card starts). The
+// card moves it by itself, from the mouse; the image is fixed.
+int fc_pointer(uint8_t *buf, size_t max, bool show);
+
 // ---- Events --------------------------------------------------------------
 
 typedef enum {
@@ -95,6 +103,27 @@ enum {
     FC_RES_640X240 = 1 << 1,
     FC_RES_320X240 = 1 << 2,
 };
+
+// Mouse buttons (FcMouseButton.button; bit n of FcMouseMotion.buttons is
+// button n). The wheel comes as presses of buttons 3 and 4, one per notch.
+enum {
+    FC_BUTTON_LEFT = 0,
+    FC_BUTTON_RIGHT = 1,
+    FC_BUTTON_MIDDLE = 2,
+    FC_BUTTON_WHEEL_UP = 3,
+    FC_BUTTON_WHEEL_DOWN = 4,
+};
+
+typedef struct {
+    uint8_t button;        // FC_BUTTON_*
+    uint16_t x, y;         // pointer position, framebuffer pixels
+} FcMouseButton;
+
+typedef struct {
+    uint16_t x, y;         // pointer position after the move
+    int16_t dx, dy;        // mouse movement (also at the screen edge, where the pointer stops)
+    uint8_t buttons;       // held now, bit n = button n
+} FcMouseMotion;
 
 enum { FC_OUTPUT_VGA = 0, FC_OUTPUT_DVI = 1, FC_OUTPUT_EMULATOR = 2 };
 
@@ -118,6 +147,8 @@ typedef struct {
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
     union {
+        FcMouseButton mouse_button;   // FC_EV_MOUSE_BUTTON
+        FcMouseMotion mouse_motion;   // FC_EV_MOUSE_MOTION
         FcInfo info;       // FC_EV_INFO
         uint8_t echo;      // FC_EV_ECHO
         uint8_t error_byte;   // FC_EV_ERROR

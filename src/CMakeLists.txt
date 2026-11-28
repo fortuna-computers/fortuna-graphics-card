@@ -5,12 +5,22 @@ add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
     framebuffer/primitives.c
     framebuffer/scroll.c
+    framebuffer/pointer.c
     framebuffer/palette.c)
 target_include_directories(fortuna_framebuffer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_BPP=${FORTUNA_BPP}
     FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
+
+# Shared part of the input module: pointer movement and the event queue from
+# Core 1 to Core 0. The platform part (src/input/<platform>/) is added by each
+# target.
+add_library(fortuna_input STATIC
+    input/input_core.c)
+target_include_directories(fortuna_input PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_input PUBLIC fortuna_framebuffer)
+fortuna_warnings(fortuna_input)
 
 # Shared part of the communication module. An object library, so its objects
 # land in each consumer next to the platform transport and sysinfo they call.
@@ -20,9 +30,10 @@ add_library(fortuna_comm OBJECT
     comm/dispatch.c
     comm/draw_commands.c
     comm/events.c
+    comm/input_events.c
     comm/rx_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer)
+target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})

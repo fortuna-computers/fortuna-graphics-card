@@ -66,7 +66,7 @@ Event format:
 - First byte: bits 7..5 type (0 = keyboard, 1 = mouse button, 2 = mouse motion, 3 = info response, 4 = echo response, 5–6 reserved, 7 never used), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super). An info response therefore starts with 0x60. Because type 7 is never used, an event's first byte can never be 0xFF. Modifiers apply to all event types.
 - Echo response: 1 byte, the same byte the host sent with 0xF3.
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte.
-- Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click (16 bits each).
+- Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click (16 bits each). The wheel sends one pressed event per notch and no release.
 - Mouse motion: absolute X and Y (16 bits each), relative X and Y (signed 16 bits each) and 1 byte of pressed buttons.
 
 ### Framebuffer drawing

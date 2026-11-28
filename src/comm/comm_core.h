@@ -20,6 +20,7 @@ uint8_t comm_spi_exchange(uint8_t mosi);
 bool comm_busy(void);
 bool comm_irq(void);
 
-// Runs the complete commands waiting in the receive queue, and logs bytes or
-// events dropped since the last call (overflow must not pass silently).
+// Moves input events (mouse) into the event queue, runs the complete
+// commands waiting in the receive queue, and logs bytes or events dropped
+// since the last call (overflow must not pass silently).
 void comm_core_run(void);
