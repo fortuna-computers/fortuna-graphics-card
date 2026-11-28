@@ -53,7 +53,7 @@
   // added along with the command. The bytes come from the client library's
   // builder (client/fortuna_client.h), called as fn(buf, max, ...params) like
   // in C; each fn must also be listed in EXPORTED_FUNCTIONS (CMakeLists.txt).
-  // Param types: u8, i16 and bool are single values; points ("x,y x,y ...")
+  // Param types: u8, u16, i16 and bool are single values; points ("x,y x,y ...")
   // and pixels ("x,y,color ...") become an FcPoint/FcPixel array and its
   // count, i.e. two C arguments.
   const COMMANDS = [
@@ -84,17 +84,17 @@
       doc: "Open polyline through the points, or a filled polygon (closed automatically, at most 256 points)." },
     { name: "Circle", opcode: 0x26, fn: "fc_circle",
       params: [{ name: "x", type: "i16", default: 320 }, { name: "y", type: "i16", default: 240 },
-               { name: "radius", type: "i16", default: 80 }, { name: "color", type: "u8", default: 12 },
+               { name: "radius", type: "u16", default: 80 }, { name: "color", type: "u8", default: 12 },
                { name: "filled", type: "bool", default: 0 }],
-      doc: "Circle around (x, y); radius 0 is one pixel, a negative radius draws nothing." },
+      doc: "Circle around (x, y); radius 0 is one pixel." },
     { name: "Rectangle", opcode: 0x27, fn: "fc_rect",
       params: [{ name: "x", type: "i16", default: 100 }, { name: "y", type: "i16", default: 100 },
-               { name: "width", type: "i16", default: 200 }, { name: "height", type: "i16", default: 150 },
+               { name: "width", type: "u16", default: 200 }, { name: "height", type: "u16", default: 150 },
                { name: "color", type: "u8", default: 4 }, { name: "filled", type: "bool", default: 1 }],
-      doc: "Rectangle with its top-left corner at (x, y); width or height <= 0 draws nothing." },
+      doc: "Rectangle with its top-left corner at (x, y); width or height 0 draws nothing." },
   ];
 
-  const RANGES = { u8: [0, 255], i16: [-32768, 32767], bool: [0, 1] };
+  const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };
   // List types: fields per entry and the C struct written for each.
   const LISTS = {
     points: { fields: ["x", "y"], size: 4 },             // FcPoint

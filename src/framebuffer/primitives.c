@@ -70,9 +70,9 @@ void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, ui
     }
 }
 
-void fb_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color)
+void fb_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color)
 {
-    if (w <= 0 || h <= 0)
+    if (w == 0 || h == 0)
         return;
     int right = x + w - 1, bottom = y + h - 1;
     span(fb, x, right, y, color);
@@ -84,9 +84,9 @@ void fb_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_
     }
 }
 
-void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color)
+void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color)
 {
-    if (w <= 0 || h <= 0)
+    if (w == 0 || h == 0)
         return;
     int last = min_int(y + h - 1, fb->height - 1);
     for (int row = max_int(y, 0); row <= last; row++)
@@ -99,8 +99,6 @@ typedef void CircleStep(Framebuffer *fb, int cx, int cy, int x, int y, uint8_t c
 
 static void circle_walk(Framebuffer *fb, int cx, int cy, int r, uint8_t color, CircleStep *step)
 {
-    if (r < 0)
-        return;
     int x = r, y = 0, d = 1 - r;
     while (x >= y) {
         step(fb, cx, cy, x, y, color);
@@ -136,12 +134,12 @@ static void circle_spans(Framebuffer *fb, int cx, int cy, int x, int y, uint8_t 
     span(fb, cx - y, cx + y, cy - x, color);
 }
 
-void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color)
+void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color)
 {
     circle_walk(fb, cx, cy, r, color, circle_points);
 }
 
-void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color)
+void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color)
 {
     circle_walk(fb, cx, cy, r, color, circle_spans);
 }

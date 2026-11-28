@@ -152,10 +152,8 @@ static void test_rect_empty_and_extreme(void)
     CHECK(fb_init(&fb, 4, 4));
     fb_rect(&fb, 1, 1, 0, 2, 1);
     fb_rect(&fb, 1, 1, 2, 0, 1);
-    fb_rect(&fb, 1, 1, -2, 2, 1);
-    fb_rect(&fb, 1, 1, 2, -2, 1);
     fb_fill_rect(&fb, 1, 1, 0, 2, 1);
-    fb_fill_rect(&fb, 1, 1, -2, -2, 1);
+    fb_fill_rect(&fb, 1, 1, 2, 0, 1);
     fb_rect(&fb, INT16_MAX, INT16_MAX, INT16_MAX, INT16_MAX, 1);
     fb_fill_rect(&fb, INT16_MAX, INT16_MAX, INT16_MAX, INT16_MAX, 1);
     fb_rect(&fb, INT16_MIN, INT16_MIN, INT16_MAX, INT16_MAX, 1);        // ends at -2
@@ -164,6 +162,18 @@ static void test_rect_empty_and_extreme(void)
     fb_fill_rect(&fb, -30000, -30000, INT16_MAX, INT16_MAX, 2);         // covers all
     CHECK_ROW(&fb, 0, "2222");
     CHECK_ROW(&fb, 3, "2222");
+
+    // Sizes are unsigned: from INT16_MIN, UINT16_MAX reaches past the screen.
+    fb_clear(&fb, 0);
+    fb_fill_rect(&fb, INT16_MIN, INT16_MIN, UINT16_MAX, UINT16_MAX, 3);
+    CHECK_ROW(&fb, 0, "3333");
+    CHECK_ROW(&fb, 3, "3333");
+    fb_clear(&fb, 0);
+    fb_rect(&fb, INT16_MIN, 1, UINT16_MAX, 2, 4);   // both vertical edges off-screen
+    CHECK_ROW(&fb, 0, "0000");
+    CHECK_ROW(&fb, 1, "4444");
+    CHECK_ROW(&fb, 2, "4444");
+    CHECK_ROW(&fb, 3, "0000");
     fb_free(&fb);
 }
 
@@ -202,11 +212,6 @@ static void test_circle_small(void)
     fb_fill_circle(&fb, 2, 2, 0, 1);
     CHECK_ROW(&fb, 2, "00100");
 
-    fb_clear(&fb, 0);
-    fb_circle(&fb, 2, 2, -1, 1);
-    fb_fill_circle(&fb, 2, 2, -1, 1);
-    fb_circle(&fb, 2, 2, INT16_MIN, 1);
-    CHECK(all_zero(&fb));
     fb_free(&fb);
 }
 
@@ -225,6 +230,16 @@ static void test_circle_off_screen(void)
     for (int y = 0; y < 10; y++)
         for (int x = 6; x < 10; x++)
             CHECK(fb_get_pixel(&fb, (int16_t)x, (int16_t)y) == 0);
+
+    // Radius above INT16_MAX (unsigned): the same, from the far left edge.
+    fb_clear(&fb, 0);
+    fb_circle(&fb, INT16_MIN, 5, 32768 + 5, 1);
+    CHECK(fb_get_pixel(&fb, 5, 5) == 1);
+    CHECK(fb_get_pixel(&fb, 6, 5) == 0);
+    fb_clear(&fb, 0);
+    fb_fill_circle(&fb, INT16_MIN, 5, UINT16_MAX, 2);   // reaches x = 32767: covers all
+    CHECK(fb_get_pixel(&fb, 0, 0) == 2);
+    CHECK(fb_get_pixel(&fb, 9, 9) == 2);
     fb_free(&fb);
 }
 

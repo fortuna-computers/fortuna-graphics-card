@@ -75,13 +75,14 @@ void fb_clear(Framebuffer *fb, uint8_t color);
 // Both endpoints are drawn.
 void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
 
-// Width or height <= 0 draws nothing.
-void fb_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color);
-void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, int16_t w, int16_t h, uint8_t color);
+// Width or height 0 draws nothing. Sizes are unsigned, like the protocol's,
+// so a rectangle can reach from INT16_MIN across the whole screen.
+void fb_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
+void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
 
-// Radius 0 draws one pixel; a negative radius draws nothing.
-void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color);
-void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, int16_t r, uint8_t color);
+// Radius 0 draws one pixel.
+void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);
+void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);
 
 // Open polyline through the points; one point draws a pixel, none draws nothing.
 void fb_polyline(Framebuffer *fb, const FbPoint *points, int count, uint8_t color);

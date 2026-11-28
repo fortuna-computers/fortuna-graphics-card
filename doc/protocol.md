@@ -72,7 +72,8 @@ Event format:
 
 General rules:
 
-- Coordinates are signed 16-bit (drawing partly off-screen is allowed; the card clips).
+- Coordinates are signed 16-bit (drawing partly off-screen is allowed; the card clips). Sizes (circle radius, rectangle width and height) are unsigned 16-bit; a width or height of 0 draws nothing, radius 0 draws one pixel.
+- Filled flags: 0 = outline, any other value = filled.
 - Colors are 1 byte (only the low 4 bits used today; ready for 8 bpp).
 - Color is passed with each command.
 - In version 1, all commands draw to the main framebuffer.

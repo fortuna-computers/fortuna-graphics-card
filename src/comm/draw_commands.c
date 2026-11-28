@@ -96,7 +96,7 @@ void cmd_circle(Framebuffer *fb, const uint8_t *params)
 {
     int16_t x = get_i16(&params[0]);
     int16_t y = get_i16(&params[2]);
-    int16_t r = get_i16(&params[4]);
+    uint16_t r = get_u16(&params[4]);
     uint8_t color = params[6];
     if (params[7] != 0)
         fb_fill_circle(fb, x, y, r, color);
@@ -108,8 +108,8 @@ void cmd_rect(Framebuffer *fb, const uint8_t *params)
 {
     int16_t x = get_i16(&params[0]);
     int16_t y = get_i16(&params[2]);
-    int16_t w = get_i16(&params[4]);
-    int16_t h = get_i16(&params[6]);
+    uint16_t w = get_u16(&params[4]);
+    uint16_t h = get_u16(&params[6]);
     uint8_t color = params[8];
     if (params[9] != 0)
         fb_fill_rect(fb, x, y, w, h, color);

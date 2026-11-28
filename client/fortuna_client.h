@@ -46,11 +46,11 @@ int fc_line(uint8_t *buf, size_t max, int16_t x0, int16_t y0, int16_t x1, int16_
 // nothing for more than 256 points): 5 + 4 * count bytes.
 int fc_polyline(uint8_t *buf, size_t max, const FcPoint *points, uint16_t count,
                 uint8_t color, bool filled);
-// A negative radius draws nothing; radius 0 draws one pixel.
-int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t radius,
+// Radius 0 draws one pixel.
+int fc_circle(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t radius,
               uint8_t color, bool filled);
-// (x, y) is the top-left corner; width or height <= 0 draws nothing.
-int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, int16_t width, int16_t height,
+// (x, y) is the top-left corner; width or height 0 draws nothing.
+int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint16_t height,
             uint8_t color, bool filled);
 
 // ---- Events --------------------------------------------------------------

@@ -56,10 +56,10 @@ static void test_builder_bytes(void)
                     (const uint8_t[]){ 0x21, 0xFE, 0xFF, 0x2C, 0x01, 9 }, 6));
     CHECK(bytes_are(b, fc_line(b, sizeof b, 1, 2, -1, 0x1234, 5),
                     (const uint8_t[]){ 0x24, 1, 0, 2, 0, 0xFF, 0xFF, 0x34, 0x12, 5 }, 10));
-    CHECK(bytes_are(b, fc_circle(b, sizeof b, 10, 20, 30, 4, true),
-                    (const uint8_t[]){ 0x26, 10, 0, 20, 0, 30, 0, 4, 1 }, 9));
-    CHECK(bytes_are(b, fc_rect(b, sizeof b, 1, 2, 3, 4, 15, false),
-                    (const uint8_t[]){ 0x27, 1, 0, 2, 0, 3, 0, 4, 0, 15, 0 }, 11));
+    CHECK(bytes_are(b, fc_circle(b, sizeof b, 10, 20, 40000, 4, true),
+                    (const uint8_t[]){ 0x26, 10, 0, 20, 0, 0x40, 0x9C, 4, 1 }, 9));
+    CHECK(bytes_are(b, fc_rect(b, sizeof b, 1, 2, 3, 0xFFFF, 15, false),
+                    (const uint8_t[]){ 0x27, 1, 0, 2, 0, 3, 0, 0xFF, 0xFF, 15, 0 }, 11));
     const FcPoint pts[] = { {1, 2}, {-1, 3} };
     CHECK(bytes_are(b, fc_pixels(b, sizeof b, pts, 2, 6),
                     (const uint8_t[]){ 0x22, 2, 0, 6, 1, 0, 2, 0, 0xFF, 0xFF, 3, 0 }, 12));
@@ -119,10 +119,17 @@ static void test_rect(void)
     uint8_t b[16];
     send(b, fc_rect(b, sizeof b, 2, 3, 20, 10, 4, true));
     send(b, fc_rect(b, sizeof b, 2, 3, 20, 10, 15, false));
-    send(b, fc_rect(b, sizeof b, 30, 30, -5, 10, 15, true));   // negative width: nothing
+    send(b, fc_rect(b, sizeof b, 30, 30, 0, 10, 15, true));   // zero width: nothing
     fb_fill_rect(&expected, 2, 3, 20, 10, 4);
     fb_rect(&expected, 2, 3, 20, 10, 15);
     CHECK(same());
+
+    // Sizes are unsigned on the wire: 65535 wide from INT16_MIN crosses the screen.
+    reset();
+    send(b, fc_rect(b, sizeof b, INT16_MIN, 10, UINT16_MAX, 5, 9, false));
+    fb_rect(&expected, INT16_MIN, 10, UINT16_MAX, 5, 9);
+    CHECK(same());
+    CHECK(fb_get_pixel(&card, 0, 10) == 9);
 }
 
 static void test_circle(void)
@@ -131,12 +138,18 @@ static void test_circle(void)
     uint8_t b[16];
     send(b, fc_circle(b, sizeof b, 20, 20, 12, 5, true));
     send(b, fc_circle(b, sizeof b, 45, 20, 10, 6, false));
-    send(b, fc_circle(b, sizeof b, 60, 40, -3, 7, true));   // negative radius: nothing
     send(b, fc_circle(b, sizeof b, 60, 40, 0, 8, false));   // radius 0: one pixel
     fb_fill_circle(&expected, 20, 20, 12, 5);
     fb_circle(&expected, 45, 20, 10, 6);
     fb_set_pixel(&expected, 60, 40, 8);
     CHECK(same());
+
+    // Radius above INT16_MAX: the edge of a circle centred far to the left.
+    reset();
+    send(b, fc_circle(b, sizeof b, INT16_MIN, 20, 32768 + 30, 7, false));
+    fb_circle(&expected, INT16_MIN, 20, 32768 + 30, 7);
+    CHECK(same());
+    CHECK(fb_get_pixel(&card, 30, 20) == 7);
 }
 
 static void test_pixel_lists(void)
