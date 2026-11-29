@@ -82,6 +82,13 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 10.1 Build system: CMake with one target per platform
 - [x] 10.2 Test infrastructure: reference images and failure report
 
+### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)
+
+- [x] 11.1 Host client library: command builders and event parser
+- [x] 11.2 Demo (0xF0)
+- [x] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
+- [x] 11.4 WebAssembly page: build on the PC (Emscripten) and check by hand: Pins section (busy, interrupt, bytes waiting), half a command then Resync, settings kept across a reload, Bell button, echo
+
 ### 12. PC tools — [overview](overview.md#support-tools-pc)
 
 - [x] 12.1 Image converter

@@ -32,15 +32,6 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 9.11 tmux and Neovim compatibility tests
 - [ ] 9.12 Support for copy & paste in naked terminal using the mouse
 
-## Other deliverables
-
-### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)
-
-- [x] 11.1 Host client library: command builders and event parser
-- [x] 11.2 Demo (0xF0)
-- [x] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
-- [ ] 11.4 WebAssembly page: build on the PC (Emscripten) and check by hand: Pins section (busy, interrupt, bytes waiting), half a command then Resync, settings kept across a reload, Bell button, echo
-
 ## 13. Other, bugs
 
 - [ ] 13.1 All tools should have the defaults for card and not the emulator (no TCP by default)
@@ -58,4 +49,6 @@ The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
 - [ ] 14.3 New 16:9 resolutions, native mode (16:9 signal, full width)
 - [ ] 14.4 New 16:9 resolutions, pillar mode (4:3 picture centered on a 16:9 signal, black bars on the sides)
 
-## 15 - Support for surfaces (subframebuffers)
+## 15 - Support for surfaces (subframebuffers) - ?
+
+## 16 - 3D graphics
