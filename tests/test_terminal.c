@@ -311,6 +311,33 @@ static void test_combining_characters(void)
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);   // the cursor didn't move
 }
 
+// Wide characters (task 9.7): two cells, each the replacement character in
+// the character's colors; the cursor lands after both.
+static void test_wide_characters(void)
+{
+    start_terminal();
+    uart_send("\xef\xbf\xbd\xef\xbf\xbd");   // two U+FFFD: what each half must look like
+    static uint8_t two_replacements[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(two_replacements, card.pixels, sizeof two_replacements);
+
+    start_terminal();
+    uart_send("\xe4\xb8\xad");   // U+4E2D, a CJK ideograph: two cells
+    CHECK(same_pixels(card.pixels, two_replacements));
+
+    // Emoji, in color, with a narrow character on each side; the right
+    // half's stale pen (red, from an earlier write) must not show.
+    start_terminal();
+    uart_send("\033[31mxxx\r\033[m\033[32;44ma\xf0\x9f\x98\x80" "b\033[m");   // U+1F600
+    CHECK(count_in_cell(0, 1, 0x3) > 0 && count_in_cell(0, 2, 0x3) > 0);   // blue background
+    CHECK(count_in_cell(0, 1, 0x4) > 0 && count_in_cell(0, 2, 0x4) > 0);   // green ink
+    CHECK(count_in_cell(0, 2, 0x8) == 0);                                  // no red
+    CHECK(count_in_cell(0, 4, LIME) == CELL_W * CELL_H);                   // cursor after "b"
+
+    // Overwriting the left half erases the whole wide character.
+    uart_send("\033[H\033[1Cz");
+    CHECK(count_in_cell(0, 2, 0x3) == 0);
+}
+
 // ---- cursor ----------------------------------------------------------------
 
 static void test_cursor(void)
@@ -719,6 +746,7 @@ int main(void)
     test_scroll();
     test_split_and_unknown_sequences();
     test_combining_characters();
+    test_wide_characters();
     test_cursor();
     test_blinking_text();
     test_keys();

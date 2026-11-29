@@ -17,5 +17,4 @@
 - **Graphics commands in terminal mode.** Provisional: skipped (their bytes read, one log line each); info, mode switch, demo, motion events, pointer, echo and no-op still run. Not in `protocol.md` yet (Andre's approval). Lives in: `src/comm/commands.c` (`.terminal`), `src/comm/dispatch.c`, `tests/test_terminal.c`.
 - **Keypad Enter in terminal mode.** Provisional: sends LF (libvterm's choice in numeric keypad mode; xterm sends CR). Lives in: `src/terminal/keys.c`, `tests/test_terminal.c` (`test_keys`).
 - **Bell in terminal mode before 9.8.** Provisional: BEL rings the audible bell (`output_bell`). Lives in: `src/terminal/terminal.c` (`on_bell`).
-- **Wide characters before 9.7.** Provisional: the glyph lookup draws the first cell (the replacement character for CJK/emoji), the right half stays blank. Lives in: `src/terminal/terminal.c` (`draw_cell`).
 - **256-color and true-color mapping.** Provisional (fortuna-vga's rule): grays to black / dark gray (sky blue) / white, other colors by thresholds on the DAC bits. Yellow-greens land on orange, e.g. tmux 3.6's default status bar (`themegreen`). Lives in: `src/terminal/colors.c` (`colors_rgb`).

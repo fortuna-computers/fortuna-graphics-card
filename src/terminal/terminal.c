@@ -10,6 +10,7 @@
 #include "cell.h"
 #include "colors.h"
 #include "fonts/fonts.h"
+#include "fonts/utf8.h"
 #include "keys.h"
 #include "output/output.h"
 
@@ -77,11 +78,22 @@ static bool cursor_shows(void)
     return term.cursor_visible && (term.blink_on || !term.cursor_blink);
 }
 
+// libvterm marks the right half of a wide character with chars[0] = -1.
+static bool is_right_half(const VTermScreenCell *c)
+{
+    return c->chars[0] == (uint32_t)-1;
+}
+
 static void draw_cell(int row, int col, bool with_cursor)
 {
     VTermScreenCell c;
     if (!vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c))
         return;
+    // The right half keeps whatever pen its cell had before; the character's
+    // own colors and attributes are in the left half.
+    bool right_half = is_right_half(&c);
+    if (right_half && col > 0)
+        vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col - 1 }, &c);
     bool bright = c.attrs.bold && bold_style == TERMINAL_BOLD_BRIGHT;
     CellLook look = {
         .fg = card_color(c.fg, bright),
@@ -107,10 +119,13 @@ static void draw_cell(int row, int col, bool with_cursor)
         look.bg = TERM_LIME;
     }
 
-    // chars[0] is 0 for an empty cell and (uint32_t)-1 for the right half of
-    // a wide character (drawn blank until task 9.7).
-    uint32_t ch = c.chars[0];
-    const uint8_t *glyph = ch == 0 || ch == (uint32_t)-1 ? nullptr : font_glyph(term.font, ch);
+    // Wide characters (emoji, CJK) are beyond the Latin fonts: both cells
+    // show the replacement character, so the width stays visible.
+    const uint8_t *glyph = nullptr;
+    if (right_half || c.width == 2)
+        glyph = font_glyph(term.font, UTF8_INVALID);
+    else if (c.chars[0] != 0)
+        glyph = font_glyph(term.font, c.chars[0]);
     int x = term.x0 + col * term.font->width;
     int y = term.y0 + row * term.font->height;
     cell_draw(term.fb, x, y, term.font, glyph, &look, bold_style, italic_style);
