@@ -132,6 +132,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 13.3 Erratic cursor movement
 - [ ] 13.4 Neither bold option is good
 - [ ] 13.5 Organize Pico main (read pins at init, etc)
+- [ ] 13.6 Read the BAUD0/BAUD1 DIP switches (GP8, GP9, low = on) at power-on to pick the UART speed (which speeds the four positions select: to be decided)
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
 
