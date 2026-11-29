@@ -12,3 +12,7 @@
 // callback. Releases and keys that produce nothing (modifiers alone) are
 // ignored.
 void keys_press(VTerm *vt, const InputEvent *ev);
+
+// Whether holding the key repeats it: everything but the modifiers and the
+// lock keys (Caps, Num, Scroll).
+bool keys_repeats(uint8_t hid);

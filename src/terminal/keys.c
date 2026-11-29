@@ -97,3 +97,10 @@ void keys_press(VTerm *vt, const InputEvent *ev)
     else if (ev->ch != 0 && !map->numpad)
         vterm_keyboard_unichar(vt, ev->ch, mod);
 }
+
+bool keys_repeats(uint8_t hid)
+{
+    enum { CAPS_LOCK = 0x39, SCROLL_LOCK = 0x47, NUM_LOCK = 0x53, FIRST_MODIFIER = 0xE0, LAST_MODIFIER = 0xE7 };
+    return hid != CAPS_LOCK && hid != SCROLL_LOCK && hid != NUM_LOCK
+        && !(hid >= FIRST_MODIFIER && hid <= LAST_MODIFIER);
+}

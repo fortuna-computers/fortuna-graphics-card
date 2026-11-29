@@ -25,10 +25,13 @@ enum {
     Y0 = 2,   // (480 - 34 * 14) / 2
     LIME = 6,
     BLINK_VSYNCS = 30,
+    REPEAT_DELAY_VSYNCS = 30,
+    REPEAT_VSYNCS = 2,
 };
 
 enum {
     KEY_A = 0x04,
+    KEY_B = 0x05,
     KEY_C = 0x06,
     KEY_X = 0x1B,
     KEY_ENTER = 0x28,
@@ -432,6 +435,113 @@ static void test_keys(void)
     CHECK(count_in_cell(0, 1, 15) == 0);
 }
 
+static void hold(uint8_t hid, bool down)
+{
+    input_key(hid, down);
+    comm_test_uart_send(nullptr, 0);
+}
+
+// Task 2.5: the held key repeats after half a second, then about 30 per
+// second, only in terminal mode.
+static void test_key_repeat(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_reply();
+
+    hold(KEY_A, true);
+    CHECK(strcmp(uart_reply(), "a") == 0);
+    run_vsyncs(REPEAT_DELAY_VSYNCS - 1);
+    CHECK(strcmp(uart_reply(), "") == 0);
+    run_vsyncs(1);
+    CHECK(strcmp(uart_reply(), "a") == 0);
+    run_vsyncs(5 * REPEAT_VSYNCS);
+    CHECK(strcmp(uart_reply(), "aaaaa") == 0);
+    hold(KEY_A, false);
+    run_vsyncs(REPEAT_DELAY_VSYNCS);
+    CHECK(strcmp(uart_reply(), "") == 0);
+
+    // A second key takes over; letting go of the first doesn't stop it.
+    hold(KEY_A, true);
+    run_vsyncs(10);
+    hold(KEY_B, true);
+    hold(KEY_A, false);
+    CHECK(strcmp(uart_reply(), "ab") == 0);
+    run_vsyncs(REPEAT_DELAY_VSYNCS + REPEAT_VSYNCS);
+    CHECK(strcmp(uart_reply(), "bb") == 0);
+    hold(KEY_B, false);
+
+    // Special keys repeat too, with their modifiers.
+    hold(KEY_LCTRL, true);
+    hold(KEY_RIGHT, true);
+    run_vsyncs(REPEAT_DELAY_VSYNCS);
+    CHECK(strcmp(uart_reply(), "\033[1;5C\033[1;5C") == 0);
+
+    // Letting go of a modifier ends the repeat (it would send a stale key).
+    hold(KEY_LCTRL, false);
+    run_vsyncs(REPEAT_DELAY_VSYNCS);
+    CHECK(strcmp(uart_reply(), "") == 0);
+    hold(KEY_RIGHT, false);
+
+    // Pressing a modifier ends it too, and modifiers and locks never repeat.
+    hold(KEY_A, true);
+    hold(KEY_LSHIFT, true);
+    run_vsyncs(2 * REPEAT_DELAY_VSYNCS);
+    CHECK(strcmp(uart_reply(), "a") == 0);
+    hold(KEY_LSHIFT, false);
+    hold(KEY_A, false);
+    hold(KEY_NUM_LOCK, true);
+    run_vsyncs(2 * REPEAT_DELAY_VSYNCS);
+    hold(KEY_NUM_LOCK, false);
+    hold(KEY_NUM_LOCK, true);   // back on
+    hold(KEY_NUM_LOCK, false);
+    CHECK(strcmp(press(KEY_KP_1), "1") == 0);   // Num Lock toggled exactly twice
+
+    // A late loop sends one repeat, not a burst.
+    hold(KEY_A, true);
+    uart_reply();
+    for (int i = 0; i < 3 * REPEAT_DELAY_VSYNCS; i++)
+        output_frame();
+    comm_poll();
+    CHECK(strcmp(uart_reply(), "a") == 0);
+    run_vsyncs(REPEAT_VSYNCS);
+    CHECK(strcmp(uart_reply(), "a") == 0);
+
+    // Unplugging the keyboard releases the key.
+    input_keyboard_connected(false);
+    comm_poll();
+    run_vsyncs(REPEAT_DELAY_VSYNCS);
+    CHECK(strcmp(uart_reply(), "") == 0);
+    input_keyboard_connected(true);
+}
+
+// Graphics mode: the host gets one press and one release, never a repeat.
+static void test_no_key_repeat_in_graphics(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_reply();   // the size report
+    uint8_t b[2];
+    spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    CHECK(info_mode() == 0x10);   // graphics single buffer, 640x480
+    hold(KEY_A, true);
+    run_vsyncs(3 * REPEAT_DELAY_VSYNCS);
+    hold(KEY_A, false);
+
+    uint8_t tx[64], rx[64];
+    memset(tx, 0xFF, sizeof tx);
+    comm_test_transfer(tx, rx, sizeof tx);
+    FcParser parser;
+    fc_parser_init(&parser);
+    FcEvent ev;
+    int presses = 0, releases = 0;
+    for (size_t i = 0; i < sizeof rx; i++)
+        if (fc_parser_feed(&parser, rx[i], &ev) && ev.type == FC_EV_KEYBOARD && ev.key.hid == KEY_A)
+            ev.pressed ? presses++ : releases++;
+    CHECK(presses == 1 && releases == 1);
+    CHECK(strcmp(uart_reply(), "") == 0);
+}
+
 // ---- modes -----------------------------------------------------------------
 
 static void test_graphics_commands_skipped(void)
@@ -481,6 +591,8 @@ int main(void)
     test_cursor();
     test_blinking_text();
     test_keys();
+    test_key_repeat();
+    test_no_key_repeat_in_graphics();
     test_graphics_commands_skipped();
     fb_free(&card);
     return check_exit_code();

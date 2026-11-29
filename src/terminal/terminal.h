@@ -33,11 +33,11 @@ void terminal_receive(const uint8_t *data, size_t n);
 
 // A keyboard or mouse event from the input module. Key presses become bytes
 // for the remote computer; releases and (until task 9.6) mouse events are
-// ignored.
+// ignored. The last key pressed repeats while held (terminal_poll).
 void terminal_input(const InputEvent *ev);
 
-// Call every loop: blinks the cursor and blinking text every half second
-// (30 VSyncs).
+// Call every loop: repeats the key held (after 30 VSyncs, then every 2) and
+// blinks the cursor and blinking text every half second (30 VSyncs).
 void terminal_poll(void);
 
 // Setup-menu options (task 9.10 will offer them). Defaults: double strike,

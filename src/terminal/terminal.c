@@ -21,6 +21,8 @@
 enum {
     DEFAULT_FONT_SLOT = 0,     // fortuna 7x14
     BLINK_VSYNCS = 30,         // half a second at 60 Hz
+    REPEAT_DELAY_VSYNCS = 30,  // key repeat starts after half a second
+    REPEAT_VSYNCS = 2,         // then about 30 per second
 };
 
 typedef struct {
@@ -41,6 +43,13 @@ typedef struct {
     bool blink_on;             // phase shared by the cursor and blinking text
     uint32_t blink_start;      // VSync count the phase is measured from
     bool blink_text_seen;      // some cell with the blink attribute was drawn
+
+    // Key repeat (USB keyboards don't repeat): the last key pressed repeats
+    // while it is held, until another key or a modifier goes down or it,
+    // or a modifier, comes up.
+    bool repeating;
+    InputEvent repeat_key;     // the press, sent again as it was
+    uint32_t repeat_at;        // VSync count of the next repeat
 } Terminal;
 
 static Terminal term;
@@ -312,7 +321,24 @@ void terminal_input(const InputEvent *ev)
 {
     if (term.vt == nullptr)
         return;
+    if (ev->type == INPUT_KEY && ev->pressed) {
+        term.repeating = keys_repeats(ev->hid);   // a modifier pressed: no repeat of a stale character
+        term.repeat_key = *ev;
+        term.repeat_at = output_vsync_count() + REPEAT_DELAY_VSYNCS;
+    } else if (ev->type == INPUT_KEY && (ev->hid == term.repeat_key.hid || !keys_repeats(ev->hid))) {
+        term.repeating = false;
+    }
     keys_press(term.vt, ev);
+}
+
+// A late loop sends one repeat and counts the next from now: no bursts.
+static void send_repeat(void)
+{
+    uint32_t now = output_vsync_count();
+    if (!term.repeating || (int32_t)(now - term.repeat_at) < 0)
+        return;
+    term.repeat_at = now + REPEAT_VSYNCS;
+    keys_press(term.vt, &term.repeat_key);
 }
 
 // Redraws every blinking cell (only when one was drawn since the last pass
@@ -334,6 +360,7 @@ void terminal_poll(void)
 {
     if (term.vt == nullptr)
         return;
+    send_repeat();
     bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
     if (on == term.blink_on)
         return;
