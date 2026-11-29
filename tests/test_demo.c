@@ -19,6 +19,7 @@
 enum {
     KEY_1 = 0x1E,
     KEY_4 = 0x21,
+    KEY_5 = 0x22,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_PAGE_DOWN = 0x4E,
@@ -176,7 +177,7 @@ static void test_keyboard_navigation(void)
     run_frames(2);
     CHECK(on_menu());
 
-    key(KEY_4);           // number keys open a section directly; the index
+    key(KEY_5);           // number keys open a section directly; the index
     run_frames(2);        // still shows the last function seen
     CHECK(shown_matches("demo_api_index_info"));
 }
@@ -186,15 +187,15 @@ static void test_mouse_navigation(void)
     start_card();
     start_demo();
     input_mouse_connected(true);
-    // The pointer starts in the middle; the API reference item is the fourth
+    // The pointer starts in the middle; the API reference item is the fifth
     // on the right.
-    input_mouse_report(150, 122, 0, 0);
+    input_mouse_report(150, 150, 0, 0);
     click();
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
 
     // fc_line, fifth in the Drawing column, at (240, 146).
-    input_mouse_report(-230, -216, 0, 0);
+    input_mouse_report(-230, -244, 0, 0);
     click();
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_06"));
@@ -235,11 +236,15 @@ static void test_every_page(void)
             { &page_solids, "demo_solids" },
             { &page_terrain, "demo_terrain" },
         },
+        {
+            { &page_gui_classic, "demo_gui_classic" },
+            { &page_gui_flat, "demo_gui_flat" },
+        },
     };
     start_card();
     start_demo();
     input_keyboard_connected(true);
-    for (int s = 0; s < 3; s++) {
+    for (int s = 0; s < 4; s++) {
         key((uint8_t)(KEY_1 + s));
         for (int p = 0; p < 4 && sections[s][p].page != nullptr; p++) {
             const DemoPage *page = sections[s][p].page;
@@ -254,7 +259,7 @@ static void test_every_page(void)
         CHECK(on_menu());
     }
     // The API reference: its index, then every function page.
-    key(KEY_4);
+    key(KEY_5);
     key(KEY_ENTER);
     for (int p = 0; p < API_PAGES; p++) {
         if (p > 0)
@@ -266,6 +271,52 @@ static void test_every_page(void)
     }
 }
 
+// The pointer, as the tests move it (it starts in the middle).
+static int pointer_x = 320, pointer_y = 240;
+
+static void move_to(int x, int y, uint8_t buttons)
+{
+    input_mouse_report((int16_t)(x - pointer_x), (int16_t)(y - pointer_y), 0, buttons);
+    pointer_x = x;
+    pointer_y = y;
+    run_frames(1);
+}
+
+static void click_at(int x, int y)
+{
+    move_to(x, y, 0);
+    move_to(x, y, 1 << INPUT_BUTTON_LEFT);
+    move_to(x, y, 0);
+}
+
+// The GUI desktop with the mouse: drag the Widgets window by its title,
+// tick a check box, pick an accent, close About with its close box and open
+// it again from its icon (double click), then open the menu.
+static void test_gui(void)
+{
+    start_card();
+    start_demo();
+    input_mouse_connected(true);
+    input_keyboard_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    CHECK(fb.resolution == FB_RES_640X480 && fb_is_double(&fb));
+
+    move_to(160, 50, 0);                          // Widgets' title bar
+    move_to(160, 50, 1 << INPUT_BUTTON_LEFT);
+    move_to(200, 80, 1 << INPUT_BUTTON_LEFT);     // dragged 40 right, 30 down
+    move_to(200, 80, 0);
+    click_at(144 + 20, 70 + 74 + 6);              // "Dotted desktop": off
+    click_at(144 + 196, 70 + 102);                // accent: Magenta
+    click_at(334 + 290 - 14, 250 + 10);           // About's close box
+    click_at(44, 60);                             // the About icon, twice
+    click_at(44, 60);
+    click_at(30, 10);                             // the Fortuna menu
+    move_to(60, 50, 0);                           // over "Widgets"
+    run_frames(2);
+    CHECK(shown_matches("demo_gui_used"));
+}
+
 int main(void)
 {
     test_wire();
@@ -274,6 +325,7 @@ int main(void)
     test_keyboard_navigation();
     test_mouse_navigation();
     test_every_page();
+    test_gui();
     demo_stop();
     return check_exit_code();
 }

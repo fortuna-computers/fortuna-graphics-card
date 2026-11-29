@@ -37,6 +37,7 @@ static const DemoPage *const color_pages[] = {
     &page_palette, &page_text, &page_great_wave, &page_american_gothic,
 };
 static const DemoPage *const wireframe_pages[] = { &page_solids, &page_terrain };
+static const DemoPage *const gui_pages[] = { &page_gui_classic, &page_gui_flat };
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
@@ -47,6 +48,7 @@ static const DemoSection sections[] = {
       COUNT(color_pages), false },
     { "3D wireframe", "Solids and a fly-over", wireframe_pages,
       COUNT(wireframe_pages), false },
+    { "GUI", "A desktop: windows, widgets", gui_pages, COUNT(gui_pages), false },
     { "API reference", "Every function, its bytes", api_pages, API_PAGES, true },
 };
 

@@ -60,6 +60,10 @@ extern const DemoPage page_american_gothic;
 extern const DemoPage page_solids;
 extern const DemoPage page_terrain;
 
+// GUI: one desktop in two looks
+extern const DemoPage page_gui_classic;
+extern const DemoPage page_gui_flat;
+
 // ---- API reference (api_index.c) ---------------------------------------------
 
 // One page per function (two short ones share one), in index order.

@@ -115,6 +115,8 @@ add_library(fortuna_demo STATIC
     demo/page_paintings.c
     demo/page_solids.c
     demo/page_terrain.c
+    demo/gui.c
+    demo/page_gui.c
     demo/api_index.c
     demo/api_setup.c
     demo/api_drawing.c
