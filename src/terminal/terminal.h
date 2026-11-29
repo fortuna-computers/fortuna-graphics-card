@@ -45,8 +45,9 @@ void terminal_input(const InputEvent *ev);
 // blinks the cursor and blinking text every half second (30 VSyncs).
 void terminal_poll(void);
 
-// Setup-menu options (task 9.10 will offer them). Defaults: bright,
-// thirds.
+// Setup menu options (doc/modules/terminal.md). Ctrl+F12 opens the menu over
+// the terminal; closing it saves the settings (config module) when they
+// changed, and the terminal's first start reads them back.
 typedef enum {
     TERMINAL_BOLD_BRIGHT,        // the bright version of colors 0-7
     TERMINAL_BOLD_SHIFT,         // drawn twice, shifted 1 pixel right
