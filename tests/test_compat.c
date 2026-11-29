@@ -205,9 +205,10 @@ static bool remote_to_card(void)
     return true;
 }
 
-// Moves bytes both ways until the program has been quiet for QUIET_MS.
-// VSyncs don't advance (output_frame is never called), so the cursor's
-// blink phase stays where it was and the pictures are repeatable.
+// Moves bytes both ways until the program has been quiet for QUIET_MS,
+// then runs one VSync so the cursor comes back (it waits for a quiet one).
+// VSyncs advance only there, one per call, so the cursor's blink phase is
+// the same on every run and the pictures are repeatable.
 static void settle(void)
 {
     long start = now_ms(), last = start;
@@ -218,6 +219,8 @@ static void settle(void)
         if (poll(&p, 1, 10) > 0 && remote_to_card())
             last = now_ms();
     }
+    output_frame();
+    comm_test_uart_send(nullptr, 0);   // the card's poll: the cursor is drawn
     card_to_remote();
 }
 

@@ -3,8 +3,11 @@
 // Drawing follows libvterm's damage reports, merged until the end of each
 // chunk of input (VTERM_DAMAGE_SCROLL): scrolls of whole lines move pixel
 // rows, anything else redraws only the cells reported. The cursor is never
-// in the pixels while libvterm works: it is taken off before a chunk of input
-// and put back after, so moved rows never carry it along.
+// in the pixels while libvterm works: it is taken off before a chunk of input,
+// so moved rows never carry it along. It comes back only after a VSync with
+// no input (terminal_poll): on the UART a sequence arrives a byte at a time,
+// and drawing the cursor after each one would flash it at the places in
+// between (the CR before an LF, a program redrawing a line).
 #include "terminal.h"
 
 #include "cell.h"
@@ -42,6 +45,8 @@ typedef struct {
     bool cursor_blink;
     int cursor_shape;          // VTERM_PROP_CURSORSHAPE_*
     bool cursor_drawn;         // the cursor is in the pixels now
+    bool cursor_waiting;       // off since input arrived, until a quiet VSync
+    uint32_t input_vsync;      // VSync count when input last arrived
 
     bool blink_on;             // phase shared by the cursor and blinking text
     uint32_t blink_start;      // VSync count the phase is measured from
@@ -208,7 +213,7 @@ static void hide_cursor(void)
 
 static void show_cursor(void)
 {
-    if (cursor_shows() && !term.menu_open) {
+    if (cursor_shows() && !term.menu_open && !term.cursor_waiting) {
         draw_cell(term.cursor.row, term.cursor.col, true);
         term.cursor_drawn = true;
     }
@@ -500,6 +505,16 @@ void terminal_receive(const uint8_t *data, size_t n)
     }
     vterm_input_write(term.vt, (const char *)&data[start], n - start);
     vterm_screen_flush_damage(term.screen);
+    term.cursor_waiting = true;
+    term.input_vsync = output_vsync_count();
+}
+
+// The cursor comes back once a VSync has passed since the last input.
+static void show_waiting_cursor(void)
+{
+    if (!term.cursor_waiting || output_vsync_count() == term.input_vsync)
+        return;
+    term.cursor_waiting = false;
     show_cursor();
 }
 
@@ -750,6 +765,7 @@ void terminal_poll(void)
     end_flash(false);
     if (term.menu_open)
         return;
+    show_waiting_cursor();
     bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
     if (on == term.blink_on)
         return;
