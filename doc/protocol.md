@@ -57,7 +57,7 @@ One parameter byte:
 - Font slots are 0–15. Slots 0–7 hold the built-in fonts (0 = fortuna 7x14, the default; 1 = toshiba 8x15; 2 = vga 8x16; 3 = ibm 8x16; 4–7 empty for now): they cannot be uploaded into or deleted. The host uploads fonts into slots 8–15; higher slots are rejected.
 - An upload into a slot that holds an image or font is rejected: the host deletes the slot first (0x12, 0x13). Deleting an empty slot does nothing.
 - The host is responsible for checking available memory (info query) before uploading. If an upload does not fit, the card silently discards it; no error event is sent. The same goes for a bad file (wrong magic, version or format, a size that does not match the header, RLE runs that cross a row or do not fill the image exactly): the card reads and drops all of its bytes, so the command stream stays in sync, logs why, and the slot stays empty.
-- A mode switch empties every image slot and font slots 8–15 (the built-in fonts stay).
+- A mode switch empties every image slot and font slots 8–15 (the built-in fonts stay), even if it is then rejected for memory. A switch rejected for reserved values or a resolution the output cannot show leaves the slots alone.
 
 ### Events
 
