@@ -11,6 +11,11 @@ target_include_directories(fortuna_test_emulator PUBLIC
     ${FORTUNA_SRC} ${FORTUNA_SRC}/output/test ${FORTUNA_SRC}/comm/test)
 target_link_libraries(fortuna_test_emulator PUBLIC fortuna_framebuffer fortuna_comm fortuna_terminal PRIVATE stb_image_write)
 fortuna_warnings(fortuna_test_emulator)
+# The settings storage compiles into each test executable: config.c (in
+# fortuna_config, late on the link line) calls it, and nothing else would
+# pull it out of the test emulator's archive.
+target_sources(fortuna_test_emulator INTERFACE ${FORTUNA_SRC}/config/test/config_storage_test.c)
+target_include_directories(fortuna_test_emulator PUBLIC ${FORTUNA_SRC}/config/test)
 
 # Vendored code is compiled without our warning flags.
 add_library(stb_image_write STATIC ${FORTUNA_SRC}/output/test/stb_image_write.c)

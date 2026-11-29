@@ -29,7 +29,7 @@ enum { SETUP_COLS = 33, SETUP_ROWS = 15 };
 // its cell grid, so the cells under it can be left alone while it is open.
 void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalSettings *settings);
 
-// Whether a value is one the menu offers (task 4 will check loaded settings
-// against it, terminal_set_settings does now).
+// Whether a value is one the menu offers (terminal_set_settings checks
+// settings against it, saved ones included).
 bool setup_font_ok(uint8_t slot);
 bool setup_baud_ok(uint32_t baud);

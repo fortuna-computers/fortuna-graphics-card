@@ -174,5 +174,14 @@ add_library(fortuna_terminal STATIC
     terminal/keys.c
     terminal/setup.c)
 target_include_directories(fortuna_terminal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_terminal PUBLIC fortuna_framebuffer fortuna_input fortuna_fonts vterm)
+target_link_libraries(fortuna_terminal PUBLIC fortuna_framebuffer fortuna_input fortuna_fonts vterm
+    fortuna_config)
 fortuna_warnings(fortuna_terminal)
+
+# Configuration module (doc/modules/config-storage.md): the settings' saved
+# format. The storage under it (config_storage_*) is per platform, added by
+# each target (src/config/<platform>/).
+add_library(fortuna_config STATIC config/config.c)
+target_include_directories(fortuna_config PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_config PUBLIC fortuna_framebuffer fortuna_input)
+fortuna_warnings(fortuna_config)

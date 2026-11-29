@@ -3,7 +3,8 @@ add_executable(fortuna main.c page_glue.c
     ${FORTUNA_SRC}/input/wasm/input_wasm.c
     ${FORTUNA_SRC}/comm/direct/comm_direct.c
     ${FORTUNA_SRC}/comm/wasm/comm_wasm.c
-    ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)
+    ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c
+    ${FORTUNA_SRC}/config/wasm/config_storage_wasm.c)
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC})
 target_link_libraries(fortuna PRIVATE fortuna_framebuffer fortuna_comm fortuna_terminal fortuna_client)
 fortuna_warnings(fortuna)

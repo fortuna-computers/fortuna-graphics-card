@@ -47,10 +47,10 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 
-- [ ] 4.1 Settings structure with version and checksum
-- [ ] 4.2 Backward-compatible layout, defaults on checksum failure
-- [ ] 4.3 Flash backend (Pico 2), file backend (emulators)
-- [ ] 4.4 Write only on leaving the setup menu, only if changed
+- [x] 4.1 Settings structure with version and checksum
+- [x] 4.2 Backward-compatible layout, defaults on checksum failure
+- [x] 4.3 Flash backend (Pico 2), file backend (emulators)
+- [x] 4.4 Write only on leaving the setup menu, only if changed
 
 ### 5. System information — [requirements](modules/system-info.md)
 

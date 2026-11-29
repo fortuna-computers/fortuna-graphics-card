@@ -26,13 +26,14 @@ set(FORTUNA_PICO_SOURCES main.c
     ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c
     ${FORTUNA_SRC}/input/pico2/input_pico2.c
     ${FORTUNA_SRC}/comm/pico2/comm_pico2.c
-    ${FORTUNA_SRC}/sysinfo/pico2/sysinfo_pico2.c)
+    ${FORTUNA_SRC}/sysinfo/pico2/sysinfo_pico2.c
+    ${FORTUNA_SRC}/config/pico2/config_storage_pico2.c)
 add_executable(fortuna ${FORTUNA_PICO_SOURCES})
 # tusb_config.h for TinyUSB (USB host for keyboard and mouse) is next to input_pico2.c.
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC} ${FORTUNA_SRC}/input/pico2)
 target_link_libraries(fortuna PRIVATE
     fortuna_framebuffer fortuna_comm fortuna_input fortuna_terminal
-    pico_stdlib pico_multicore hardware_pio hardware_dma hardware_irq hardware_spi hardware_uart
+    pico_stdlib pico_multicore pico_flash hardware_flash hardware_pio hardware_dma hardware_irq hardware_spi hardware_uart
     tinyusb_host)
 # The pointer overlay runs in the video interrupt: pointer.c puts it in RAM.
 target_compile_definitions(fortuna_framebuffer PRIVATE FORTUNA_PICO=1)

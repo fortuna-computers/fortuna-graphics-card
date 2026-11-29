@@ -10,13 +10,17 @@
 // audible bell once at start, to check the sound. --scale sets the window
 // size (default 2 = 1280x960, fractional allowed); Ctrl+Shift+F12 saves a
 // screenshot in --screenshot-dir (default: the current directory). --demo
-// starts the demo (0xF0) at once, as if a host had sent it.
+// starts the demo (0xF0) at once, as if a host had sent it. The setup menu's
+// settings are saved in --config (default: fortuna.cfg in the current
+// directory), the emulator's flash.
 //
 //   fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ] [--no-spi-limit]
 //               [--quiet] [--bell] [--scale S] [--screenshot-dir DIR] [--demo]
+//               [--config FILE]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
+#include "config/file/config_storage_file.h"
 #include "demo/demo.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
@@ -93,6 +97,8 @@ static bool parse_args(int argc, char **argv)
                 return false;
             }
             scale = n;
+        } else if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
+            config_storage_file_set_path(argv[++i]);
         } else if (strcmp(argv[i], "--screenshot-dir") == 0 && i + 1 < argc) {
             screenshot_dir = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
@@ -112,7 +118,7 @@ static bool parse_args(int argc, char **argv)
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ]\n"
                             "                   [--no-spi-limit] [--quiet] [--bell] [--scale S]\n"
-                            "                   [--screenshot-dir DIR] [--demo]\n");
+                            "                   [--screenshot-dir DIR] [--demo] [--config FILE]\n");
             return false;
         }
     }

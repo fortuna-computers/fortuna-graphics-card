@@ -14,6 +14,7 @@
 #include "keys.h"
 #include "setup.h"
 #include "comm/comm.h"
+#include "config/config.h"
 #include "output/output.h"
 
 #include <vterm.h>
@@ -425,8 +426,22 @@ void terminal_stop(void)
     term = (Terminal){};
 }
 
+// The saved settings (task 4), read when the terminal first starts. Nothing
+// saved leaves the settings as they are (the defaults, unless set before).
+static void load_settings(void)
+{
+    static bool loaded;
+    if (loaded)
+        return;
+    loaded = true;
+    TerminalSettings s = terminal_default_settings;
+    if (config_load(&s))
+        terminal_set_settings(&s);
+}
+
 bool terminal_start(Framebuffer *fb, TerminalWrite write)
 {
+    load_settings();
     terminal_stop();
     const Font *font = fonts_get(settings.font);
     if (fb == nullptr || write == nullptr || font == nullptr) {
@@ -668,6 +683,7 @@ static void close_menu(void)
     term.menu_open = false;
     TerminalSettings chosen = term.menu_settings;
     terminal_set_settings(&chosen);   // a new size restarts the terminal
+    config_save(&settings);           // what took effect; written only if changed
     if (term.vt != before)
         return;
     hide_cursor();

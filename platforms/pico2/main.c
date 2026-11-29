@@ -7,6 +7,7 @@
 #include "input/input.h"
 #include "output/output.h"
 
+#include <pico/flash.h>
 #include <pico/multicore.h>
 #include <pico/stdlib.h>
 #include <stdio.h>
@@ -38,7 +39,7 @@ static bool demo_pin_low(void)
 }
 
 // Core 1: the video interrupt and the USB host are installed on the core that
-// starts them, so both start here. Tells core 0 whether the video runs.
+// starts them, so both start here, and so does the flash lockout handler. Tells core 0 whether the video runs.
 static void core1_main(void)
 {
     if (!output_start(&fb)) {
@@ -47,6 +48,9 @@ static void core1_main(void)
     }
     if (!input_start(&fb))
         fprintf(stderr, "fortuna: running without USB input (see the message above)\n");
+    // Saving the settings writes flash: core 0 pauses this core meanwhile.
+    if (!flash_safe_execute_core_init())
+        fprintf(stderr, "fortuna: settings can't be saved (flash lockout not set up)\n");
     multicore_fifo_push_blocking(1);
     for (;;) {
         output_frame();

@@ -46,8 +46,8 @@ void terminal_input(const InputEvent *ev);
 void terminal_poll(void);
 
 // Setup menu options (doc/modules/terminal.md). Ctrl+F12 opens the menu over
-// the terminal; task 4 will save the settings, until then they last until
-// power-off.
+// the terminal; closing it saves the settings (config module) when they
+// changed, and the terminal's first start reads them back.
 typedef enum {
     TERMINAL_BOLD_BRIGHT,        // the bright version of colors 0-7
     TERMINAL_BOLD_SHIFT,         // drawn twice, shifted 1 pixel right
