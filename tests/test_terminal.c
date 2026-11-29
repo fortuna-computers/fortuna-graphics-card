@@ -30,7 +30,6 @@ enum {
     BLINK_VSYNCS = 30,
     REPEAT_DELAY_VSYNCS = 30,
     REPEAT_VSYNCS = 2,
-    CURSOR_QUIET_VSYNCS = 2,
 };
 
 enum {
@@ -78,7 +77,7 @@ static void uart_send_burst(const char *text)
 static void uart_send(const char *text)
 {
     uart_send_burst(text);
-    run_vsyncs(CURSOR_QUIET_VSYNCS);
+    run_vsyncs(1);   // the test emulator's clock moves only with VSyncs
 }
 
 // What the card sent on the UART since the last call, as a C string.
@@ -268,8 +267,9 @@ static void test_scroll(void)
     for (int i = 1; i <= ROWS + 5; i++) {
         char line[32];
         snprintf(line, sizeof line, "line %d\r\n", i);
-        uart_send(line);
+        uart_send_burst(line);
     }
+    run_vsyncs(1);   // the cursor comes back
     CHECK(reference_match(&card, "terminal_scroll"));
     uint64_t before = card.pixels_drawn;
     uart_send("\n");
@@ -478,7 +478,8 @@ static void test_cursor(void)
 }
 
 // A redraw with the cursor on (tmux) moves it around in many chunks: it
-// shows only where it ends, once the input pauses for a whole frame.
+// shows only where it ends, once the bytes pause. (The test emulator's
+// clock moves only with VSyncs: chunks between two VSyncs come back to back.)
 static void test_cursor_waits_for_pause(void)
 {
     start_terminal();
@@ -486,15 +487,20 @@ static void test_cursor_waits_for_pause(void)
     uart_send_burst("\033[5;10Hx");
     CHECK(count_in_cell(0, 0, LIME) == 0);   // taken off at once
     CHECK(count_in_cell(4, 10, LIME) == 0);
-    run_vsyncs(1);
     uart_send_burst("\033[8;3Hy\033[2;");
-    run_vsyncs(1);
     uart_send_burst("20H");
-    run_vsyncs(CURSOR_QUIET_VSYNCS - 1);
     CHECK(count_in_cell(7, 4, LIME) == 0);   // nothing in between
     CHECK(count_in_cell(1, 19, LIME) == 0);  // not yet
     run_vsyncs(1);
     CHECK(count_in_cell(1, 19, LIME) == CELL_W * CELL_H);
+
+    // Bytes every other VSync (a held key's echo): shown between them.
+    for (int i = 0; i < 3; i++) {
+        uart_send_burst("z");
+        run_vsyncs(1);
+        CHECK(count_in_cell(1, 20 + i, LIME) == CELL_W * CELL_H);
+        run_vsyncs(1);
+    }
 }
 
 static void test_blinking_text(void)

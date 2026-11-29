@@ -201,6 +201,11 @@ uint32_t output_vsync_count(void)
     return (uint32_t)SDL_GetAtomicInt(&vsyncs);
 }
 
+uint32_t output_time_us(void)
+{
+    return (uint32_t)(SDL_GetTicksNS() / 1000);
+}
+
 // Between two frames: nothing reads the framebuffer now.
 static void switch_mode_if_asked(void)
 {

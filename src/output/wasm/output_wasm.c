@@ -73,6 +73,11 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
+uint32_t output_time_us(void)
+{
+    return (uint32_t)(uint64_t)(emscripten_get_now() * 1000.0);
+}
+
 bool output_frame(void)
 {
     vsyncs++;

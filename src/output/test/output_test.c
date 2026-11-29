@@ -42,6 +42,11 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
+uint32_t output_time_us(void)
+{
+    return vsyncs * 16667u;
+}
+
 bool output_frame(void)
 {
     vsyncs++;
