@@ -273,17 +273,24 @@ static void enter_page(void)
 }
 
 // One line at the bottom, as in fortuna-vga's demo: the keys on the left,
-// where you are on the right.
+// where you are on the right. A section of one page has no page keys or
+// page number.
 static void draw_footer(Framebuffer *fb)
 {
     const DemoSection *s = &sections[demo.section];
     const Font *f = gfx_fortuna();
     int y = fb->height - DEMO_FOOTER_HEIGHT;
+    bool pages = s->page_count > 1;
     fb_fill_rect(fb, 0, (int16_t)y, (uint16_t)fb->width, DEMO_FOOTER_HEIGHT, C_BLACK);
-    gfx_text(fb, 4, y + 1, f, C_SKY,
-             s->has_index ? "\u25C4 \u25BA page    Esc index" : "\u25C4 \u25BA page    Esc menu");
+    char keys[64];
+    snprintf(keys, sizeof keys, "%s%s", pages ? "\u25C4 \u25BA page    " : "",
+             s->has_index ? "Esc index" : "Esc menu");
+    gfx_text(fb, 4, y + 1, f, C_SKY, keys);
     char where[64];
-    snprintf(where, sizeof where, "%s %d/%d", s->name, demo.page + 1, s->page_count);
+    if (pages)
+        snprintf(where, sizeof where, "%s %d/%d", s->name, demo.page + 1, s->page_count);
+    else
+        snprintf(where, sizeof where, "%s", s->name);
     gfx_text(fb, fb->width - 4 - gfx_text_width(f, where), y + 1, f, C_SKY, where);
 }
 
