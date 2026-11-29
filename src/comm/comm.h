@@ -23,6 +23,13 @@ void comm_stop(void);
 // (emulators) they are dropped.
 void comm_uart_write(const uint8_t *data, size_t n);
 
+// UART speed (8N1 stays), from the setup menu; the bytes already written go
+// out at the old speed first. Pico: the UART's divider; SDL emulator: the
+// pacing of the TCP line (--baud sets the speed at start); test and
+// WebAssembly: only remembered. Returns false, after logging why, for a
+// speed the platform can't do.
+bool comm_uart_set_baud(uint32_t baud);
+
 // Shared (comm_core.c), not per platform: enters terminal mode, as a card
 // does at power-up. Call after comm_init. Returns false, after logging why,
 // if the terminal can't start (the card stays in graphics mode).

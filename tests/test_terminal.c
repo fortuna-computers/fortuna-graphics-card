@@ -46,6 +46,8 @@ enum {
     KEY_PAGE_UP = 0x4B,
     KEY_DELETE = 0x4C,
     KEY_RIGHT = 0x4F,
+    KEY_LEFT = 0x50,
+    KEY_DOWN = 0x51,
     KEY_UP = 0x52,
     KEY_NUM_LOCK = 0x53,
     KEY_KP_ENTER = 0x58,
@@ -76,6 +78,7 @@ static const char *uart_reply(void)
 
 static void start_terminal(void)
 {
+    terminal_set_settings(&terminal_default_settings);   // an earlier test may have changed them
     fb_free(&card);
     CHECK(fb_set_mode(&card, FB_RES_640X480, false));
     CHECK(output_start(&card));
@@ -84,9 +87,6 @@ static void start_terminal(void)
     uart_reply();   // anything left by an earlier test
     CHECK(comm_start_terminal());
     start_vsync = output_vsync_count();
-    terminal_set_bold(TERMINAL_BOLD_SHIFT);
-    terminal_set_italic(TERMINAL_ITALIC_THIRDS);
-    terminal_set_bell(TERMINAL_BELL_VISUAL);
 }
 
 // Runs the card for n VSyncs (the test output's frames).
@@ -226,8 +226,10 @@ static void test_bold_and_italic_styles(void)
         start_terminal();
         uart_send("\033[1mBold\033[m \033[3mItalic\033[m \033[1;3mBoth\033[m "
                   "\033[1;31mRed\033[m \033[1;37mWhite\033[m \033[1;4;9mWAVY\033[m");
-        terminal_set_bold(styles[i].bold);
-        terminal_set_italic(styles[i].italic);
+        TerminalSettings s = terminal_default_settings;
+        s.bold = styles[i].bold;
+        s.italic = styles[i].italic;
+        terminal_set_settings(&s);
         CHECK(reference_match(&card, styles[i].reference));
     }
 }
@@ -374,7 +376,9 @@ static void test_visual_bell(void)
 static void test_audible_bell(void)
 {
     start_terminal();
-    terminal_set_bell(TERMINAL_BELL_AUDIBLE);
+    TerminalSettings s = *terminal_settings();
+    s.bell = TERMINAL_BELL_AUDIBLE;
+    terminal_set_settings(&s);
     uart_send("text");
     static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
     memcpy(before, card.pixels, sizeof before);
@@ -748,6 +752,171 @@ static void test_mouse_motion(void)
     CHECK(strcmp(mouse_to(mid_x(8), mid_y(4)), "\033[<35;9;5M") == 0);
 }
 
+// ---- setup menu (task 9.10) and resize (task 9.9) -------------------------
+
+enum {
+    ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
+    ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY,
+};
+
+static const char *open_setup(void)
+{
+    return press_with(KEY_LCTRL, KEY_F12);
+}
+
+// From the first item (where the menu opens), steps an item's value.
+static const char *change_item(int item, uint8_t arrow, int steps)
+{
+    for (int i = 0; i < item; i++)
+        press(KEY_DOWN);
+    for (int i = 0; i < steps; i++)
+        press(arrow);
+    return uart_reply();
+}
+
+static void test_setup_menu_box(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_send("\033[44m$ \033[mls\r\nREADME.md  src  tests\r\n$ ");
+    uart_reply();
+    CHECK(strcmp(open_setup(), "") == 0);   // Ctrl+F12 isn't sent to the remote side
+    press(KEY_DOWN);
+    press(KEY_DOWN);                        // UART speed picked
+    CHECK(reference_match(&card, "terminal_setup"));
+
+    // Keys drive the menu, nothing goes out; UART text isn't drawn over it.
+    static uint8_t with_box[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(with_box, card.pixels, sizeof with_box);
+    CHECK(strcmp(press(KEY_A), "") == 0);
+    uart_send("\033[17;1Hhidden");
+    run_vsyncs(2 * BLINK_VSYNCS);           // no blinking over the box either
+    CHECK(same_pixels(card.pixels, with_box));
+
+    // Esc closes: the screen comes back with the text that arrived meanwhile.
+    CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
+    CHECK(count_in_cell(16, 0, 15) > 0);    // "h" of "hidden", row 17
+    CHECK(strcmp(press(KEY_A), "a") == 0);  // keys go to the remote side again
+}
+
+// Colors, bold, italic and cursor show behind the box at once.
+static void test_setup_live_changes(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_send("text");
+    open_setup();
+    change_item(ITEM_BACKGROUND, KEY_RIGHT, 4);   // black -> blue (ANSI 4)
+    CHECK(count_in_cell(0, 10, 3) == CELL_W * CELL_H);   // card blue behind the box
+    CHECK(fb_get_pixel(&card, 0, 0) == 3);                // the margins too
+    press(KEY_DOWN);
+    change_item(0, KEY_LEFT, 1);                          // light gray as: white -> yellow
+    CHECK(count_in_cell(0, 0, 14) > 0);                   // default text is light gray
+    CHECK(strcmp(press(KEY_ENTER), "") == 0);              // no resize, no size report
+    CHECK(terminal_settings()->bg == 4 && terminal_settings()->light_gray == 14);
+    CHECK(count_in_cell(0, 10, 3) == CELL_W * CELL_H);
+}
+
+// A new resolution or font size restarts the terminal: cleared screen, new
+// size, size report (xterm's ESC [ 8 ; rows ; cols t).
+static void test_setup_resize(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_send("text");
+    open_setup();
+    change_item(ITEM_RESOLUTION, KEY_RIGHT, 1);   // 640x240
+    CHECK(card.height == 480);                    // only when the menu closes
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;17;91t") == 0);
+    CHECK(card.width == 640 && card.height == 240);
+    CHECK(count_in_cell(0, 0, 15) == 0);              // cleared: "t" gone
+    CHECK(count_in_cell(0, 1, 0) == CELL_W * CELL_H);
+    uart_send("\033[18t");
+    CHECK(strcmp(uart_reply(), "\033[8;17;91t") == 0);
+
+    // 320x240 with an 8x16 font: 40x15 cells, and the box still fits.
+    open_setup();
+    change_item(ITEM_RESOLUTION, KEY_RIGHT, 1);   // 320x240
+    press(KEY_UP);
+    change_item(0, KEY_RIGHT, 2);                 // vga 8x16
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;15;40t") == 0);
+    CHECK(card.width == 320 && card.height == 240);
+    open_setup();
+    CHECK(reference_match(&card, "terminal_setup_320x240"));
+    press(KEY_ESCAPE);
+
+    // Same size, another font (vga -> ibm, both 8x16): redrawn, no restart.
+    uart_send("same size");
+    open_setup();
+    change_item(ITEM_FONT, KEY_RIGHT, 1);
+    CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
+    CHECK(terminal_settings()->font == 3);
+    CHECK(count_in_cell(0, 0, 15) > 0);           // "s" still there
+
+    // The mode switch to graphics and back keeps the settings.
+    uint8_t b[8];
+    spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_TERMINAL, FC_RESOLUTION_640X480));
+    CHECK(card.width == 320 && strcmp(uart_reply(), "\033[8;15;40t") == 0);
+}
+
+static void test_setup_uart_speed(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    CHECK(comm_test_uart_baud() == 115200);
+    open_setup();
+    change_item(ITEM_UART, KEY_LEFT, 1);    // 57600
+    CHECK(comm_test_uart_baud() == 115200);   // only when the menu closes
+    CHECK(strcmp(press_with(KEY_LCTRL, KEY_F12), "") == 0);   // Ctrl+F12 closes too
+    CHECK(comm_test_uart_baud() == 57600 && terminal_settings()->baud == 57600);
+    open_setup();
+    change_item(ITEM_UART, KEY_RIGHT, 5);   // past 921600: wraps to 9600
+    press(KEY_ESCAPE);
+    CHECK(comm_test_uart_baud() == 9600);
+}
+
+static void test_setup_cursor_and_bell(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    open_setup();
+    change_item(ITEM_CURSOR, KEY_RIGHT, 1);   // underline
+    press(KEY_DOWN);
+    change_item(0, KEY_LEFT, 1);              // blink off
+    press(KEY_DOWN);
+    press(KEY_DOWN);
+    press(KEY_DOWN);
+    change_item(0, KEY_RIGHT, 1);             // bell audible
+    press(KEY_ESCAPE);
+    run_vsyncs(3 * BLINK_VSYNCS);             // steady: shown in every phase
+    CHECK(count_in_cell(0, 0, LIME) > 0 && count_in_cell(0, 0, LIME) < CELL_W * CELL_H);
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 0, LIME) > 0);
+    int bells = output_test_bell_count();
+    uart_send("\a");
+    CHECK(output_test_bell_count() == bells + 1);
+    CHECK(fb_get_pixel(&card, 0, 0) == 0);    // no flash
+}
+
+// Settings from outside the menu (task 4 will load them) are checked.
+static void test_settings_checked(void)
+{
+    start_terminal();
+    uart_reply();
+    TerminalSettings s = terminal_default_settings;
+    s.font = 6;                  // an empty built-in slot
+    s.resolution = FB_RES_CUSTOM;
+    s.baud = 12345;
+    s.fg = 16;
+    s.bold = TERMINAL_BOLD_BRIGHT;
+    terminal_set_settings(&s);
+    const TerminalSettings *now = terminal_settings();
+    CHECK(now->font == 0 && now->resolution == FB_RES_640X480 && now->baud == 115200);
+    CHECK(now->fg == 7 && now->bold == TERMINAL_BOLD_BRIGHT);
+    CHECK(strcmp(uart_reply(), "") == 0);
+}
+
 static void test_graphics_commands_skipped(void)
 {
     start_terminal();
@@ -806,6 +975,12 @@ int main(void)
     test_mouse_sgr_buttons_and_wheel();
     test_mouse_cells_and_margins();
     test_mouse_motion();
+    test_setup_menu_box();
+    test_setup_live_changes();
+    test_setup_resize();
+    test_setup_uart_speed();
+    test_setup_cursor_and_bell();
+    test_settings_checked();
     fb_free(&card);
     return check_exit_code();
 }

@@ -26,6 +26,19 @@ void comm_uart_write(const uint8_t *data, size_t n)
         uart_tx[uart_tx_len++] = data[i];
 }
 
+static uint32_t uart_baud = 115200;
+
+bool comm_uart_set_baud(uint32_t baud)
+{
+    uart_baud = baud;
+    return true;
+}
+
+uint32_t comm_test_uart_baud(void)
+{
+    return uart_baud;
+}
+
 void comm_test_uart_send(const uint8_t *data, size_t n)
 {
     comm_uart_received(data, n);

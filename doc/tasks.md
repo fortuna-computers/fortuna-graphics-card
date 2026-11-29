@@ -8,7 +8,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 1. Communication — [requirements](modules/communication.md)
 
-- [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header (115200 8N1 on every platform done; speeds wait for 9.10)
+- [x] 1.1 UART backend: 115200 8N1 default, configurable speeds (setup menu, `comm_uart_set_baud`), FTDI header
 - [x] 1.2 SPI peripheral, mode 3, clock up to the reported maximum
 - [x] 1.3 SPI receive queue (8 KB default, CMake parameter)
 - [ ] 1.4 Busy pin at about 75% queue fill
@@ -99,8 +99,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 9.6 Mouse reporting via libvterm
 - [x] 9.7 Wide characters as replacement character
 - [x] 9.8 Bell: visual or audible
-- [ ] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)
-- [ ] 9.10 Setup menu (Ctrl+F12); also: which card color light gray (ANSI 7) shows as (Andre, 2026-11-28)
+- [x] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)
+- [x] 9.10 Setup menu (Ctrl+F12); also: which card color light gray (ANSI 7) shows as (Andre, 2026-11-28)
 - [ ] 9.11 tmux and Neovim compatibility tests
 - [ ] 9.12 Support for copy & paste in naked terminal using the mouse
 

@@ -83,6 +83,14 @@ void comm_uart_write(const uint8_t *data, size_t n)
     uart_write_blocking(COMM_UART, data, n);
 }
 
+bool comm_uart_set_baud(uint32_t baud)
+{
+    uart_tx_wait_blocking(COMM_UART);
+    uint actual = uart_set_baudrate(COMM_UART, baud);
+    printf("comm: UART0 %lu baud (actual %u)\n", (unsigned long)baud, actual);
+    return true;
+}
+
 static void uart_start(void)
 {
     uart_init(COMM_UART, UART_BAUD);

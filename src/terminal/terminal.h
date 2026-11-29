@@ -15,9 +15,9 @@
 // answers to its queries (UART TX).
 typedef void (*TerminalWrite)(const uint8_t *data, size_t n);
 
-// Switches the output to 640x480 single buffer, clears it and starts
-// libvterm with the default font (fortuna, 7x14: 91x34 cells), then sends a
-// size report (ESC [ 8 ; rows ; cols t). Returns false, after logging why,
+// Switches the output to the settings' resolution (single buffer), clears it
+// and starts libvterm with the settings' font (by default 640x480 and
+// fortuna 7x14: 91x34 cells), then sends a size report (ESC [ 8 ; rows ; cols t). Returns false, after logging why,
 // if the mode or libvterm's memory can't be had; the terminal stays stopped.
 bool terminal_start(Framebuffer *fb, TerminalWrite write);
 
@@ -36,14 +36,18 @@ void terminal_receive(const uint8_t *data, size_t n);
 // repeats while held (terminal_poll). Mouse events go to libvterm as the cell
 // under the pointer (task 9.6): it reports them only while the remote program
 // has turned xterm mouse reporting on, in the encoding it asked for.
+// Ctrl+F12 opens the setup menu; while it is open the keys drive it, the
+// mouse is ignored, and bytes from the UART still reach libvterm, drawn when
+// the menu closes.
 void terminal_input(const InputEvent *ev);
 
 // Call every loop: repeats the key held (after 30 VSyncs, then every 2) and
 // blinks the cursor and blinking text every half second (30 VSyncs).
 void terminal_poll(void);
 
-// Setup-menu options (task 9.10 will offer them). Defaults: double strike,
-// thirds, visual bell.
+// Setup menu options (doc/modules/terminal.md). Ctrl+F12 opens the menu over
+// the terminal; task 4 will save the settings, until then they last until
+// power-off.
 typedef enum {
     TERMINAL_BOLD_BRIGHT,        // the bright version of colors 0-7
     TERMINAL_BOLD_SHIFT,         // drawn twice, shifted 1 pixel right
@@ -61,8 +65,34 @@ typedef enum {
     TERMINAL_BELL_AUDIBLE,       // output_bell: the buzzer
 } TerminalBell;
 
-// Take effect on the cells drawn from then on (a running terminal redraws
-// the whole screen).
-void terminal_set_bold(TerminalBold style);
-void terminal_set_italic(TerminalItalic style);
-void terminal_set_bell(TerminalBell style);
+// The cursor's shape until the remote program sets one (xterm's DECSCUSR).
+typedef enum {
+    TERMINAL_CURSOR_BLOCK,
+    TERMINAL_CURSOR_UNDERLINE,
+    TERMINAL_CURSOR_BAR,
+} TerminalCursor;
+
+typedef struct {
+    uint8_t font;                // built-in font slot
+    FbResolution resolution;     // single buffer, one output_resolutions() has
+    uint32_t baud;               // UART speed (comm_uart_set_baud)
+    TerminalCursor cursor;
+    bool cursor_blink;
+    TerminalBold bold;
+    TerminalItalic italic;
+    TerminalBell bell;
+    uint8_t fg, bg;              // default text and background: ANSI colors 0-15
+    uint8_t light_gray;          // the card color ANSI 7 (light gray) shows as
+} TerminalSettings;
+
+// Fortuna 7x14, 640x480, 115200 baud, blinking block, bold shifted right,
+// italic in thirds, visual bell, light gray (shown white) on black.
+extern const TerminalSettings terminal_default_settings;
+
+const TerminalSettings *terminal_settings(void);
+
+// Takes new settings; fields out of range are logged and get their default.
+// On a running terminal they show at once: a new font size or resolution
+// restarts it (screen cleared, size report sent: the remote side learns the
+// new size), a new speed goes to the UART, the rest redraws the screen.
+void terminal_set_settings(const TerminalSettings *settings);

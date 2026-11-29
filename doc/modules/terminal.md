@@ -6,7 +6,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Can be wired to the RX/TX pins of a Raspberry Pi or to an FTDI cable on a PC.
 - UTF-8 support with a subset of characters (Latin-1, box drawing, symbols); missing characters become a replacement character.
 - Keyboard layout is chosen in the setup menu; the layout tables belong to the input module (see [input.md](input.md)).
-- Setup menu, opened with Ctrl+F12: font, keyboard layout, UART speed, resolution and other options.
+- Setup menu, opened with Ctrl+F12: font, keyboard layout, UART speed, resolution and other options. A centered box over the terminal (`src/terminal/setup.c`): Up/Down pick an item, Left/Right step its value (wrapping around); Esc, Enter or Ctrl+F12 close it. Colors, bold, italic, cursor and bell show behind the box at once; font, resolution and UART speed apply when it closes. While it is open, UART bytes still reach libvterm (drawn when it closes), keys don't reach the remote side, and the mouse is ignored. Items: font (built-in fonts), resolution (those the output supports), UART speed, cursor shape (block, underline, bar), cursor blink, bold, italic, bell, text color and background (ANSI colors), and which card color light gray (ANSI 7) shows as. The keyboard layout item comes with task 2.7. Settings live in RAM until task 4 saves them (`TerminalSettings` in `terminal.h`).
 - No factory-reset key combination and no resolution-change confirmation. The setup menu only offers resolutions that the current output supports.
 - No scrollback: lines that scroll off the top of the screen are discarded.
 - Color support: the 16 ANSI colors, mapped directly onto the card's 16-color palette.

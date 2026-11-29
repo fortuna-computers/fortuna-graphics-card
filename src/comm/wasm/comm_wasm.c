@@ -6,6 +6,7 @@
 
 #include <emscripten.h>
 #include <stdint.h>
+#include <stdio.h>
 
 // One full-duplex SPI transfer of n bytes (tx and rx point into the wasm
 // heap), then the card runs the commands that arrived.
@@ -42,4 +43,11 @@ EM_JS(void, page_uart_out, (const uint8_t *data, int n), {
 void comm_uart_write(const uint8_t *data, size_t n)
 {
     page_uart_out(data, (int)n);
+}
+
+// The page's UART has no line to pace.
+bool comm_uart_set_baud(uint32_t baud)
+{
+    printf("comm: UART speed %lu (no line to pace)\n", (unsigned long)baud);
+    return true;
 }

@@ -304,6 +304,17 @@ void comm_uart_write(const uint8_t *data, size_t n)
     }
 }
 
+bool comm_uart_set_baud(uint32_t baud)
+{
+    if (baud == 0) {
+        fprintf(stderr, "comm: UART speed 0 refused\n");
+        return false;
+    }
+    uart_baud = baud;
+    printf("comm: UART paced at %lu baud\n", (unsigned long)baud);
+    return true;
+}
+
 static bool readable_now(Socket s)
 {
     struct pollfd p = { .fd = s, .events = POLLIN };

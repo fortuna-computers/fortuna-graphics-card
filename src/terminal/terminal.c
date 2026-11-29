@@ -12,6 +12,8 @@
 #include "fonts/fonts.h"
 #include "fonts/utf8.h"
 #include "keys.h"
+#include "setup.h"
+#include "comm/comm.h"
 #include "output/output.h"
 
 #include <vterm.h>
@@ -20,7 +22,6 @@
 #include <string.h>
 
 enum {
-    DEFAULT_FONT_SLOT = 0,     // fortuna 7x14
     BLINK_VSYNCS = 30,         // half a second at 60 Hz
     REPEAT_DELAY_VSYNCS = 30,  // key repeat starts after half a second
     REPEAT_VSYNCS = 2,         // then about 30 per second
@@ -58,25 +59,49 @@ typedef struct {
     // inverting again at the end restores the screen exactly.
     bool flashing;
     uint32_t flash_end;        // VSync count the flash ends at
+
+    // Setup menu: while open, libvterm still takes the UART's bytes but
+    // nothing of the terminal is drawn (the box stays on top); closing it
+    // redraws the screen. The menu edits a copy of the settings.
+    bool menu_open;
+    TerminalSettings menu_settings;
 } Terminal;
 
+const TerminalSettings terminal_default_settings = {
+    .font = 0,
+    .resolution = FB_RES_640X480,
+    .baud = 115200,
+    .cursor = TERMINAL_CURSOR_BLOCK,
+    .cursor_blink = true,
+    .bold = TERMINAL_BOLD_SHIFT,
+    .italic = TERMINAL_ITALIC_THIRDS,
+    .bell = TERMINAL_BELL_VISUAL,
+    .fg = 7,
+    .bg = 0,
+    .light_gray = TERM_WHITE,
+};
+
 static Terminal term;
-static TerminalBold bold_style = TERMINAL_BOLD_SHIFT;
-static TerminalItalic italic_style = TERMINAL_ITALIC_THIRDS;
-static TerminalBell bell_style = TERMINAL_BELL_VISUAL;
+static TerminalSettings settings = terminal_default_settings;
 
 // ---- drawing --------------------------------------------------------------
+
+// ANSI color 0-15 to card color, light gray as the settings say.
+static uint8_t ansi_color(uint8_t idx, bool bright)
+{
+    if (bright && idx < 8)
+        idx += 8;
+    return idx == 7 ? settings.light_gray : colors_ansi(idx);
+}
 
 static uint8_t card_color(VTermColor color, bool bright)
 {
     if (VTERM_COLOR_IS_DEFAULT_FG(&color))
-        return TERM_DEFAULT_FG;
+        return ansi_color(settings.fg, bright);
     if (VTERM_COLOR_IS_DEFAULT_BG(&color))
-        return TERM_DEFAULT_BG;
-    if (VTERM_COLOR_IS_INDEXED(&color) && color.indexed.idx < 16) {
-        uint8_t idx = color.indexed.idx;
-        return colors_ansi(bright && idx < 8 ? (uint8_t)(idx + 8) : idx);
-    }
+        return ansi_color(settings.bg, false);
+    if (VTERM_COLOR_IS_INDEXED(&color) && color.indexed.idx < 16)
+        return ansi_color(color.indexed.idx, bright);
     vterm_screen_convert_color_to_rgb(term.screen, &color);   // 256 colors, true color
     return colors_rgb(color.rgb.red, color.rgb.green, color.rgb.blue);
 }
@@ -102,11 +127,11 @@ static void draw_cell(int row, int col, bool with_cursor)
     bool right_half = is_right_half(&c);
     if (right_half && col > 0)
         vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col - 1 }, &c);
-    bool bright = c.attrs.bold && bold_style == TERMINAL_BOLD_BRIGHT;
+    bool bright = c.attrs.bold && settings.bold == TERMINAL_BOLD_BRIGHT;
     CellLook look = {
         .fg = card_color(c.fg, bright),
         .bg = card_color(c.bg, false),
-        .bold = c.attrs.bold && bold_style != TERMINAL_BOLD_BRIGHT,
+        .bold = c.attrs.bold && settings.bold != TERMINAL_BOLD_BRIGHT,
         .italic = c.attrs.italic,
         .underline = c.attrs.underline != 0,
         .strike = c.attrs.strike,
@@ -142,7 +167,7 @@ static void draw_cell(int row, int col, bool with_cursor)
         glyph = font_glyph(term.font, c.chars[0]);
     int x = term.x0 + col * term.font->width;
     int y = term.y0 + row * term.font->height;
-    cell_draw(term.fb, x, y, term.font, glyph, &look, bold_style, italic_style);
+    cell_draw(term.fb, x, y, term.font, glyph, &look, settings.bold, settings.italic);
 
     if (with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_UNDERLINE)
         cell_draw_underline(term.fb, x, y, term.font, cursor_color);
@@ -152,14 +177,14 @@ static void draw_cell(int row, int col, bool with_cursor)
 
 static void hide_cursor(void)
 {
-    if (term.cursor_drawn)
+    if (term.cursor_drawn && !term.menu_open)
         draw_cell(term.cursor.row, term.cursor.col, false);
     term.cursor_drawn = false;
 }
 
 static void show_cursor(void)
 {
-    if (cursor_shows()) {
+    if (cursor_shows() && !term.menu_open) {
         draw_cell(term.cursor.row, term.cursor.col, true);
         term.cursor_drawn = true;
     }
@@ -172,12 +197,36 @@ static void draw_rect(VTermRect r)
             draw_cell(row, col, false);
 }
 
+// The pixels around the cells, in the background color (it may have changed).
+static void paint_margins(void)
+{
+    Framebuffer *fb = term.fb;
+    uint8_t bg = ansi_color(settings.bg, false) ^ (term.flashing ? 15 : 0);
+    int right = term.x0 + term.cols * term.font->width;
+    int bottom = term.y0 + term.rows * term.font->height;
+    fb_fill_rect(fb, 0, 0, (uint16_t)fb->width, (uint16_t)term.y0, bg);
+    fb_fill_rect(fb, 0, (int16_t)bottom, (uint16_t)fb->width, (uint16_t)(fb->height - bottom), bg);
+    fb_fill_rect(fb, 0, 0, (uint16_t)term.x0, (uint16_t)fb->height, bg);
+    fb_fill_rect(fb, (int16_t)right, 0, (uint16_t)(fb->width - right), (uint16_t)fb->height, bg);
+}
+
+static void redraw_all(void)
+{
+    if (term.vt == nullptr)
+        return;
+    paint_margins();
+    term.cursor_drawn = false;
+    draw_rect((VTermRect){ .start_row = 0, .end_row = term.rows, .start_col = 0, .end_col = term.cols });
+    show_cursor();
+}
+
 // ---- libvterm callbacks ---------------------------------------------------
 
 static int on_damage(VTermRect rect, void *user)
 {
     (void)user;
-    draw_rect(rect);
+    if (!term.menu_open)
+        draw_rect(rect);
     return 1;
 }
 
@@ -187,8 +236,8 @@ static int on_damage(VTermRect rect, void *user)
 static int on_moverect(VTermRect dest, VTermRect src, void *user)
 {
     (void)user;
-    if (src.start_col != 0 || src.end_col != term.cols)
-        return 0;
+    if (term.menu_open || src.start_col != 0 || src.end_col != term.cols)
+        return 0;   // reported as damage instead
     int h = term.font->height;
     Framebuffer *fb = term.fb;
     size_t bytes = (size_t)((src.end_row - src.start_row) * h) * (size_t)fb->stride;
@@ -234,17 +283,20 @@ static void invert_screen(void)
 }
 
 // A bell during a flash makes it last longer, without a second inversion.
+// No flash over the setup menu.
 static void start_flash(void)
 {
+    if (term.menu_open)
+        return;
     if (!term.flashing)
         invert_screen();
     term.flashing = true;
     term.flash_end = output_vsync_count() + FLASH_VSYNCS;
 }
 
-static void end_flash(void)
+static void end_flash(bool now)
 {
-    if (!term.flashing || (int32_t)(output_vsync_count() - term.flash_end) < 0)
+    if (!term.flashing || (!now && (int32_t)(output_vsync_count() - term.flash_end) < 0))
         return;
     invert_screen();
     term.flashing = false;
@@ -253,7 +305,7 @@ static void end_flash(void)
 static int on_bell(void *user)
 {
     (void)user;
-    if (bell_style == TERMINAL_BELL_AUDIBLE)
+    if (settings.bell == TERMINAL_BELL_AUDIBLE)
         output_bell();
     else
         start_flash();
@@ -297,6 +349,19 @@ static void on_output(const char *s, size_t len, void *user)
     term.write((const uint8_t *)s, len);
 }
 
+static const int vterm_cursor_shape[] = {
+    [TERMINAL_CURSOR_BLOCK] = VTERM_PROP_CURSORSHAPE_BLOCK,
+    [TERMINAL_CURSOR_UNDERLINE] = VTERM_PROP_CURSORSHAPE_UNDERLINE,
+    [TERMINAL_CURSOR_BAR] = VTERM_PROP_CURSORSHAPE_BAR_LEFT,
+};
+
+// The settings' cursor, until the remote program asks for another.
+static void use_cursor_settings(void)
+{
+    term.cursor_shape = vterm_cursor_shape[settings.cursor];
+    term.cursor_blink = settings.cursor_blink;
+}
+
 // ---- interface --------------------------------------------------------------
 
 bool terminal_running(void)
@@ -314,16 +379,16 @@ void terminal_stop(void)
 bool terminal_start(Framebuffer *fb, TerminalWrite write)
 {
     terminal_stop();
-    const Font *font = fonts_get(DEFAULT_FONT_SLOT);
+    const Font *font = fonts_get(settings.font);
     if (fb == nullptr || write == nullptr || font == nullptr) {
-        fprintf(stderr, "terminal: cannot start: no framebuffer, output or font\n");
+        fprintf(stderr, "terminal: cannot start: no framebuffer, output or font %u\n", settings.font);
         return false;
     }
-    if (!output_set_mode(FB_RES_640X480, false)) {
-        fprintf(stderr, "terminal: cannot start: 640x480 refused\n");
+    if (!output_set_mode(settings.resolution, false)) {
+        fprintf(stderr, "terminal: cannot start: resolution %d refused\n", (int)settings.resolution);
         return false;
     }
-    fb_clear(fb, TERM_DEFAULT_BG);
+    fb_clear(fb, ansi_color(settings.bg, false));
 
     int rows = fb->height / font->height;
     int cols = fb->width / font->width;
@@ -342,8 +407,6 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
         .x0 = (fb->width - cols * font->width) / 2,
         .y0 = (fb->height - rows * font->height) / 2,
         .cursor_visible = true,
-        .cursor_blink = true,
-        .cursor_shape = VTERM_PROP_CURSORSHAPE_BLOCK,
     };
     vterm_set_utf8(vt, 1);
     vterm_output_set_callback(vt, on_output, nullptr);
@@ -352,8 +415,9 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
     vterm_screen_set_unrecognised_fallbacks(term.screen, &fallbacks, nullptr);
     vterm_screen_set_damage_merge(term.screen, VTERM_DAMAGE_SCROLL);
     vterm_screen_enable_altscreen(term.screen, 1);
-    vterm_screen_reset(term.screen, 1);
+    vterm_screen_reset(term.screen, 1);   // sets xterm's cursor: a blinking block
     vterm_screen_flush_damage(term.screen);
+    use_cursor_settings();
 
     term.blink_start = output_vsync_count();
     term.blink_on = true;
@@ -403,10 +467,148 @@ static void send_mouse(const InputEvent *ev)
         vterm_mouse_button(term.vt, xterm_button[ev->button], ev->pressed, mod);
 }
 
+// ---- settings ----------------------------------------------------------------
+
+// Fields out of range get their default, logged.
+static TerminalSettings checked(const TerminalSettings *in)
+{
+    const TerminalSettings *d = &terminal_default_settings;
+    TerminalSettings s = *in;
+#define CHECK_FIELD(cond, field)                                                        \
+    if (!(cond)) {                                                                      \
+        fprintf(stderr, "terminal: setting " #field " out of range (%ld), default used\n", \
+                (long)s.field);                                                         \
+        s.field = d->field;                                                             \
+    }
+    CHECK_FIELD(setup_font_ok(s.font), font)
+    CHECK_FIELD(s.resolution >= 0 && s.resolution < FB_RES_COUNT
+                && output_resolutions() & (1u << s.resolution), resolution)
+    CHECK_FIELD(setup_baud_ok(s.baud), baud)
+    CHECK_FIELD(s.cursor <= TERMINAL_CURSOR_BAR, cursor)
+    CHECK_FIELD(s.bold <= TERMINAL_BOLD_SHIFT_DOWN, bold)
+    CHECK_FIELD(s.italic <= TERMINAL_ITALIC_THIRDS, italic)
+    CHECK_FIELD(s.bell <= TERMINAL_BELL_AUDIBLE, bell)
+    CHECK_FIELD(s.fg < 16, fg)
+    CHECK_FIELD(s.bg < 16, bg)
+    CHECK_FIELD(s.light_gray < 16, light_gray)
+#undef CHECK_FIELD
+    return s;
+}
+
+const TerminalSettings *terminal_settings(void)
+{
+    return &settings;
+}
+
+// Takes settings that keep the terminal's size: a redraw shows them.
+static void use_in_place(const TerminalSettings *s)
+{
+    bool new_cursor = s->cursor != settings.cursor || s->cursor_blink != settings.cursor_blink;
+    settings = *s;
+    if (term.vt == nullptr)
+        return;
+    if (new_cursor)
+        use_cursor_settings();
+    term.font = fonts_get(settings.font);   // maybe another font of the same size
+    redraw_all();
+}
+
+void terminal_set_settings(const TerminalSettings *in)
+{
+    TerminalSettings s = checked(in);
+    TerminalSettings old = settings;
+    if (s.baud != old.baud && !comm_uart_set_baud(s.baud)) {
+        fprintf(stderr, "terminal: UART speed %lu refused, keeping %lu\n", (unsigned long)s.baud,
+                (unsigned long)old.baud);
+        s.baud = old.baud;
+    }
+    const Font *now = fonts_get(old.font), *next = fonts_get(s.font);
+    bool resize = s.resolution != old.resolution || now->width != next->width
+                  || now->height != next->height;
+    if (term.vt == nullptr || !resize) {
+        use_in_place(&s);
+        return;
+    }
+    // A new size: libvterm starts over on a cleared screen and the remote
+    // side gets a size report (doc/modules/terminal.md § Resize).
+    Framebuffer *fb = term.fb;
+    TerminalWrite write = term.write;
+    settings = s;
+    if (terminal_start(fb, write))
+        return;
+    fprintf(stderr, "terminal: new font or resolution failed, back to the old ones\n");
+    settings.font = old.font;
+    settings.resolution = old.resolution;
+    terminal_start(fb, write);
+}
+
+// ---- setup menu ---------------------------------------------------------------
+
+enum { KEY_F12 = 0x45 };
+
+static bool is_menu_key(const InputEvent *ev)
+{
+    return ev->type == INPUT_KEY && ev->pressed && ev->hid == KEY_F12
+           && (ev->modifiers & INPUT_MOD_CTRL);
+}
+
+static void open_menu(void)
+{
+    end_flash(true);
+    hide_cursor();
+    term.repeating = false;
+    term.menu_open = true;
+    term.menu_settings = settings;
+    setup_open();
+    setup_draw(term.fb, term.font, &term.menu_settings);
+}
+
+// Font, resolution and UART speed wait for the menu to close (they restart
+// the terminal or cut the line); the rest shows behind the box at once.
+static void menu_changed(void)
+{
+    TerminalSettings live = term.menu_settings;
+    live.font = settings.font;
+    live.resolution = settings.resolution;
+    live.baud = settings.baud;
+    use_in_place(&live);
+}
+
+static void close_menu(void)
+{
+    term.menu_open = false;
+    TerminalSettings chosen = term.menu_settings;
+    terminal_set_settings(&chosen);   // redraws the screen, or restarts on a new size
+}
+
+static void menu_input(const InputEvent *ev)
+{
+    switch (setup_key(ev, &term.menu_settings)) {
+    case SETUP_CLOSED:
+        close_menu();
+        return;
+    case SETUP_CHANGED:
+        menu_changed();
+        break;
+    case SETUP_KEPT:
+        break;
+    }
+    setup_draw(term.fb, term.font, &term.menu_settings);
+}
+
 void terminal_input(const InputEvent *ev)
 {
     if (term.vt == nullptr)
         return;
+    if (term.menu_open) {
+        if (ev->type == INPUT_KEY)
+            menu_input(ev);
+        return;
+    }
+    if (is_menu_key(ev)) {
+        open_menu();
+        return;
+    }
     if (ev->type != INPUT_KEY) {
         send_mouse(ev);
         return;
@@ -451,7 +653,9 @@ void terminal_poll(void)
     if (term.vt == nullptr)
         return;
     send_repeat();
-    end_flash();
+    end_flash(false);
+    if (term.menu_open)
+        return;
     bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
     if (on == term.blink_on)
         return;
@@ -459,30 +663,4 @@ void terminal_poll(void)
     term.blink_on = on;
     redraw_blinking_text();
     show_cursor();
-}
-
-static void redraw_all(void)
-{
-    if (term.vt == nullptr)
-        return;
-    term.cursor_drawn = false;
-    draw_rect((VTermRect){ .start_row = 0, .end_row = term.rows, .start_col = 0, .end_col = term.cols });
-    show_cursor();
-}
-
-void terminal_set_bold(TerminalBold style)
-{
-    bold_style = style;
-    redraw_all();
-}
-
-void terminal_set_italic(TerminalItalic style)
-{
-    italic_style = style;
-    redraw_all();
-}
-
-void terminal_set_bell(TerminalBell style)
-{
-    bell_style = style;
 }

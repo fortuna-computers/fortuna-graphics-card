@@ -17,3 +17,6 @@ void comm_test_uart_send(const uint8_t *data, size_t n);
 // ... and the bytes the card sent back since the last call (up to max;
 // more are kept for the next call). Returns how many.
 size_t comm_test_uart_take(uint8_t *dst, size_t max);
+
+// The last speed given to comm_uart_set_baud (115200 until then).
+uint32_t comm_test_uart_baud(void);

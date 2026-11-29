@@ -159,7 +159,8 @@ add_library(fortuna_terminal STATIC
     terminal/terminal.c
     terminal/cell.c
     terminal/colors.c
-    terminal/keys.c)
+    terminal/keys.c
+    terminal/setup.c)
 target_include_directories(fortuna_terminal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_terminal PUBLIC fortuna_framebuffer fortuna_input fortuna_fonts vterm)
 fortuna_warnings(fortuna_terminal)
