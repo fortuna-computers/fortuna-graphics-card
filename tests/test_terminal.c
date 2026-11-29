@@ -26,7 +26,6 @@ enum {
     Y0 = 2,   // (480 - 34 * 14) / 2
     LIME = 6,
     BLINK_VSYNCS = 30,
-    CURSOR_MAX_WAIT_VSYNCS = 3,
     REPEAT_DELAY_VSYNCS = 30,
     REPEAT_VSYNCS = 2,
 };
@@ -97,12 +96,6 @@ static void run_vsyncs(int n)
         output_frame();
         comm_poll();
     }
-}
-
-// The cursor comes back after a VSync with no input.
-static void cursor_back(void)
-{
-    run_vsyncs(1);
 }
 
 // Runs the card until the blink phase is "on" (cursor and blinking text shown).
@@ -213,7 +206,6 @@ static void test_text_and_colors(void)
               "\033[38;2;128;128;128mgray \033[38;2;20;20;20mblack\033[m\r\n");
     uart_send("box: \033(0lqqk\033(B \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x90 Latin-1: \xc3\xa3\xc3\xa7\xc3\xa9 "
               "missing: \xe2\x82\xbf\r\n$ ");
-    cursor_back();
     CHECK(reference_match(&card, "terminal_text"));
 }
 
@@ -238,7 +230,6 @@ static void test_bold_and_italic_styles(void)
         s.bold = styles[i].bold;
         s.italic = styles[i].italic;
         terminal_set_settings(&s);
-        cursor_back();
         CHECK(reference_match(&card, styles[i].reference));
     }
 }
@@ -265,7 +256,6 @@ static void test_scroll(void)
         snprintf(line, sizeof line, "line %d\r\n", i);
         uart_send(line);
     }
-    cursor_back();
     CHECK(reference_match(&card, "terminal_scroll"));
     uint64_t before = card.pixels_drawn;
     uart_send("\n");
@@ -278,7 +268,6 @@ static void test_scroll(void)
     for (int i = 0; i < 3; i++)
         uart_send("abcdefgh\r\n");
     uart_send("\033[1;3r\033[3;3H\n");   // scroll rows 1-3 inside the margins
-    cursor_back();
     CHECK(reference_match(&card, "terminal_scroll_region"));
 }
 
@@ -306,7 +295,6 @@ static void test_split_and_unknown_sequences(void)
     uart_send("\xc3");
     uart_send("\xa3");
     CHECK(count_in_cell(0, 0, 15) > 0);   // ã drawn in white
-    cursor_back();
     CHECK(count_in_cell(0, 1, LIME) == CELL_W * CELL_H);   // cursor after one cell
 }
 
@@ -324,7 +312,6 @@ static void test_combining_characters(void)
     CHECK(same_pixels(card.pixels, plain));
     uart_send("\xcc\x81\xcc\x88\xcc\xa3\xcc\x83");   // a pile of combining marks on x
     CHECK(same_pixels(card.pixels, plain));
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);   // the cursor didn't move
 }
 
@@ -348,12 +335,10 @@ static void test_wide_characters(void)
     CHECK(count_in_cell(0, 1, 0x3) > 0 && count_in_cell(0, 2, 0x3) > 0);   // blue background
     CHECK(count_in_cell(0, 1, 0x4) > 0 && count_in_cell(0, 2, 0x4) > 0);   // green ink
     CHECK(count_in_cell(0, 2, 0x8) == 0);                                  // no red
-    cursor_back();
     CHECK(count_in_cell(0, 4, LIME) == CELL_W * CELL_H);                   // cursor after "b"
 
     // Overwriting the left half erases the whole wide character.
     uart_send("\033[H\033[1Cz");
-    cursor_back();
     CHECK(count_in_cell(0, 2, 0x3) == 0);
 }
 
@@ -394,7 +379,6 @@ static void test_reverse_video(void)
 {
     start_terminal();
     uart_send("\033[31mred\033[m text");
-    cursor_back();
     static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
     memcpy(before, card.pixels, sizeof before);
 
@@ -441,7 +425,6 @@ static void test_cursor(void)
 {
     start_terminal();
     uart_send("ab");
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
     CHECK(count_in_cell(0, 1, LIME) == 0);   // the old place is clean
 
@@ -453,12 +436,10 @@ static void test_cursor(void)
 
     // DECSCUSR: 4 = steady underline, 6 = steady bar, 1 = blinking block.
     uart_send("\033[4 q");
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_W);
     run_vsyncs(BLINK_VSYNCS);
     CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_W);   // steady
     uart_send("\033[6 q");
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_H);
     uart_send("\033[1 q");
     run_to_blink_on();
@@ -467,78 +448,19 @@ static void test_cursor(void)
     // Moving it over text: the block shows the character in the cell's
     // background color; leaving restores the character.
     uart_send("\033[1;1H");
-    cursor_back();
     CHECK(count_in_cell(0, 0, LIME) > 0 && count_in_cell(0, 0, 0) > 0);
     CHECK(count_in_cell(0, 2, LIME) == 0);
     uart_send("\033[1;3H");
-    cursor_back();
     CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 0, 15) > 0);
 
     // Hidden (DECTCEM) and shown again.
     uart_send("\033[?25l");
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == 0);
     run_vsyncs(2 * BLINK_VSYNCS);
     CHECK(count_in_cell(0, 2, LIME) == 0);
     uart_send("\033[?25h");
     run_to_blink_on();
-    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
-
-    // A newline arriving a byte at a time (the UART): the cursor stays at
-    // its old place, never at the CR's, until a VSync passes with no input.
-    uart_send("\r");
-    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
-    uart_send("\n");
-    CHECK(count_in_cell(1, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
-    cursor_back();
-    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == 0);
-    CHECK(count_in_cell(1, 0, LIME) == CELL_W * CELL_H);
-
-    // Input in every VSync (a held key in an editor that redraws a lot):
-    // the cursor still follows, CURSOR_MAX_WAIT_VSYNCS after the first.
-    uart_send("\033[H");
-    cursor_back();
-    int last_row = CURSOR_MAX_WAIT_VSYNCS;   // moved in VSyncs 0 .. CURSOR_MAX_WAIT_VSYNCS
-    for (int row = 0; row <= last_row; row++) {
-        output_frame();
-        char move[16];
-        snprintf(move, sizeof move, "\033[%dH", row + 1);
-        uart_send(move);
-    }
-    CHECK(count_in_cell(0, 0, LIME) == 0);
-    CHECK(count_in_cell(last_row, 0, LIME) == CELL_W * CELL_H);
-
-    // An editor's update a byte at a time, over several VSyncs: the cursor
-    // hidden, moved to draw elsewhere, then moved back and shown. It stays at
-    // its old place all along, and lands as soon as it is shown again.
-    uart_send("\033[6;11H");
-    cursor_back();
-    for (int frame = 0; frame <= CURSOR_MAX_WAIT_VSYNCS + 1; frame++) {
-        output_frame();
-        for (const char *b = frame == 0 ? "\033[?25l\033[10;5Hx" : "y"; *b != '\0'; b++)
-            uart_send((char[]){ *b, '\0' });
-        CHECK(count_in_cell(5, 10, LIME) == CELL_W * CELL_H);
-        CHECK(count_in_cell(9, 4 + frame, LIME) == 0 && count_in_cell(9, 5 + frame, LIME) == 0);
-    }
-    for (const char *b = "\033[3;1H\033[?25h"; *b != '\0'; b++)
-        uart_send((char[]){ *b, '\0' });
-    CHECK(count_in_cell(5, 10, LIME) == 0);
-    CHECK(count_in_cell(2, 0, LIME) == CELL_W * CELL_H);
-
-    // A short update, all inside one VSync: placed when shown, no wait.
-    cursor_back();
-    for (const char *b = "\033[?25l\033[10;5Hz\033[4;1H\033[?25h"; *b != '\0'; b++)
-        uart_send((char[]){ *b, '\0' });
-    CHECK(count_in_cell(2, 0, LIME) == 0);
-    CHECK(count_in_cell(3, 0, LIME) == CELL_W * CELL_H);
-
-    // A scroll carries no copy of the cursor along.
-    start_terminal();
-    uart_send("\033[2;1H");
-    cursor_back();
-    uart_send("\033M\033M");   // reverse index twice: the screen moves down a row
-    CHECK(count_in_cell(1, 0, LIME) == 0 && count_in_cell(2, 0, LIME) == 0);
 }
 
 static void test_blinking_text(void)
