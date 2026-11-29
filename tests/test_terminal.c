@@ -14,6 +14,7 @@
 #include "output_test.h"
 #include "terminal/terminal.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -1007,6 +1008,26 @@ static void test_settings_checked(void)
     CHECK(strcmp(uart_reply(), "") == 0);
 }
 
+// Sends an echo and reads the event stream until it goes idle (the bytes
+// sent while the echo command goes out count too: SPI is full duplex).
+// Returns the first byte of the first event; 0x80 when the echo came first.
+static uint8_t first_event_after_echo(void)
+{
+    uint8_t tx[64], rx[64];
+    memset(tx, 0xFF, sizeof tx);
+    CHECK(fc_echo(tx, sizeof tx, 0x5A) == 2);
+    comm_test_transfer(tx, rx, 2);   // the card runs the echo after this
+    comm_test_transfer(tx + 2, rx + 2, sizeof tx - 2);
+    int start = 0;
+    while (start < (int)sizeof rx && rx[start] == 0xFF)
+        start++;
+    int end = start;
+    while (end < (int)sizeof rx && rx[end] != 0xFF)
+        end++;
+    CHECK(end - start >= 2 && rx[end - 2] == 0x80 && rx[end - 1] == 0x5A);
+    return start < (int)sizeof rx ? rx[start] : 0xFF;
+}
+
 static void test_graphics_commands_skipped(void)
 {
     start_terminal();
@@ -1023,6 +1044,22 @@ static void test_graphics_commands_skipped(void)
     CHECK(same_pixels(card.pixels, before));
     CHECK(info_mode() == 0x00);
 
+    // So are pointer and mouse-motion settings: the pointer stays shown,
+    // and motion events stay off once in graphics mode (checked below).
+    spi_send(b, fc_pointer(b, sizeof b, false));
+    CHECK(!atomic_load(&card.pointer.hidden));
+    spi_send(b, fc_motion_events(b, sizeof b, true));
+
+    // Keys and the mouse go to the terminal, not to the event stream: the
+    // echo is the first event.
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    hold(KEY_A, true);
+    hold(KEY_A, false);
+    mouse_buttons_now(1, 0);
+    mouse_buttons_now(0, 0);
+    CHECK(first_event_after_echo() == 0x80);
+
     // To graphics: the terminal stops, UART bytes are ignored.
     spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_320X240));
     CHECK(info_mode() == 0x12);
@@ -1030,6 +1067,14 @@ static void test_graphics_commands_skipped(void)
     uart_send("ignored");
     spi_send(b, fc_clear(b, sizeof b, 9));
     CHECK(fb_get_pixel(&card, 0, 0) == 9);
+    input_mouse_report(5, 5, 0, 0);
+    CHECK(first_event_after_echo() == 0x80);   // motion events still off
+    hold(KEY_A, true);
+    CHECK(first_event_after_echo() == 0x10);   // keyboard, pressed
+    hold(KEY_A, false);
+    first_event_after_echo();
+    input_keyboard_connected(false);
+    input_mouse_connected(false);
 
     // And back: a clear terminal at 640x480 with its size report.
     uart_reply();

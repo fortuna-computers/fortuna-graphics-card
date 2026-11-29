@@ -46,6 +46,7 @@ One parameter byte:
 - Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
 - Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240, others reserved. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
 - The switch clears the screen. A rejected switch (reserved values, not enough memory) is logged and leaves the card in its previous mode; the host sees the mode in the info query.
+- In terminal mode the card runs only info (0x00), mode switch (0x01), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
 
 ### Upload
 

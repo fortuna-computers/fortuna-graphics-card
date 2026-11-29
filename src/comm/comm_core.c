@@ -105,7 +105,8 @@ static void drop_uart_bytes(void)
 }
 
 // Terminal mode: the UART and the keyboard go to the terminal; SPI commands
-// still run (info, mode switch...; the dispatcher skips drawing ones).
+// still run, but only those marked .terminal in commands.c (info, mode
+// switch, demo, echo, no-op); the dispatcher skips the rest.
 static void run_terminal(void)
 {
     uint8_t chunk[256];
