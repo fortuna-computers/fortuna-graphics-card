@@ -57,7 +57,7 @@ tests/                   tests (test emulator)
 ## Language and dependencies
 
 - C23 for everything (firmware, emulators, client library, PC tools).
-- Approved dependencies: libvterm, TinyUSB, SDL3, libxkbcommon (layout converter only), stb_image / stb_image_write (vendored), Pico SDK, Emscripten. Ask before adding anything else.
+- Approved dependencies: libvterm, TinyUSB, SDL3, libxkbcommon (layout converter only), stb_image / stb_image_write (vendored), Pico SDK, Emscripten, Python + Pillow (development only: `tools/demo-art/paintings.py`; no build needs it). Ask before adding anything else.
 - Tests: no framework — test executables with an in-house check macro, run by CTest.
 
 ## Build and test

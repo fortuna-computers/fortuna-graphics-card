@@ -59,7 +59,6 @@
 - wasm (then tick 11.3): `make wasm`, `make serve`; check the Pins section, send half a command (checkbox), "Bytes waiting" shows it, Resync clears it and logs.
 - On the bench (Pico): build, flash, `fortuna-host --spi`: the echo step and the defragment step must print "ok", the picture unchanged. Demo (GPIO10 low at power-on, or `fortuna-host --spi --demo`): check the frame rates of the fly-over (now floating horizon), STAR PATROL, plasma and balls, and that the paintings show.
 - On the desktop: `make run SDL_ARGS=--demo` to look at the demo by eye; `make run SDL_ARGS="--scale 1.5"`, click the window, Ctrl+Shift+F12: a `fortuna-*.png` must appear in the project root. Bell: `make run SDL_ARGS=--bell`, and the Bell button on the wasm page (`make serve`).
-- Open question: Pillow in `tools/demo-art/paintings.py` (OPEN_QUESTIONS.md).
 - New commands: table entry in `src/comm/commands.c`, handler, `fc_*` builder, a test, the wasm `COMMANDS` entry + `EXPORTED_FUNCTIONS`, the skeleton (`tools/fortuna-host`), and the demo's API reference: an `ApiFunc` in `src/demo/api_*.c`, its place in `index_sections` and `page_defs` (`api_index.c`), `API_PAGES` in `pages.h`.
 
 ## Notes
