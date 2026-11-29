@@ -273,7 +273,7 @@ static void echo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     ex->len = 0;
     put8(ex, event_header(EVENT_ECHO, false, 0));
     put8(ex, 0x5A);
-    snprintf(ex->call, sizeof ex->call, "the answer to command F3 5A");
+    snprintf(ex->call, sizeof ex->call, "the answer to fc_echo(buf, max, 0x5A)");
     api_field(ex, "echo", 1);
     api_field(ex, "byte", 1);
 }
@@ -281,9 +281,9 @@ static void echo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 const ApiFunc api_ev_echo = {
     "Echo answer", 0, "event type 4",
     "uint8_t echo;   // ev.echo",
-    { "The answer to command 0xF3: the byte it carried, back, so a host",
-      "can check the stream is in sync. (0xF3 is in protocol.md but not",
-      "in the card or the client library yet.)" },
+    { "The answer to fc_echo (0xF3): the byte it carried, back, after",
+      "the events queued before it, so a host can check the stream is",
+      "in sync." },
     { { "echo", "the byte sent with 0xF3" } },
     echo_example, false, true,
 };

@@ -182,6 +182,19 @@ static bool step_info(const Link *link)
     return true;
 }
 
+// 0xF3: a byte sent comes back as an echo event.
+static bool step_echo(const Link *link)
+{
+    printf("\n== echo (0xF3)\n");
+    uint8_t cmd[4];
+    int len = fc_echo(cmd, sizeof cmd, 0x5A);
+    FcEvent ev;
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+        return false;
+    printf("  sent 0x5A, got 0x%02X back: %s\n", ev.echo, ev.echo == 0x5A ? "ok" : "WRONG");
+    return ev.echo == 0x5A;
+}
+
 // The test picture (picture.c): drawing commands have no reply, so the
 // info query afterwards confirms the card got through them.
 static bool step_picture(const Link *link)
@@ -540,7 +553,7 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    if (!step_picture(link) || !step_info(link) || !step_defragment(link) ||
+    if (!step_picture(link) || !step_info(link) || !step_echo(link) || !step_defragment(link) ||
         !step_scroll(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))

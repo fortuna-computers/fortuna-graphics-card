@@ -157,6 +157,11 @@ int fc_motion_events(uint8_t *buf, size_t max, bool on);
 // switches. The card moves it by itself, from the mouse; the image is fixed.
 int fc_pointer(uint8_t *buf, size_t max, bool show);
 
+// Echo (0xF3): the card sends the byte back as an echo event (FC_EV_ECHO),
+// after every event queued before it: a host can check that the command
+// stream is in sync, or mark a point in the event stream.
+int fc_echo(uint8_t *buf, size_t max, uint8_t byte);
+
 // Defragment (0xF4): compacts the memory of uploaded images and fonts so its
 // free bytes become one block; slots keep their numbers and contents. Worth
 // sending when the info query's largest free block is well below the

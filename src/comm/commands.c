@@ -132,6 +132,15 @@ static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
     fb_pointer_show(fb, params[0] != 0);
 }
 
+// 0xF3: the byte comes back as an echo event, after every event queued
+// before it, so the host can check the stream is in sync.
+static void cmd_echo(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint8_t e[2] = { event_header(EVENT_ECHO, false, 0), params[0] };
+    event_push(e, sizeof e);
+}
+
 // Indexed by opcode; a null run means not implemented.
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info },
@@ -169,6 +178,7 @@ static const Command commands[256] = {
     [0xF0] = { .name = "demo", .run = cmd_demo },
     [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
+    [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo },
     [0xF4] = { .name = "defragment", .run = cmd_defragment },
     [0xFF] = { .name = "no-op", .run = cmd_noop },
 };

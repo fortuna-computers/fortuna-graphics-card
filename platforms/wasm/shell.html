@@ -165,6 +165,9 @@
     { name: "Mouse pointer", opcode: 0xF2, fn: "fc_pointer",
       params: [{ name: "show", type: "bool", default: 1 }],
       doc: "Shows or hides the card's mouse pointer. It shows by default while a mouse is connected (always, on this page); hiding it lasts until shown again. It follows the mouse over the screen; the browser cursor hides while it shows." },
+    { name: "Echo", opcode: 0xF3, fn: "fc_echo",
+      params: [{ name: "byte", type: "u8", default: 90 }],
+      doc: "The card sends the byte back as an echo event, after every event queued before it: a host checks with it that the command stream is in sync." },
     { name: "Defragment", opcode: 0xF4, fn: "fc_defragment", params: [],
       doc: "Compacts the memory of uploaded images and fonts into one free block; slots keep their numbers. Compare available memory and largest free block in Info before and after." },
   ];

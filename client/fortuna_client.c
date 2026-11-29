@@ -267,6 +267,11 @@ int fc_pointer(uint8_t *buf, size_t max, bool show)
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
 }
 
+int fc_echo(uint8_t *buf, size_t max, uint8_t byte)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0xF3, byte }, 2);
+}
+
 int fc_demo(uint8_t *buf, size_t max)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF0 }, 1);

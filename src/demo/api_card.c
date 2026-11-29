@@ -79,6 +79,24 @@ const ApiFunc api_fc_defragment = {
     defragment_example, true, false,
 };
 
+static void echo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    (void)fb, (void)ox, (void)oy;
+    ex->len = fc_echo(ex->bytes, sizeof ex->bytes, 0x5A);
+    snprintf(ex->call, sizeof ex->call, "fc_echo(buf, max, 0x5A);");
+    api_field(ex, "echo", 1);
+    api_field(ex, "byte", 1);
+}
+
+const ApiFunc api_fc_echo = {
+    "fc_echo", 0xF3, "Echo",
+    "int fc_echo(uint8_t *buf, size_t max, uint8_t byte);",
+    { "The card sends the byte back as an echo event, after the events",
+      "queued before it: a host checks the command stream is in sync." },
+    { { "byte", "any value; it comes back in ev.echo" } },
+    echo_example, false, false,
+};
+
 static void demo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     (void)fb, (void)ox, (void)oy;

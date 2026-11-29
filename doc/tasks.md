@@ -111,8 +111,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 11. Host-facing deliverables — [overview](overview.md#host-client-library), [protocol](protocol.md)
 
-- [ ] 11.1 Host client library: command builders and event parser
-- [ ] 11.2 Demo (0xF0)
+- [x] 11.1 Host client library: command builders and event parser
+- [x] 11.2 Demo (0xF0)
 - [ ] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
 
 ### 12. PC tools — [overview](overview.md#support-tools-pc)

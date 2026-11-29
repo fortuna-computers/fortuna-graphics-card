@@ -45,7 +45,8 @@ static const IndexSection index_sections[] = {
     { "Text & images", 2,
       { &api_fc_text, &api_fc_image, &api_fc_image_advanced, &api_fc_raw_pixels } },
     { "Card", 2,
-      { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_demo } },
+      { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_echo,
+        &api_fc_demo } },
 };
 enum { SECTIONS = sizeof index_sections / sizeof index_sections[0] };
 
@@ -78,7 +79,7 @@ static const PageDef page_defs[API_PAGES] = {
     { "Screen", &api_fc_scroll, nullptr },
     { "Card", &api_fc_motion_events, &api_fc_pointer },
     { "Card", &api_fc_defragment, nullptr },
-    { "Card", &api_fc_demo, nullptr },
+    { "Card", &api_fc_echo, &api_fc_demo },
     { "Events", &api_fc_parser_feed, nullptr },
     { "Events", &api_ev_keyboard, nullptr },
     { "Events", &api_ev_mouse_button, nullptr },

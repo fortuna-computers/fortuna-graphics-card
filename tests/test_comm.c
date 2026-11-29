@@ -262,6 +262,22 @@ static void test_parser(void)
     CHECK(p.len == 0);
 }
 
+// 0xF3: the byte comes back, after the events queued before it.
+static void test_echo(void)
+{
+    reset_card();
+    uint8_t cmd[4];
+    CHECK(fc_echo(cmd, sizeof cmd, 0x5A) == 2 && cmd[0] == 0xF3 && cmd[1] == 0x5A);
+    CHECK(fc_echo(cmd, 1, 0x5A) == -1);
+    int len = fc_info(cmd, sizeof cmd);
+    len += fc_echo(cmd + len, sizeof cmd - (size_t)len, 0xFF);   // even the idle byte
+    comm_test_transfer(cmd, nullptr, (size_t)len);
+    FcEvent ev[3];
+    CHECK(read_events(40, ev, 3) == 2);
+    CHECK(ev[0].type == FC_EV_INFO);
+    CHECK(ev[1].type == FC_EV_ECHO && ev[1].echo == 0xFF);
+}
+
 static void test_init_without_framebuffer(void)
 {
     CHECK(!comm_init(nullptr));
@@ -270,6 +286,7 @@ static void test_init_without_framebuffer(void)
 int main(void)
 {
     CHECK(fb_init(&fb, 640, 480));
+    test_echo();
     test_init_without_framebuffer();
     test_idle_stream();
     test_info_round_trip();
