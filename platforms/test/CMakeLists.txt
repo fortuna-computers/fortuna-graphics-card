@@ -9,7 +9,7 @@ add_library(fortuna_test_emulator STATIC
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c)
 target_include_directories(fortuna_test_emulator PUBLIC
     ${FORTUNA_SRC} ${FORTUNA_SRC}/output/test ${FORTUNA_SRC}/comm/test)
-target_link_libraries(fortuna_test_emulator PUBLIC fortuna_framebuffer fortuna_comm PRIVATE stb_image_write)
+target_link_libraries(fortuna_test_emulator PUBLIC fortuna_framebuffer fortuna_comm fortuna_terminal PRIVATE stb_image_write)
 fortuna_warnings(fortuna_test_emulator)
 
 # Vendored code is compiled without our warning flags.

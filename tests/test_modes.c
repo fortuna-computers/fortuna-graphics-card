@@ -232,11 +232,10 @@ static void test_mode_switch_command(void)
     CHECK(card.width == 640 && card.height == 240 && !fb_is_double(&card));
     CHECK(info_mode() == 0x11);
 
-    // Rejected: terminal (no terminal yet), reserved mode, reserved
-    // resolution. The mode and the picture stay.
+    // Rejected: reserved mode, reserved resolution. The mode and the
+    // picture stay. (Terminal mode: test_terminal.c.)
     send(b, fc_clear(b, sizeof b, 6));
     uint8_t *pixels = card.pixels;
-    switch_mode(FC_MODE_TERMINAL, FC_RESOLUTION_640X480);
     send((const uint8_t[]){ 0x01, 0x30 }, 2);
     send((const uint8_t[]){ 0x01, 0x13 }, 2);
     send((const uint8_t[]){ 0x01, 0x2F }, 2);

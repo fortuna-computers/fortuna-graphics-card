@@ -32,7 +32,9 @@
 <aside>
   <section>
     <h2>UART (terminal)</h2>
-    <input type="text" disabled placeholder="Not available yet: the terminal comes with task 9">
+    <p class="doc">The card starts in terminal mode (after the demo: Reset). Enter sends the text and a CR; write escapes as \e, \r, \n, \t, \xNN, e.g. <code>\e[31mred\e[m</code>. Bytes the card sends back (keys typed on the screen, answers) go to the log; with loopback they come straight back to the card, like a remote shell's echo.</p>
+    <input type="text" id="uart" disabled placeholder="Hello, \e[1mworld\e[m">
+    <label><input type="checkbox" id="loopback"> Loopback</label>
   </section>
   <section>
     <h2>SPI command</h2>
@@ -46,7 +48,7 @@
   <section>
     <h2>Card</h2>
     <p class="doc">The demo starts when the page loads and keeps the card until it is reset.</p>
-    <button id="reset" title="Reloads the page with a card that waits for commands">Reset (no demo)</button>
+    <button id="reset" title="Reloads the page with a card in terminal mode, as at power-up">Reset (no demo)</button>
   </section>
   <section>
     <h2>Output</h2>
@@ -74,7 +76,7 @@
       doc: "Asks for the card's information; the answer arrives as an info event." },
     { name: "Mode switch", opcode: 0x01, fn: "fc_mode_switch",
       params: [{ name: "mode", type: "u8", default: 2 }, { name: "resolution", type: "u8", default: 2 }],
-      doc: "Mode: 0 terminal (not yet), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240. Clears the screen; check the result with Info." },
+      doc: "Mode: 0 terminal (resolution ignored: always 640x480), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240. Clears the screen; check the result with Info. In terminal mode the card skips drawing commands." },
     { name: "Upload image", opcode: 0x10, fn: "fc_upload_image",
       params: [{ name: "slot", type: "u16", default: 0 }, { name: "fvb", type: "file", accept: ".fvb" }],
       doc: "Stores an FVB file (made with fvb-convert) in an image slot, 0-1023. A slot in use is not replaced: delete it first. A bad file or one that doesn't fit is dropped (logged, no event). A mode switch empties every slot." },
@@ -451,6 +453,45 @@
     });
   }
 
+  // Field text to bytes: escapes (\e \r \n \t \\ \xNN) give one byte each,
+  // the rest is UTF-8.
+  function unescape(text) {
+    const named = { e: 0x1b, r: 13, n: 10, t: 9, "\\": 0x5c };
+    const bytes = [];
+    for (const piece of text.split(/(\\(?:[ernt\\]|x[0-9a-fA-F]{2}))/)) {
+      if (/^\\x[0-9a-fA-F]{2}$/.test(piece)) bytes.push(parseInt(piece.slice(2), 16));
+      else if (piece.length === 2 && piece[0] === "\\" && piece[1] in named) bytes.push(named[piece[1]]);
+      else bytes.push(...new TextEncoder().encode(piece));
+    }
+    return new Uint8Array(bytes);
+  }
+
+  // Bytes as readable text for the log: control characters escaped.
+  function printable(bytes) {
+    return Array.from(bytes, (b) => b === 0x1b ? "\\e" : b === 13 ? "\\r" : b === 10 ? "\\n"
+      : b < 0x20 || b === 0x7f ? "\\x" + b.toString(16).padStart(2, "0") : String.fromCharCode(b)).join("");
+  }
+
+  function uartSend(bytes) {
+    const buf = Module._malloc(bytes.length);
+    Module.HEAPU8.set(bytes, buf);
+    Module._comm_wasm_uart_send(buf, bytes.length);
+    Module._free(buf);
+  }
+
+  function startUart() {
+    const field = $("uart");
+    field.disabled = false;
+    field.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter")
+        return;
+      const bytes = unescape(field.value + "\\r");
+      uartSend(bytes);
+      log("UART to card: " + printable(bytes));
+      field.value = "";
+    });
+  }
+
   // Sends 0xF0 the way the Send button would, built by the client library.
   function startDemo() {
     const buf = Module._malloc(1);
@@ -473,6 +514,7 @@
     $("reset").addEventListener("click", () => { location.search = "?nodemo"; });
     startMouse();
     startKeyboard();
+    startUart();
     showCommand();
     setInterval(readEvents, 50);   // events the card queues by itself (keyboard, mouse)
   }
@@ -490,6 +532,12 @@
       Module._free(tx);
       Module._free(rx);
       return reply;
+    },
+    // Called by the card (comm_wasm.c) with the bytes it sends on the UART.
+    fortunaUartOut(bytes) {
+      log("UART from card: " + printable(bytes));
+      if ($("loopback").checked)
+        setTimeout(() => uartSend(bytes), 0);   // not from inside the card's own call
     },
     onRuntimeInitialized: startPage,
     // After main(): the card is set up and can take commands.

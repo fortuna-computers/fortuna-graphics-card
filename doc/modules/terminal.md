@@ -2,7 +2,7 @@
 
 Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 9.
 
-- VT220-compatible terminal mode using the full libvterm, including its screen layer (around 30 KB for a 91x34 screen, acceptable on the Pico 2).
+- VT220-compatible terminal mode using the full libvterm, including its screen layer (about 225 KB for a 91x34 screen with the alternate screen; the Pico 2 has it because terminal mode releases the slot memory of images and fonts).
 - Can be wired to the RX/TX pins of a Raspberry Pi or to an FTDI cable on a PC.
 - UTF-8 support with a subset of characters (Latin-1, box drawing, symbols); missing characters become a replacement character.
 - Keyboard layout is chosen in the setup menu; the layout tables belong to the input module (see [input.md](input.md)).

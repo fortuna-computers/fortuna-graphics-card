@@ -12,6 +12,7 @@
 #include "comm/comm_core.h"
 #include "comm/comm_lock.h"
 #include "comm_sdl.h"
+#include "comm/terminal_mode.h"
 #include "demo/demo.h"
 
 #include <SDL3/SDL.h>
@@ -100,6 +101,7 @@ static void set_receive_timeout(Socket s, int ms)
 
 enum {
     POLL_TIMEOUT_MS = 100,
+    TERMINAL_POLL_MS = 10,
     // A message that has started must finish within this time, or a stalled
     // host would block Core 0 (and quitting the emulator) forever.
     MESSAGE_TIMEOUT_MS = 2000,
@@ -117,6 +119,8 @@ static const Uint64 SWAP_POLL_NS = 100 * SDL_NS_PER_US;
 static const Uint64 SWAP_WAIT_LIMIT_NS = 100 * SDL_NS_PER_MS;   // several 60 Hz frames
 
 static uint16_t port = COMM_TCP_DEFAULT_PORT;
+static uint16_t uart_port = COMM_UART_DEFAULT_PORT;
+static uint32_t uart_baud = COMM_UART_DEFAULT_BAUD;
 static bool timing = true;
 static uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
 
@@ -131,15 +135,23 @@ static SDL_Mutex *mutex;
 static bool sockets_started;
 static Socket listen_socket = NO_SOCKET;
 static Socket client_socket = NO_SOCKET;
+static Socket uart_listen = NO_SOCKET;
+static Socket uart_client = NO_SOCKET;
+// With timing on, the next UART bytes are read only after the last ones
+// would have crossed the serial line (SDL ticks, ns).
+static Uint64 uart_free_ns;
 static int sent_irq = -1;    // last level sent to the host; -1 = not yet
 static int sent_busy = -1;
 
 static uint8_t mosi[MAX_PAYLOAD];
 static uint8_t miso[HEADER_SIZE + MAX_PAYLOAD];
 
-void comm_sdl_configure(uint16_t new_port, bool new_timing, uint32_t new_spi_hz)
+void comm_sdl_configure(uint16_t new_port, bool new_timing, uint32_t new_spi_hz,
+                        uint16_t new_uart_port, uint32_t new_uart_baud)
 {
     port = new_port;
+    uart_port = new_uart_port;
+    uart_baud = new_uart_baud;
     timing = new_timing;
     spi_hz = new_spi_hz;
 }
@@ -152,6 +164,28 @@ void comm_lock(void)
 void comm_unlock(void)
 {
     SDL_UnlockMutex(mutex);
+}
+
+static Socket listen_on(uint16_t tcp_port)
+{
+    Socket s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s == NO_SOCKET) {
+        fprintf(stderr, "comm: socket: %s\n", socket_error());
+        return NO_SOCKET;
+    }
+    int on = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof on);
+    struct sockaddr_in addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(tcp_port),
+        .sin_addr.s_addr = htonl(INADDR_ANY),   // the host may be another machine
+    };
+    if (bind(s, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(s, 1) != 0) {
+        fprintf(stderr, "comm: cannot listen on TCP port %u: %s\n", tcp_port, socket_error());
+        close_socket(s);
+        return NO_SOCKET;
+    }
+    return s;
 }
 
 bool comm_init(Framebuffer *fb)
@@ -168,25 +202,14 @@ bool comm_init(Framebuffer *fb)
     sockets_started = sockets_start();
     if (!sockets_started)
         return false;
-    listen_socket = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_socket == NO_SOCKET) {
-        fprintf(stderr, "comm: socket: %s\n", socket_error());
+    listen_socket = listen_on(port);
+    if (listen_socket == NO_SOCKET)
         return false;
-    }
-    int on = 1;
-    setsockopt(listen_socket, SOL_SOCKET, SO_REUSEADDR, (const char *)&on, sizeof on);
-    struct sockaddr_in addr = {
-        .sin_family = AF_INET,
-        .sin_port = htons(port),
-        .sin_addr.s_addr = htonl(INADDR_ANY),   // the host may be another machine
-    };
-    if (bind(listen_socket, (struct sockaddr *)&addr, sizeof addr) != 0
-        || listen(listen_socket, 1) != 0) {
-        fprintf(stderr, "comm: cannot listen on TCP port %u: %s\n", port, socket_error());
-        close_socket(listen_socket);
-        listen_socket = NO_SOCKET;
+    uart_listen = listen_on(uart_port);
+    if (uart_listen == NO_SOCKET)
         return false;
-    }
+    printf("comm: UART on TCP port %u (%s)\n", uart_port,
+           timing ? "paced like a serial line" : "no timing");
     if (timing)
         printf("comm: listening on TCP port %u (Pico timing: SPI %lu Hz, %d ns per pixel)\n", port,
                (unsigned long)spi_hz, CARD_NS_PER_PIXEL);
@@ -197,7 +220,7 @@ bool comm_init(Framebuffer *fb)
 
 static void disconnect(const char *why)
 {
-    printf("comm: host disconnected (%s)\n", why);
+    printf("comm: SPI host disconnected (%s)\n", why);
     close_socket(client_socket);
     client_socket = NO_SOCKET;
 }
@@ -249,17 +272,80 @@ static bool send_pin_changes(void)
     return true;
 }
 
+// Waits until s is readable, or until the UART has something to do (its
+// bytes are taken by service_uart), or the timeout.
 static bool wait_readable(Socket s, int timeout_ms)
 {
+    struct pollfd p[2] = { { .fd = s, .events = POLLIN } };
+    Socket uart = uart_client != NO_SOCKET ? uart_client : uart_listen;
+    int n = 1;
+    if (uart != NO_SOCKET && SDL_GetTicksNS() >= uart_free_ns)
+        p[n++] = (struct pollfd){ .fd = uart, .events = POLLIN };
+    return poll(p, n, timeout_ms) > 0 && (p[0].revents & POLLIN);
+}
+
+static void uart_disconnect(const char *why)
+{
+    printf("comm: UART disconnected (%s)\n", why);
+    close_socket(uart_client);
+    uart_client = NO_SOCKET;
+}
+
+void comm_uart_write(const uint8_t *data, size_t n)
+{
+    while (uart_client != NO_SOCKET && n > 0) {
+        long put = send(uart_client, (const char *)data, (int)n, MSG_NOSIGNAL);
+        if (put <= 0) {
+            uart_disconnect("write failed");
+            return;
+        }
+        data += put;
+        n -= (size_t)put;
+    }
+}
+
+static bool readable_now(Socket s)
+{
     struct pollfd p = { .fd = s, .events = POLLIN };
-    return poll(&p, 1, timeout_ms) > 0;
+    return poll(&p, 1, 0) > 0;
+}
+
+// One remote computer at a time; a second one waits in the backlog.
+static void service_uart(void)
+{
+    if (uart_client == NO_SOCKET) {
+        if (uart_listen == NO_SOCKET || !readable_now(uart_listen))
+            return;
+        uart_client = accept(uart_listen, nullptr, nullptr);
+        if (uart_client == NO_SOCKET) {
+            fprintf(stderr, "comm: UART accept: %s\n", socket_error());
+            return;
+        }
+        int on = 1;
+        setsockopt(uart_client, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
+        printf("comm: UART connected\n");
+    }
+    if (SDL_GetTicksNS() < uart_free_ns || !readable_now(uart_client))
+        return;
+    uint8_t buf[256];
+    long got = recv(uart_client, (char *)buf, sizeof buf, 0);
+    if (got <= 0) {
+        uart_disconnect("connection closed");
+        return;
+    }
+    comm_uart_received(buf, (size_t)got);
+    if (timing)   // 10 bits per byte (8N1)
+        uart_free_ns = SDL_GetTicksNS() + (Uint64)got * 10 * 1000000000u / uart_baud;
 }
 
 // Core 0 must come back quickly while it has drawing to do: commands held
-// for a swap, or the demo's next frame.
+// for a swap, or the demo's next frame; and often in terminal mode, for the
+// keyboard, the cursor's blinking and paced UART bytes.
 static int poll_timeout_ms(void)
 {
-    return fb_swap_pending(target) || demo_running() ? 1 : POLL_TIMEOUT_MS;
+    if (fb_swap_pending(target) || demo_running() || uart_free_ns > SDL_GetTicksNS())
+        return 1;
+    return terminal_mode_active() ? TERMINAL_POLL_MS : POLL_TIMEOUT_MS;
 }
 
 static void accept_host(void)
@@ -367,6 +453,7 @@ void comm_poll(void)
 {
     if (listen_socket == NO_SOCKET)
         return;
+    service_uart();
     if (client_socket == NO_SOCKET)
         accept_host();
     else
@@ -385,6 +472,11 @@ void comm_stop(void)
     if (listen_socket != NO_SOCKET)
         close_socket(listen_socket);
     client_socket = listen_socket = NO_SOCKET;
+    if (uart_client != NO_SOCKET)
+        close_socket(uart_client);
+    if (uart_listen != NO_SOCKET)
+        close_socket(uart_listen);
+    uart_client = uart_listen = NO_SOCKET;
     if (sockets_started)
         sockets_stop();
     sockets_started = false;

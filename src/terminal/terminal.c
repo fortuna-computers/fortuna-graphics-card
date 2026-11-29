@@ -1,0 +1,365 @@
+// The terminal: libvterm's screen layer drawn into the framebuffer.
+//
+// Drawing follows libvterm's damage reports, merged until the end of each
+// chunk of input (VTERM_DAMAGE_SCROLL): scrolls of whole lines move pixel
+// rows, anything else redraws only the cells reported. The cursor is never
+// in the pixels while libvterm works: it is taken off before a chunk of input
+// and put back after, so moved rows never carry it along.
+#include "terminal.h"
+
+#include "cell.h"
+#include "colors.h"
+#include "fonts/fonts.h"
+#include "keys.h"
+#include "output/output.h"
+
+#include <vterm.h>
+
+#include <stdio.h>
+#include <string.h>
+
+enum {
+    DEFAULT_FONT_SLOT = 0,     // fortuna 7x14
+    BLINK_VSYNCS = 30,         // half a second at 60 Hz
+};
+
+typedef struct {
+    Framebuffer *fb;
+    TerminalWrite write;
+    VTerm *vt;
+    VTermScreen *screen;
+    const Font *font;
+    int rows, cols;
+    int x0, y0;                // pixel position of cell (0, 0): the cells are centred
+
+    VTermPos cursor;
+    bool cursor_visible;       // the remote program's choice (DECTCEM)
+    bool cursor_blink;
+    int cursor_shape;          // VTERM_PROP_CURSORSHAPE_*
+    bool cursor_drawn;         // the cursor is in the pixels now
+
+    bool blink_on;             // phase shared by the cursor and blinking text
+    uint32_t blink_start;      // VSync count the phase is measured from
+    bool blink_text_seen;      // some cell with the blink attribute was drawn
+} Terminal;
+
+static Terminal term;
+static TerminalBold bold_style = TERMINAL_BOLD_SHIFT;
+static TerminalItalic italic_style = TERMINAL_ITALIC_THIRDS;
+
+// ---- drawing --------------------------------------------------------------
+
+static uint8_t card_color(VTermColor color, bool bright)
+{
+    if (VTERM_COLOR_IS_DEFAULT_FG(&color))
+        return TERM_DEFAULT_FG;
+    if (VTERM_COLOR_IS_DEFAULT_BG(&color))
+        return TERM_DEFAULT_BG;
+    if (VTERM_COLOR_IS_INDEXED(&color) && color.indexed.idx < 16) {
+        uint8_t idx = color.indexed.idx;
+        return colors_ansi(bright && idx < 8 ? (uint8_t)(idx + 8) : idx);
+    }
+    vterm_screen_convert_color_to_rgb(term.screen, &color);   // 256 colors, true color
+    return colors_rgb(color.rgb.red, color.rgb.green, color.rgb.blue);
+}
+
+static bool cursor_shows(void)
+{
+    return term.cursor_visible && (term.blink_on || !term.cursor_blink);
+}
+
+static void draw_cell(int row, int col, bool with_cursor)
+{
+    VTermScreenCell c;
+    if (!vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c))
+        return;
+    bool bright = c.attrs.bold && bold_style == TERMINAL_BOLD_BRIGHT;
+    CellLook look = {
+        .fg = card_color(c.fg, bright),
+        .bg = card_color(c.bg, false),
+        .bold = c.attrs.bold && bold_style != TERMINAL_BOLD_BRIGHT,
+        .italic = c.attrs.italic,
+        .underline = c.attrs.underline != 0,
+        .strike = c.attrs.strike,
+    };
+    if (c.attrs.reverse) {
+        uint8_t t = look.fg;
+        look.fg = look.bg;
+        look.bg = t;
+    }
+    if (c.attrs.blink) {
+        term.blink_text_seen = true;
+        if (!term.blink_on)
+            look.fg = look.bg, look.underline = look.strike = false;
+    }
+    bool block = with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_BLOCK;
+    if (block) {
+        look.fg = look.bg;
+        look.bg = TERM_LIME;
+    }
+
+    // chars[0] is 0 for an empty cell and (uint32_t)-1 for the right half of
+    // a wide character (drawn blank until task 9.7).
+    uint32_t ch = c.chars[0];
+    const uint8_t *glyph = ch == 0 || ch == (uint32_t)-1 ? nullptr : font_glyph(term.font, ch);
+    int x = term.x0 + col * term.font->width;
+    int y = term.y0 + row * term.font->height;
+    cell_draw(term.fb, x, y, term.font, glyph, &look, bold_style, italic_style);
+
+    if (with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_UNDERLINE)
+        cell_draw_underline(term.fb, x, y, term.font, TERM_LIME);
+    else if (with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_BAR_LEFT)
+        cell_draw_bar(term.fb, x, y, term.font, TERM_LIME);
+}
+
+static void hide_cursor(void)
+{
+    if (term.cursor_drawn)
+        draw_cell(term.cursor.row, term.cursor.col, false);
+    term.cursor_drawn = false;
+}
+
+static void show_cursor(void)
+{
+    if (cursor_shows()) {
+        draw_cell(term.cursor.row, term.cursor.col, true);
+        term.cursor_drawn = true;
+    }
+}
+
+static void draw_rect(VTermRect r)
+{
+    for (int row = r.start_row; row < r.end_row; row++)
+        for (int col = r.start_col; col < r.end_col; col++)
+            draw_cell(row, col, false);
+}
+
+// ---- libvterm callbacks ---------------------------------------------------
+
+static int on_damage(VTermRect rect, void *user)
+{
+    (void)user;
+    draw_rect(rect);
+    return 1;
+}
+
+// Whole lines move as pixel rows (the usual scroll). Anything narrower is
+// left to libvterm, which reports it as damage instead. Like fb_scroll,
+// moved pixels don't count in the emulator's timing model.
+static int on_moverect(VTermRect dest, VTermRect src, void *user)
+{
+    (void)user;
+    if (src.start_col != 0 || src.end_col != term.cols)
+        return 0;
+    int h = term.font->height;
+    Framebuffer *fb = term.fb;
+    size_t bytes = (size_t)((src.end_row - src.start_row) * h) * (size_t)fb->stride;
+    memmove(&fb->pixels[(term.y0 + dest.start_row * h) * fb->stride],
+            &fb->pixels[(term.y0 + src.start_row * h) * fb->stride], bytes);
+    return 1;
+}
+
+static int on_movecursor(VTermPos pos, VTermPos oldpos, int visible, void *user)
+{
+    (void)oldpos;
+    (void)visible;   // DECTCEM arrives as VTERM_PROP_CURSORVISIBLE too
+    (void)user;
+    term.cursor = pos;   // drawn there once the input chunk is done
+    return 1;
+}
+
+static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
+{
+    (void)user;
+    switch (prop) {
+    case VTERM_PROP_CURSORVISIBLE:
+        term.cursor_visible = val->boolean;
+        break;
+    case VTERM_PROP_CURSORBLINK:
+        term.cursor_blink = val->boolean;
+        break;
+    case VTERM_PROP_CURSORSHAPE:
+        term.cursor_shape = val->number;
+        break;
+    default:
+        break;   // title, icon name, mouse mode...: nothing to show
+    }
+    return 1;
+}
+
+// Provisional until task 9.8 (setup-menu choice between visual and audible).
+static int on_bell(void *user)
+{
+    (void)user;
+    output_bell();
+    return 1;
+}
+
+static const VTermScreenCallbacks screen_callbacks = {
+    .damage = on_damage,
+    .moverect = on_moverect,
+    .movecursor = on_movecursor,
+    .settermprop = on_settermprop,
+    .bell = on_bell,
+};
+
+static void send_size_report(void)
+{
+    char report[32];
+    int n = snprintf(report, sizeof report, "\033[8;%d;%dt", term.rows, term.cols);
+    term.write((const uint8_t *)report, (size_t)n);
+}
+
+// Sequences libvterm doesn't handle itself. Only the size query (xterm's
+// window operation 18) is answered; the rest is ignored, never drawn.
+static int on_csi(const char *leader, const long args[], int argcount, const char *intermed,
+                  char command, void *user)
+{
+    (void)user;
+    if (command == 't' && leader == nullptr && intermed == nullptr && argcount >= 1
+        && CSI_ARG(args[0]) == 18) {
+        send_size_report();
+        return 1;
+    }
+    return 0;
+}
+
+static const VTermStateFallbacks fallbacks = { .csi = on_csi };
+
+static void on_output(const char *s, size_t len, void *user)
+{
+    (void)user;
+    term.write((const uint8_t *)s, len);
+}
+
+// ---- interface --------------------------------------------------------------
+
+bool terminal_running(void)
+{
+    return term.vt != nullptr;
+}
+
+void terminal_stop(void)
+{
+    if (term.vt != nullptr)
+        vterm_free(term.vt);
+    term = (Terminal){};
+}
+
+bool terminal_start(Framebuffer *fb, TerminalWrite write)
+{
+    terminal_stop();
+    const Font *font = fonts_get(DEFAULT_FONT_SLOT);
+    if (fb == nullptr || write == nullptr || font == nullptr) {
+        fprintf(stderr, "terminal: cannot start: no framebuffer, output or font\n");
+        return false;
+    }
+    if (!output_set_mode(FB_RES_640X480, false)) {
+        fprintf(stderr, "terminal: cannot start: 640x480 refused\n");
+        return false;
+    }
+    fb_clear(fb, TERM_DEFAULT_BG);
+
+    int rows = fb->height / font->height;
+    int cols = fb->width / font->width;
+    VTerm *vt = vterm_new(rows, cols);
+    if (vt == nullptr) {
+        fprintf(stderr, "terminal: cannot start: no memory for libvterm (%dx%d)\n", cols, rows);
+        return false;
+    }
+    term = (Terminal){
+        .fb = fb,
+        .write = write,
+        .vt = vt,
+        .font = font,
+        .rows = rows,
+        .cols = cols,
+        .x0 = (fb->width - cols * font->width) / 2,
+        .y0 = (fb->height - rows * font->height) / 2,
+        .cursor_visible = true,
+        .cursor_blink = true,
+        .cursor_shape = VTERM_PROP_CURSORSHAPE_BLOCK,
+    };
+    vterm_set_utf8(vt, 1);
+    vterm_output_set_callback(vt, on_output, nullptr);
+    term.screen = vterm_obtain_screen(vt);
+    vterm_screen_set_callbacks(term.screen, &screen_callbacks, nullptr);
+    vterm_screen_set_unrecognised_fallbacks(term.screen, &fallbacks, nullptr);
+    vterm_screen_set_damage_merge(term.screen, VTERM_DAMAGE_SCROLL);
+    vterm_screen_enable_altscreen(term.screen, 1);
+    vterm_screen_reset(term.screen, 1);
+    vterm_screen_flush_damage(term.screen);
+
+    term.blink_start = output_vsync_count();
+    term.blink_on = true;
+    show_cursor();
+    printf("terminal: %dx%d cells, font %dx%d\n", cols, rows, font->width, font->height);
+    send_size_report();
+    return true;
+}
+
+void terminal_receive(const uint8_t *data, size_t n)
+{
+    if (term.vt == nullptr || n == 0)
+        return;
+    hide_cursor();
+    vterm_input_write(term.vt, (const char *)data, n);
+    vterm_screen_flush_damage(term.screen);
+    show_cursor();
+}
+
+void terminal_input(const InputEvent *ev)
+{
+    if (term.vt == nullptr)
+        return;
+    keys_press(term.vt, ev);
+}
+
+// Redraws every blinking cell (only when one was drawn since the last pass
+// found none).
+static void redraw_blinking_text(void)
+{
+    if (!term.blink_text_seen)
+        return;
+    term.blink_text_seen = false;   // set again by draw_cell if one remains
+    VTermScreenCell c;
+    for (int row = 0; row < term.rows; row++)
+        for (int col = 0; col < term.cols; col++)
+            if (vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c)
+                && c.attrs.blink)
+                draw_cell(row, col, false);
+}
+
+void terminal_poll(void)
+{
+    if (term.vt == nullptr)
+        return;
+    bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
+    if (on == term.blink_on)
+        return;
+    hide_cursor();
+    term.blink_on = on;
+    redraw_blinking_text();
+    show_cursor();
+}
+
+static void redraw_all(void)
+{
+    if (term.vt == nullptr)
+        return;
+    term.cursor_drawn = false;
+    draw_rect((VTermRect){ .start_row = 0, .end_row = term.rows, .start_col = 0, .end_col = term.cols });
+    show_cursor();
+}
+
+void terminal_set_bold(TerminalBold style)
+{
+    bold_style = style;
+    redraw_all();
+}
+
+void terminal_set_italic(TerminalItalic style)
+{
+    italic_style = style;
+    redraw_all();
+}

@@ -2,6 +2,10 @@
 // why not mode 0), on GP2 SCK, GP3 TX (host MISO), GP4 RX (host MOSI), GP5
 // CSn. The busy, interrupt, resync and VSync pins are not assigned yet.
 //
+// The UART (terminal mode) is UART0 on GP0 TX and GP1 RX, 115200 8N1, no
+// flow control (communication.md); its receive interrupt queues the bytes for
+// the terminal.
+//
 // The interrupt handler exchanges bytes 1:1: for every byte read from the RX
 // FIFO it writes the next event-stream byte to the TX FIFO. The TX FIFO starts
 // with 8 idle bytes, so the host sees each card byte 8 byte times late, which
@@ -13,6 +17,7 @@
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
 #include <hardware/spi.h>
+#include <hardware/uart.h>
 #include <pico/critical_section.h>
 
 #include <stdatomic.h>
@@ -28,7 +33,12 @@ enum {
     // The peripheral needs clk_peri >= 12 x SCK; this only sets the divider
     // used as controller and doesn't limit the host's clock.
     BAUD = 10 * 1000 * 1000,
+    UART_TX_PIN = 0,
+    UART_RX_PIN = 1,
+    UART_BAUD = 115200,   // the setup menu (task 9.10) will choose
 };
+
+#define COMM_UART uart0
 
 static critical_section_t lock;
 // Bumped by the interrupt, read and cleared by comm_poll.
@@ -60,6 +70,33 @@ static void spi_irq_handler(void)
     hw->icr = SPI_SSPICR_RTIC_BITS | SPI_SSPICR_RORIC_BITS;
 }
 
+static void uart_irq_handler(void)
+{
+    while (uart_is_readable(COMM_UART)) {
+        uint8_t byte = (uint8_t)uart_getc(COMM_UART);
+        comm_uart_received(&byte, 1);
+    }
+}
+
+void comm_uart_write(const uint8_t *data, size_t n)
+{
+    uart_write_blocking(COMM_UART, data, n);
+}
+
+static void uart_start(void)
+{
+    uart_init(COMM_UART, UART_BAUD);
+    uart_set_format(COMM_UART, 8, 1, UART_PARITY_NONE);
+    uart_set_hw_flow(COMM_UART, false, false);
+    uart_set_fifo_enabled(COMM_UART, true);
+    gpio_set_function(UART_TX_PIN, UART_FUNCSEL_NUM(COMM_UART, UART_TX_PIN));
+    gpio_set_function(UART_RX_PIN, UART_FUNCSEL_NUM(COMM_UART, UART_RX_PIN));
+    irq_set_exclusive_handler(UART0_IRQ, uart_irq_handler);
+    irq_set_enabled(UART0_IRQ, true);
+    uart_set_irqs_enabled(COMM_UART, true, false);   // RX (FIFO level or timeout)
+    printf("comm: UART0 %d baud 8N1, GP0 TX, GP1 RX\n", UART_BAUD);
+}
+
 bool comm_init(Framebuffer *fb)
 {
     critical_section_init(&lock);
@@ -82,6 +119,7 @@ bool comm_init(Framebuffer *fb)
     irq_set_enabled(SPI0_IRQ, true);
 
     printf("comm: SPI0 peripheral, mode 3, GP2 SCK, GP3 TX, GP4 RX, GP5 CSn\n");
+    uart_start();
     return true;
 }
 
@@ -102,5 +140,7 @@ void comm_poll(void)
 void comm_stop(void)
 {
     irq_set_enabled(SPI0_IRQ, false);
+    irq_set_enabled(UART0_IRQ, false);
+    uart_deinit(COMM_UART);
     spi_deinit(COMM_SPI);
 }

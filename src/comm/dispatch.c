@@ -4,6 +4,7 @@
 #include "commands.h"
 #include "demo/demo.h"
 #include "rx_queue.h"
+#include "terminal_mode.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +18,9 @@ static const Command *list;
 static uint16_t items_left;
 static const Command *stream;
 static uint32_t stream_left;
+// The current list or stream belongs to a command skipped in terminal mode:
+// its bytes are read and thrown away.
+static bool skipping;
 
 void dispatch_reset(Framebuffer *fb)
 {
@@ -25,6 +29,7 @@ void dispatch_reset(Framebuffer *fb)
     items_left = 0;
     stream = nullptr;
     stream_left = 0;
+    skipping = false;
 }
 
 void dispatch_set_trace(bool on)
@@ -70,10 +75,11 @@ static bool run_list_items(void)
             return false;
         uint8_t item[COMMAND_MAX_ITEM];
         read_bytes(item, list->item_len);
-        list->item(target, item);
+        if (!skipping)
+            list->item(target, item);
         items_left--;
     }
-    if (list->end != nullptr)
+    if (list->end != nullptr && !skipping)
         list->end(target);
     list = nullptr;
     return true;
@@ -93,10 +99,11 @@ static bool run_stream(void)
         if (n > stream_left)
             n = stream_left;
         read_bytes(chunk, n);
-        stream->stream(target, chunk, n);
+        if (!skipping)
+            stream->stream(target, chunk, n);
         stream_left -= (uint32_t)n;
     }
-    if (stream->end != nullptr)
+    if (stream->end != nullptr && !skipping)
         stream->end(target);
     stream = nullptr;
     return true;
@@ -153,7 +160,12 @@ void dispatch_run(void)
         read_bytes(params, cmd->param_len);
         if (trace && opcode != 0xFF)
             print_command(opcode, cmd, params);
-        cmd->run(target, params);
+        skipping = !cmd->terminal && terminal_mode_active();
+        if (skipping)
+            fprintf(stderr, "comm: 0x%02X %s ignored in terminal mode (switch to graphics first)\n",
+                    opcode, cmd->name);
+        else
+            cmd->run(target, params);
         if (cmd->item_len > 0) {
             list = cmd;
             items_left = get_u16(params);

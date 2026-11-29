@@ -8,7 +8,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 1. Communication — [requirements](modules/communication.md)
 
-- [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header
+- [ ] 1.1 UART backend: 115200 8N1 default, configurable speeds, FTDI header (115200 8N1 on every platform done; speeds wait for 9.10)
 - [x] 1.2 SPI peripheral, mode 3, clock up to the reported maximum
 - [x] 1.3 SPI receive queue (8 KB default, CMake parameter)
 - [ ] 1.4 Busy pin at about 75% queue fill
@@ -90,16 +90,16 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ### 9. Terminal — [requirements](modules/terminal.md)
 
-- [ ] 9.1 libvterm integration with damage-based redraw
-- [ ] 9.2 16 ANSI colors, xterm-16color
-- [ ] 9.3 Cursor: green, block, blinking, shape changes
-- [ ] 9.4 Attributes: inverse, underline, blink, bold, italic, strikethrough
-- [ ] 9.5 Special keys via libvterm
+- [x] 9.1 libvterm integration with damage-based redraw
+- [x] 9.2 16 ANSI colors, xterm-16color
+- [x] 9.3 Cursor: green, block, blinking, shape changes
+- [x] 9.4 Attributes: inverse, underline, blink, bold, italic, strikethrough
+- [x] 9.5 Special keys via libvterm
 - [ ] 9.6 Mouse reporting via libvterm
 - [ ] 9.7 Wide characters as replacement character
 - [ ] 9.8 Bell: visual or audible
-- [ ] 9.9 Resize: size reports and size queries
-- [ ] 9.10 Setup menu (Ctrl+F12)
+- [ ] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)
+- [ ] 9.10 Setup menu (Ctrl+F12); also: which card color light gray (ANSI 7) shows as (Andre, 2026-11-28)
 - [ ] 9.11 tmux and Neovim compatibility tests
 
 ## Other deliverables
@@ -120,5 +120,10 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 12.1 Image converter
 - [x] 12.2 Font converter
 - [ ] 12.3 Keyboard layout converter
-- [ ] 12.4 Terminal sharing tool
+- [x] 12.4 Terminal sharing tool
 - [x] 12.5 Test host (`tools/fortuna-host`)
+
+## 13. Other, bugs
+
+- [ ] All tools should have the defaults for card and not the emulator (no TCP by default)
+- [ ] Add documentation for pinout

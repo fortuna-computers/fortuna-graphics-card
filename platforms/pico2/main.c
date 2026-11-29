@@ -1,4 +1,4 @@
-// Pico 2 firmware: starts with a black screen on VGA. Core 1 runs the video
+// Pico 2 firmware: starts in terminal mode (UART0, GP0/GP1) on VGA. Core 1 runs the video
 // and the USB input; core 0 runs the SPI commands. GPIO10 held low at power-on
 // starts the demo instead, with no host needed.
 #include "comm/comm.h"
@@ -67,6 +67,8 @@ int main(void)
         fail("cannot start SPI communication (see the message above)");
     if (demo_pin_low())
         demo_start(&fb);
+    else
+        comm_start_terminal();
 
     for (;;)
         comm_poll();

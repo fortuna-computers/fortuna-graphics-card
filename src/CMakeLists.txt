@@ -58,10 +58,12 @@ add_library(fortuna_comm OBJECT
     comm/font_commands.c
     comm/image_commands.c
     comm/input_events.c
-    comm/rx_queue.c)
+    comm/rx_queue.c
+    comm/terminal_mode.c
+    comm/uart_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_demo)
+    fortuna_fonts fortuna_demo fortuna_terminal)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
@@ -113,3 +115,31 @@ target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
     fortuna_fonts fortuna_client m)
 fortuna_warnings(fortuna_demo)
+
+# libvterm (third_party/libvterm, unmodified): the VT220/xterm state machine
+# and screen layer behind the terminal. Vendored code: no warning flags of
+# ours, and the C99 it was written for.
+set(LIBVTERM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/libvterm)
+add_library(vterm STATIC
+    ${LIBVTERM_DIR}/src/encoding.c
+    ${LIBVTERM_DIR}/src/keyboard.c
+    ${LIBVTERM_DIR}/src/mouse.c
+    ${LIBVTERM_DIR}/src/parser.c
+    ${LIBVTERM_DIR}/src/pen.c
+    ${LIBVTERM_DIR}/src/screen.c
+    ${LIBVTERM_DIR}/src/state.c
+    ${LIBVTERM_DIR}/src/unicode.c
+    ${LIBVTERM_DIR}/src/vterm.c)
+target_include_directories(vterm SYSTEM PUBLIC ${LIBVTERM_DIR}/include)
+set_target_properties(vterm PROPERTIES C_STANDARD 99)
+
+# Terminal module (doc/modules/terminal.md): libvterm drawn into the
+# framebuffer, keys turned into what xterm would send.
+add_library(fortuna_terminal STATIC
+    terminal/terminal.c
+    terminal/cell.c
+    terminal/colors.c
+    terminal/keys.c)
+target_include_directories(fortuna_terminal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_terminal PUBLIC fortuna_framebuffer fortuna_input fortuna_fonts vterm)
+fortuna_warnings(fortuna_terminal)

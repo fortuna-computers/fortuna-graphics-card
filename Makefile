@@ -6,10 +6,13 @@
 #   make test         build, then run the tests (CTest)
 #   make update-refs  rewrite tests/reference/*.png from the current output
 #                     (look at them before committing)
-#   make run          start the SDL visual emulator: black screen, waits on
-#                     TCP port 5550, prints each command it runs
-#                     (SDL_ARGS="--port N --spi-hz HZ --no-spi-limit --quiet
-#                      --bell --scale S --screenshot-dir DIR")
+#   make run          start the SDL visual emulator in terminal mode: UART on
+#                     TCP port 5551, SPI on 5550, prints each command it runs
+#                     (SDL_ARGS="--port N --uart-port N --baud N --spi-hz HZ
+#                      --no-spi-limit --quiet --bell --scale S
+#                      --screenshot-dir DIR --demo")
+#   make shell        a shell on the running emulator's terminal (second
+#                     terminal; TERM_ARGS="--tcp otherhost:5551 -- htop")
 #   make skeleton     send the skeleton picture to the running emulator
 #                     (second terminal; HOST_ARGS="--tcp otherhost:5550")
 #   make fonts        regenerate the built-in fonts (src/fonts/builtin/*.c)
@@ -25,6 +28,8 @@
 #   make host         build the client library and fortuna-host
 #   make spi          build, then send the skeleton picture to the Pico over
 #                     SPI (HOST_SPI_ARGS="/dev/spidev0.0 --speed 1000000")
+#   make pico-shell   a shell on the Pico's terminal over the Pi's UART
+#                     (PICO_TERM_ARGS="--serial /dev/serial0 --baud 115200")
 #
 # Bench Pi: Pico 2 firmware (runs make in platforms/pico2)
 #   make pico         build the firmware
@@ -47,7 +52,7 @@ WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
 
-.PHONY: all help test update-refs run skeleton wasm serve host spi bear clean fonts \
+.PHONY: all help test update-refs run skeleton shell pico-shell wasm serve host spi bear clean fonts \
         pico check flash log uart size reset pico-clean pico-distclean
 
 all:
@@ -79,6 +84,14 @@ fonts:
 HOST_ARGS = --tcp localhost:5550
 skeleton: all
 	$(PC_DIR)/tools/fortuna-host $(HOST_ARGS)
+
+TERM_ARGS = --tcp localhost:5551
+shell: all
+	$(PC_DIR)/tools/fortuna-term $(TERM_ARGS)
+
+PICO_TERM_ARGS = --serial /dev/serial0 --baud 115200
+pico-shell: host
+	$(HOST_DIR)/tools/fortuna-term $(PICO_TERM_ARGS)
 
 wasm:
 	emcmake cmake -S . -B $(WASM_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)

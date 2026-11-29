@@ -9,11 +9,18 @@
 #include "input/input_core.h"
 #include "input_events.h"
 #include "rx_queue.h"
+#include "terminal/terminal.h"
+#include "terminal_mode.h"
+#include "uart_queue.h"
 
 #include <stdio.h>
 
 // Whether the bytes ignored while the demo runs were reported.
 static bool demo_ignore_logged;
+// Whether UART bytes ignored outside terminal mode were reported (once per
+// stay in graphics mode).
+static bool uart_ignore_logged;
+static Framebuffer *card_fb;
 
 bool comm_core_init(Framebuffer *fb)
 {
@@ -21,7 +28,11 @@ bool comm_core_init(Framebuffer *fb)
         fprintf(stderr, "comm: no framebuffer to draw into\n");
         return false;
     }
+    terminal_mode_leave();
+    card_fb = fb;
     rxq_reset();
+    uartq_reset();
+    uart_ignore_logged = false;
     events_reset();
     input_events_reset();
     dispatch_reset(fb);
@@ -37,6 +48,17 @@ uint8_t comm_spi_exchange(uint8_t mosi)
 {
     rxq_push(mosi);
     return event_stream_next();
+}
+
+void comm_uart_received(const uint8_t *data, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        uartq_push(data[i]);
+}
+
+bool comm_start_terminal(void)
+{
+    return terminal_mode_enter(card_fb);
 }
 
 bool comm_busy(void)
@@ -63,11 +85,47 @@ static void run_demo(void)
     demo_step();
 }
 
+// Outside terminal mode nobody reads the UART.
+static void drop_uart_bytes(void)
+{
+    uint8_t chunk[256];
+    size_t n = uartq_take(chunk, sizeof chunk);
+    if (n == 0)
+        return;
+    while (uartq_take(chunk, sizeof chunk) > 0) {
+    }
+    if (!uart_ignore_logged)
+        fprintf(stderr, "comm: UART bytes ignored outside terminal mode\n");
+    uart_ignore_logged = true;
+}
+
+// Terminal mode: the UART and the keyboard go to the terminal; SPI commands
+// still run (info, mode switch...; the dispatcher skips drawing ones).
+static void run_terminal(void)
+{
+    uint8_t chunk[256];
+    size_t n;
+    while ((n = uartq_take(chunk, sizeof chunk)) > 0)
+        terminal_receive(chunk, n);
+    InputEvent ev;
+    while (input_next_event(&ev))
+        terminal_input(&ev);
+    dispatch_run();
+    if (terminal_mode_active())   // a mode switch may have just left it
+        terminal_poll();
+    else
+        uart_ignore_logged = false;
+}
+
 void comm_core_run(void)
 {
     if (demo_running()) {
+        drop_uart_bytes();
         run_demo();
+    } else if (terminal_mode_active()) {
+        run_terminal();
     } else {
+        drop_uart_bytes();
         input_events_forward();
         dispatch_run();
     }
@@ -76,6 +134,9 @@ void comm_core_run(void)
     if (lost_bytes > 0)
         fprintf(stderr, "comm: receive queue full, %lu bytes dropped (host ignored busy?)\n",
                 (unsigned long)lost_bytes);
+    uint32_t lost_uart = uartq_take_dropped();
+    if (lost_uart > 0)
+        fprintf(stderr, "comm: UART queue full, %lu bytes dropped\n", (unsigned long)lost_uart);
     uint32_t lost_input = input_take_dropped();
     if (lost_input > 0)
         fprintf(stderr, "comm: input queue full, %lu input events dropped\n",

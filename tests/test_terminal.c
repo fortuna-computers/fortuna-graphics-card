@@ -1,0 +1,469 @@
+// Terminal (tasks 9.1-9.5, 9.9) on the test emulator: the test plays the
+// remote computer on the UART (comm_test_uart_send / _take) and the user on
+// the keyboard (input_key).
+#include "check.h"
+#include "reference.h"
+
+#include "comm/comm.h"
+#include "comm_test.h"
+#include "fonts/fonts.h"
+#include "fortuna_client.h"
+#include "input/input.h"
+#include "input/input_core.h"
+#include "output/output.h"
+#include "terminal/terminal.h"
+
+#include <stdio.h>
+#include <string.h>
+
+enum {
+    ROWS = 34,
+    COLS = 91,
+    CELL_W = 7,
+    CELL_H = 14,
+    X0 = 1,   // (640 - 91 * 7) / 2
+    Y0 = 2,   // (480 - 34 * 14) / 2
+    LIME = 6,
+    BLINK_VSYNCS = 30,
+};
+
+enum {
+    KEY_A = 0x04,
+    KEY_C = 0x06,
+    KEY_X = 0x1B,
+    KEY_ENTER = 0x28,
+    KEY_ESCAPE = 0x29,
+    KEY_BACKSPACE = 0x2A,
+    KEY_TAB = 0x2B,
+    KEY_F1 = 0x3A,
+    KEY_F5 = 0x3E,
+    KEY_F12 = 0x45,
+    KEY_HOME = 0x4A,
+    KEY_PAGE_UP = 0x4B,
+    KEY_DELETE = 0x4C,
+    KEY_RIGHT = 0x4F,
+    KEY_UP = 0x52,
+    KEY_NUM_LOCK = 0x53,
+    KEY_KP_ENTER = 0x58,
+    KEY_KP_1 = 0x59,
+    KEY_KP_5 = 0x5D,
+    KEY_LCTRL = 0xE0,
+    KEY_LSHIFT = 0xE1,
+    KEY_LALT = 0xE2,
+    KEY_LSUPER = 0xE3,
+};
+
+static Framebuffer card;
+static uint32_t start_vsync;   // when the terminal started: blink phases count from here
+
+static void uart_send(const char *text)
+{
+    comm_test_uart_send((const uint8_t *)text, strlen(text));
+}
+
+// What the card sent on the UART since the last call, as a C string.
+static const char *uart_reply(void)
+{
+    static char reply[512];
+    size_t n = comm_test_uart_take((uint8_t *)reply, sizeof reply - 1);
+    reply[n] = '\0';
+    return reply;
+}
+
+static void start_terminal(void)
+{
+    fb_free(&card);
+    CHECK(fb_set_mode(&card, FB_RES_640X480, false));
+    CHECK(output_start(&card));
+    CHECK(input_start(&card));
+    CHECK(comm_init(&card));
+    uart_reply();   // anything left by an earlier test
+    CHECK(comm_start_terminal());
+    start_vsync = output_vsync_count();
+    terminal_set_bold(TERMINAL_BOLD_SHIFT);
+    terminal_set_italic(TERMINAL_ITALIC_THIRDS);
+}
+
+// Runs the card for n VSyncs (the test output's frames).
+static void run_vsyncs(int n)
+{
+    for (int i = 0; i < n; i++) {
+        output_frame();
+        comm_poll();
+    }
+}
+
+// Runs the card until the blink phase is "on" (cursor and blinking text shown).
+static void run_to_blink_on(void)
+{
+    while ((output_vsync_count() - start_vsync) / BLINK_VSYNCS % 2 != 0)
+        run_vsyncs(1);
+}
+
+static void spi_send(const uint8_t *bytes, int len)
+{
+    CHECK(len > 0);
+    if (len > 0)
+        comm_test_transfer(bytes, nullptr, (size_t)len);
+}
+
+static uint8_t info_mode(void)
+{
+    uint8_t b[1];
+    spi_send(b, fc_info(b, sizeof b));
+    uint8_t tx[FC_EVENT_MAX_SIZE], rx[FC_EVENT_MAX_SIZE];
+    memset(tx, 0xFF, sizeof tx);
+    comm_test_transfer(tx, rx, sizeof tx);
+    CHECK(rx[0] == 0x60);
+    return rx[2];
+}
+
+static int cell_x(int col)
+{
+    return X0 + col * CELL_W;
+}
+
+static int cell_y(int row)
+{
+    return Y0 + row * CELL_H;
+}
+
+// Pixels of one color inside a cell.
+static int count_in_cell(int row, int col, uint8_t color)
+{
+    int n = 0;
+    for (int y = 0; y < CELL_H; y++)
+        for (int x = 0; x < CELL_W; x++)
+            n += fb_get_pixel(&card, (int16_t)(cell_x(col) + x), (int16_t)(cell_y(row) + y)) == color;
+    return n;
+}
+
+static bool same_pixels(const uint8_t *a, const uint8_t *b)
+{
+    return memcmp(a, b, (size_t)card.stride * (size_t)card.height) == 0;
+}
+
+// ---- start, mode, size --------------------------------------------------
+
+static void test_start(void)
+{
+    start_terminal();
+    CHECK(strcmp(uart_reply(), "\033[8;34;91t") == 0);   // size report at start
+    CHECK(info_mode() == 0x00);
+    CHECK(card.width == 640 && card.height == 480 && !fb_is_double(&card));
+    // A green block cursor at the top-left cell, the rest black.
+    CHECK(count_in_cell(0, 0, LIME) == CELL_W * CELL_H);
+    CHECK(count_in_cell(0, 1, 0) == CELL_W * CELL_H);
+    // The 640x480 margins (1 px left, 2 px top) stay black.
+    CHECK(fb_get_pixel(&card, 0, 2) == 0 && fb_get_pixel(&card, 1, 1) == 0);
+}
+
+static void test_size_query(void)
+{
+    start_terminal();
+    uart_reply();
+    uart_send("\033[18t");
+    CHECK(strcmp(uart_reply(), "\033[8;34;91t") == 0);
+    // Other window operations are ignored, not drawn.
+    uart_send("\033[14t\033[22;0t");
+    CHECK(strcmp(uart_reply(), "") == 0);
+    CHECK(count_in_cell(0, 1, 0) == CELL_W * CELL_H);
+}
+
+// ---- drawing ---------------------------------------------------------------
+
+static void test_text_and_colors(void)
+{
+    start_terminal();
+    uart_send("Fortuna terminal: \033[1mbold\033[m \033[3mitalic\033[m \033[4munderline\033[m "
+              "\033[9mstrike\033[m \033[7minverse\033[m \033[5mblink\033[m "
+              "\033[1;3;4mall three\033[m\r\n\r\n");
+    for (int i = 0; i < 8; i++) {
+        char seq[64];
+        snprintf(seq, sizeof seq, "\033[%dm color %d \033[%dm bright %d \033[m", 30 + i, i, 90 + i,
+                 8 + i);
+        uart_send(seq);
+        uart_send("\r\n");
+    }
+    for (int i = 0; i < 8; i++) {
+        char seq[64];
+        snprintf(seq, sizeof seq, "\033[%d;30m bg %d \033[%d;30m bg %d \033[m ", 40 + i, i, 100 + i,
+                 8 + i);
+        uart_send(seq);
+    }
+    uart_send("\r\n\r\n256 colors: ");
+    for (int i = 16; i < 256; i += 12) {
+        char seq[32];
+        snprintf(seq, sizeof seq, "\033[48;5;%dm  ", i);
+        uart_send(seq);
+    }
+    uart_send("\033[m\r\ntrue color: \033[38;2;255;128;0morange \033[38;2;0;0;255mblue "
+              "\033[38;2;128;128;128mgray \033[38;2;20;20;20mblack\033[m\r\n");
+    uart_send("box: \033(0lqqk\033(B \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x90 Latin-1: \xc3\xa3\xc3\xa7\xc3\xa9 "
+              "missing: \xe2\x82\xbf\r\n$ ");
+    CHECK(reference_match(&card, "terminal_text"));
+}
+
+// Each style pair redraws the screen (a running terminal applies it at
+// once), so each gets its own reference.
+static void test_bold_and_italic_styles(void)
+{
+    const struct {
+        TerminalBold bold;
+        TerminalItalic italic;
+        const char *reference;
+    } styles[] = {
+        { TERMINAL_BOLD_SHIFT, TERMINAL_ITALIC_THIRDS, "terminal_style_shift_thirds" },
+        { TERMINAL_BOLD_SHIFT_DOWN, TERMINAL_ITALIC_HALVES, "terminal_style_down_halves" },
+        { TERMINAL_BOLD_BRIGHT, TERMINAL_ITALIC_OFF, "terminal_style_bright_off" },
+    };
+    for (size_t i = 0; i < sizeof styles / sizeof styles[0]; i++) {
+        start_terminal();
+        uart_send("\033[1mBold\033[m \033[3mItalic\033[m \033[1;3mBoth\033[m "
+                  "\033[1;31mRed\033[m \033[1;37mWhite\033[m \033[1;4;9mWAVY\033[m");
+        terminal_set_bold(styles[i].bold);
+        terminal_set_italic(styles[i].italic);
+        CHECK(reference_match(&card, styles[i].reference));
+    }
+}
+
+// Only the cells that change are drawn: one character costs its cell plus
+// the cursor's (off and on), never the whole screen.
+static void test_damage_only(void)
+{
+    start_terminal();
+    uart_send("some text on the first line\r\n");
+    uint64_t before = card.pixels_drawn;
+    uart_send("x");
+    uint64_t drawn = card.pixels_drawn - before;
+    CHECK(drawn > 0 && drawn <= 4 * CELL_W * CELL_H);
+}
+
+// A scroll moves pixel rows instead of drawing again: the new bottom line
+// costs about one line of cells, not a screen.
+static void test_scroll(void)
+{
+    start_terminal();
+    for (int i = 1; i <= ROWS + 5; i++) {
+        char line[32];
+        snprintf(line, sizeof line, "line %d\r\n", i);
+        uart_send(line);
+    }
+    CHECK(reference_match(&card, "terminal_scroll"));
+    uint64_t before = card.pixels_drawn;
+    uart_send("\n");
+    CHECK(card.pixels_drawn - before <= (uint64_t)(COLS + 4) * CELL_W * CELL_H);
+
+    // A scroll region narrower than the screen (left/right margins) is
+    // redrawn instead; the picture must match all the same.
+    start_terminal();
+    uart_send("\033[?69h\033[3;5s");   // DECLRMM on, columns 3-5
+    for (int i = 0; i < 3; i++)
+        uart_send("abcdefgh\r\n");
+    uart_send("\033[1;3r\033[3;3H\n");   // scroll rows 1-3 inside the margins
+    CHECK(reference_match(&card, "terminal_scroll_region"));
+}
+
+// Escape sequences split across UART reads still work; unknown ones are
+// swallowed, never drawn.
+static void test_split_and_unknown_sequences(void)
+{
+    start_terminal();
+    uart_send("A\033[31mB\033[mC");
+    static uint8_t whole[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(whole, card.pixels, sizeof whole);
+
+    start_terminal();
+    const char *pieces[] = { "A\033", "[", "3", "1", "mB\033[", "m", "C" };
+    for (size_t i = 0; i < sizeof pieces / sizeof pieces[0]; i++)
+        uart_send(pieces[i]);
+    CHECK(same_pixels(card.pixels, whole));
+
+    start_terminal();
+    uart_send("A\033[?9999z\033]0;a title\a\033P+q544e\033\\\033[31mB\033_apc\033\\\033[>5;1;2z\033[mC");
+    CHECK(same_pixels(card.pixels, whole));
+
+    // UTF-8 split between reads.
+    start_terminal();
+    uart_send("\xc3");
+    uart_send("\xa3");
+    CHECK(count_in_cell(0, 0, 15) > 0);   // ã drawn in white
+    CHECK(count_in_cell(0, 1, LIME) == CELL_W * CELL_H);   // cursor after one cell
+}
+
+// ---- cursor ----------------------------------------------------------------
+
+static void test_cursor(void)
+{
+    start_terminal();
+    uart_send("ab");
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+    CHECK(count_in_cell(0, 1, LIME) == 0);   // the old place is clean
+
+    // Blinks every 30 VSyncs.
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 2, LIME) == 0);
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+
+    // DECSCUSR: 4 = steady underline, 6 = steady bar, 1 = blinking block.
+    uart_send("\033[4 q");
+    CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_W);
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_W);   // steady
+    uart_send("\033[6 q");
+    CHECK(count_in_cell(0, 2, LIME) == 2 * CELL_H);
+    uart_send("\033[1 q");
+    run_to_blink_on();
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+
+    // Moving it over text: the block shows the character in the cell's
+    // background color; leaving restores the character.
+    uart_send("\033[1;1H");
+    CHECK(count_in_cell(0, 0, LIME) > 0 && count_in_cell(0, 0, 0) > 0);
+    CHECK(count_in_cell(0, 2, LIME) == 0);
+    uart_send("\033[1;3H");
+    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 0, 15) > 0);
+
+    // Hidden (DECTCEM) and shown again.
+    uart_send("\033[?25l");
+    CHECK(count_in_cell(0, 2, LIME) == 0);
+    run_vsyncs(2 * BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 2, LIME) == 0);
+    uart_send("\033[?25h");
+    run_to_blink_on();
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+}
+
+static void test_blinking_text(void)
+{
+    start_terminal();
+    uart_send("\033[5mB\033[m \033[5;7mI\033[m");
+    CHECK(count_in_cell(0, 0, 15) > 0);
+    CHECK(count_in_cell(0, 2, 15) > 0 && count_in_cell(0, 2, 0) > 0);   // inverse: white cell, black ink
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 0, 0) == CELL_W * CELL_H);   // hidden phase: background only
+    CHECK(count_in_cell(0, 2, 15) == CELL_W * CELL_H);
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 0, 15) > 0);
+}
+
+// ---- keys ------------------------------------------------------------------
+
+static const char *press(uint8_t hid)
+{
+    input_key(hid, true);
+    input_key(hid, false);
+    comm_test_uart_send(nullptr, 0);   // runs the card
+    return uart_reply();
+}
+
+static const char *press_with(uint8_t modifier, uint8_t hid)
+{
+    input_key(modifier, true);
+    input_key(hid, true);
+    input_key(hid, false);
+    input_key(modifier, false);
+    comm_test_uart_send(nullptr, 0);
+    return uart_reply();
+}
+
+static void test_keys(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_reply();
+
+    CHECK(strcmp(press(KEY_A), "a") == 0);
+    CHECK(strcmp(press_with(KEY_LSHIFT, KEY_A), "A") == 0);
+    CHECK(strcmp(press_with(KEY_LCTRL, KEY_C), "\x03") == 0);
+    CHECK(strcmp(press_with(KEY_LALT, KEY_X), "\033x") == 0);
+    CHECK(strcmp(press_with(KEY_LSUPER, KEY_X), "x") == 0);
+    CHECK(strcmp(press(KEY_ENTER), "\r") == 0);
+    CHECK(strcmp(press(KEY_ESCAPE), "\033") == 0);
+    CHECK(strcmp(press(KEY_BACKSPACE), "\x7f") == 0);
+    CHECK(strcmp(press(KEY_TAB), "\t") == 0);
+    CHECK(strcmp(press_with(KEY_LSHIFT, KEY_TAB), "\033[Z") == 0);
+    CHECK(strcmp(press(KEY_UP), "\033[A") == 0);
+    CHECK(strcmp(press_with(KEY_LCTRL, KEY_RIGHT), "\033[1;5C") == 0);
+    CHECK(strcmp(press(KEY_HOME), "\033[H") == 0);
+    CHECK(strcmp(press(KEY_DELETE), "\033[3~") == 0);
+    CHECK(strcmp(press(KEY_PAGE_UP), "\033[5~") == 0);
+    CHECK(strcmp(press(KEY_F1), "\033OP") == 0);
+    CHECK(strcmp(press(KEY_F5), "\033[15~") == 0);
+    CHECK(strcmp(press(KEY_F12), "\033[24~") == 0);
+    CHECK(strcmp(press(KEY_LSHIFT), "") == 0);   // a modifier alone sends nothing
+
+    // Keypad: Num Lock is on at start.
+    CHECK(strcmp(press(KEY_KP_1), "1") == 0);
+    CHECK(strcmp(press(KEY_KP_ENTER), "\n") == 0);   // libvterm's choice (xterm: CR)
+
+    // The remote program's modes: application cursor keys and keypad.
+    uart_send("\033[?1h\033=");
+    CHECK(strcmp(press(KEY_UP), "\033OA") == 0);
+    CHECK(strcmp(press(KEY_KP_1), "\033Oq") == 0);
+    uart_send("\033[?1l\033>");
+    CHECK(strcmp(press(KEY_UP), "\033[A") == 0);
+
+    // Num Lock off: the keypad navigates; 5 sends nothing.
+    press(KEY_NUM_LOCK);
+    CHECK(strcmp(press(KEY_KP_1), "\033[F") == 0);
+    CHECK(strcmp(press(KEY_KP_5), "") == 0);
+    press(KEY_NUM_LOCK);
+
+    // Typing doesn't draw by itself: the remote computer echoes.
+    CHECK(count_in_cell(0, 1, 15) == 0);
+}
+
+// ---- modes -----------------------------------------------------------------
+
+static void test_graphics_commands_skipped(void)
+{
+    start_terminal();
+    uart_send("hello");
+    static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(before, card.pixels, sizeof before);
+
+    // Drawing commands, a stream among them, are read and skipped; the
+    // info query that follows still answers.
+    uint8_t b[64];
+    spi_send(b, fc_clear(b, sizeof b, 9));
+    spi_send(b, fc_text(b, sizeof b, 0, 0, 0, 9, 0, "XXXX", 4));
+    spi_send(b, fc_rect(b, sizeof b, 0, 0, 100, 100, 9, true));
+    CHECK(same_pixels(card.pixels, before));
+    CHECK(info_mode() == 0x00);
+
+    // To graphics: the terminal stops, UART bytes are ignored.
+    spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_320X240));
+    CHECK(info_mode() == 0x12);
+    CHECK(!terminal_running());
+    uart_send("ignored");
+    spi_send(b, fc_clear(b, sizeof b, 9));
+    CHECK(fb_get_pixel(&card, 0, 0) == 9);
+
+    // And back: a clear terminal at 640x480 with its size report.
+    uart_reply();
+    spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_TERMINAL, FC_RESOLUTION_320X240));
+    CHECK(info_mode() == 0x00);
+    CHECK(card.width == 640 && card.height == 480);
+    CHECK(strcmp(uart_reply(), "\033[8;34;91t") == 0);
+    CHECK(count_in_cell(0, 0, LIME) == CELL_W * CELL_H);
+    CHECK(count_in_cell(0, 1, 0) == CELL_W * CELL_H);
+}
+
+int main(void)
+{
+    test_start();
+    test_size_query();
+    test_text_and_colors();
+    test_bold_and_italic_styles();
+    test_damage_only();
+    test_scroll();
+    test_split_and_unknown_sequences();
+    test_cursor();
+    test_blinking_text();
+    test_keys();
+    test_graphics_commands_skipped();
+    fb_free(&card);
+    return check_exit_code();
+}

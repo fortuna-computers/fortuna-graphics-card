@@ -18,6 +18,14 @@ if (UNIX)
         fortuna-host/playground.c)
     target_link_libraries(fortuna-host PRIVATE fortuna_client fortuna_picture)
     fortuna_warnings(fortuna-host)
+
+    # fortuna-term: a shell on a pty, connected to the card's UART (task 12.4).
+    add_library(fortuna_size_filter STATIC fortuna-term/size_filter.c)
+    target_include_directories(fortuna_size_filter PUBLIC fortuna-term)
+    fortuna_warnings(fortuna_size_filter)
+    add_executable(fortuna-term fortuna-term/main.c)
+    target_link_libraries(fortuna-term PRIVATE fortuna_size_filter util)
+    fortuna_warnings(fortuna-term)
 endif ()
 
 # fvb-convert: PNG/JPG/BMP to FVB (task 12.1). Needs the shared modules, so

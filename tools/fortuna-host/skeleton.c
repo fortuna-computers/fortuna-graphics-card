@@ -562,5 +562,10 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
         return false;
     if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
         return false;
-    return input_seconds <= 0 || step_input(link, input_seconds);
+    if (input_seconds > 0 && !step_input(link, input_seconds))
+        return false;
+    // Leave the card as it starts: in terminal mode (the resolution bits
+    // are ignored; the info query reports 640x480).
+    printf("\n== mode switch (0x01): terminal\n");
+    return switch_mode(link, FC_MODE_TERMINAL, FC_RESOLUTION_640X480);
 }

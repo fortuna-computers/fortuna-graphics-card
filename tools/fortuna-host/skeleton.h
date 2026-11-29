@@ -8,5 +8,6 @@
 
 // Runs the sequence, the animations for animate_seconds each and the input
 // step for input_seconds (0 skips them). Returns false, after logging why,
-// on the first step that fails.
+// on the first step that fails. Ends by switching the card back to terminal
+// mode, where it starts.
 bool skeleton_run(const Link *link, int animate_seconds, int input_seconds);

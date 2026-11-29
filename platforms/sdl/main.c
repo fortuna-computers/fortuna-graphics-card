@@ -1,8 +1,10 @@
 // Visual emulator (SDL3). The main thread plays Core 1 (video; SDL3 wants the
 // window there); a second thread plays Core 0 (communication and drawing).
 //
-// Starts with a black screen and waits for a host (e.g. fortuna-host --tcp).
-// Prints every command it runs unless --quiet. Runs at about the Pico's
+// Starts in terminal mode, like the card at power-up: the UART is TCP port
+// --uart-port (default 5551; fortuna-term --tcp localhost:5551 puts a shell
+// on it), paced at --baud (default 115200). Waits for an SPI host (e.g.
+// fortuna-host --tcp) on --port. Prints every command it runs unless --quiet. Runs at about the Pico's
 // speed: SPI at --spi-hz (default 1.2 MHz, the advertised maximum) and drawing time
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
 // audible bell once at start, to check the sound. --scale sets the window
@@ -10,8 +12,8 @@
 // screenshot in --screenshot-dir (default: the current directory). --demo
 // starts the demo (0xF0) at once, as if a host had sent it.
 //
-//   fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] [--bell]
-//               [--scale S] [--screenshot-dir DIR] [--demo]
+//   fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ] [--no-spi-limit]
+//               [--quiet] [--bell] [--scale S] [--screenshot-dir DIR] [--demo]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
@@ -34,14 +36,32 @@ static bool demo_at_start;
 static int core0_main(void *unused)
 {
     (void)unused;
+    // As the card at power-up. On this thread: the mode switch waits for the
+    // main thread's next frame.
+    if (!demo_at_start)
+        comm_start_terminal();
     while (!SDL_GetAtomicInt(&quit))
         comm_poll();
     return 0;
 }
 
+static bool parse_port(const char *arg, uint16_t *port)
+{
+    char *end;
+    long n = strtol(arg, &end, 10);
+    if (*end != '\0' || n < 1 || n > 65535) {
+        fprintf(stderr, "fortuna: bad port '%s'\n", arg);
+        return false;
+    }
+    *port = (uint16_t)n;
+    return true;
+}
+
 static bool parse_args(int argc, char **argv)
 {
     uint16_t port = COMM_TCP_DEFAULT_PORT;
+    uint16_t uart_port = COMM_UART_DEFAULT_PORT;
+    uint32_t baud = COMM_UART_DEFAULT_BAUD;
     bool timing = true;
     uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
     bool trace = true;
@@ -76,21 +96,27 @@ static bool parse_args(int argc, char **argv)
         } else if (strcmp(argv[i], "--screenshot-dir") == 0 && i + 1 < argc) {
             screenshot_dir = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
+            if (!parse_port(argv[++i], &port))
+                return false;
+        } else if (strcmp(argv[i], "--uart-port") == 0 && i + 1 < argc) {
+            if (!parse_port(argv[++i], &uart_port))
+                return false;
+        } else if (strcmp(argv[i], "--baud") == 0 && i + 1 < argc) {
             char *end;
-            long n = strtol(argv[++i], &end, 10);
-            if (*end != '\0' || n < 1 || n > 65535) {
-                fprintf(stderr, "fortuna: bad port '%s'\n", argv[i]);
+            unsigned long n = strtoul(argv[++i], &end, 10);
+            if (*end != '\0' || n < 300 || n > 10000000) {
+                fprintf(stderr, "fortuna: bad baud rate '%s' (300..10000000)\n", argv[i]);
                 return false;
             }
-            port = (uint16_t)n;
+            baud = (uint32_t)n;
         } else {
-            fprintf(stderr, "usage: fortuna-sdl [--port N] [--spi-hz HZ] [--no-spi-limit] [--quiet] "
-                            "[--bell]\n"
-                            "                   [--scale S] [--screenshot-dir DIR] [--demo]\n");
+            fprintf(stderr, "usage: fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ]\n"
+                            "                   [--no-spi-limit] [--quiet] [--bell] [--scale S]\n"
+                            "                   [--screenshot-dir DIR] [--demo]\n");
             return false;
         }
     }
-    comm_sdl_configure(port, timing, spi_hz);
+    comm_sdl_configure(port, timing, spi_hz, uart_port, baud);
     output_sdl_configure(scale, screenshot_dir);
     dispatch_set_trace(trace);
     return true;

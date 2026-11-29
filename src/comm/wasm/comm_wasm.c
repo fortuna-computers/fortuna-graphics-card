@@ -1,6 +1,7 @@
 // WebAssembly transport: the page's JavaScript plays the host and calls the
 // exported functions (see Module.fortunaTransfer in platforms/wasm/shell.html).
 // Single thread; the base is comm/direct/comm_direct.c.
+#include "comm/comm.h"
 #include "comm/comm_core.h"
 
 #include <emscripten.h>
@@ -23,4 +24,22 @@ EMSCRIPTEN_KEEPALIVE int comm_wasm_busy(void)
 EMSCRIPTEN_KEEPALIVE int comm_wasm_irq(void)
 {
     return comm_irq();
+}
+
+// UART: the page's text field sends bytes to the card...
+EMSCRIPTEN_KEEPALIVE void comm_wasm_uart_send(const uint8_t *data, int n)
+{
+    comm_uart_received(data, (size_t)n);
+    comm_core_run();
+}
+
+// ... and the card's bytes go to Module.fortunaUartOut (shell.html).
+EM_JS(void, page_uart_out, (const uint8_t *data, int n), {
+    if (Module.fortunaUartOut)
+        Module.fortunaUartOut(HEAPU8.slice(data, data + n));
+})
+
+void comm_uart_write(const uint8_t *data, size_t n)
+{
+    page_uart_out(data, (int)n);
 }

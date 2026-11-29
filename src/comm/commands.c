@@ -14,6 +14,7 @@
 #include "input_events.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
+#include "terminal_mode.h"
 
 #include <stdio.h>
 
@@ -26,11 +27,12 @@ static const char *const resolution_names[FB_RES_COUNT] = {
     [FB_RES_320X240] = "320x240",
 };
 
-// The mode byte for the info response: the card runs graphics mode only
-// until the terminal exists (task 9). An fb_init framebuffer of another size
-// (tests) reports 640x480.
+// The mode byte for the info response. An fb_init framebuffer of another
+// size (tests) reports 640x480.
 static uint8_t current_mode(const Framebuffer *fb)
 {
+    if (terminal_mode_active())
+        return MODE_TERMINAL << 4 | FB_RES_640X480;
     uint8_t mode = fb_is_double(fb) ? MODE_DOUBLE : MODE_SINGLE;
     uint8_t resolution = fb->resolution == FB_RES_CUSTOM ? FB_RES_640X480 : (uint8_t)fb->resolution;
     return (uint8_t)(mode << 4 | resolution);
@@ -61,14 +63,15 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
 // 0x01. A rejected switch keeps the mode the card had (contents cleared if
 // the framebuffer was already reallocated); the host sees it in the info
 // response. A switch that gets as far as the output empties every image and
-// uploaded font slot first (their memory may be needed).
+// uploaded font slot first (their memory may be needed). Terminal mode
+// ignores the resolution bits (protocol.md); switching to it again restarts
+// the terminal with a clear screen.
 static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 {
-    (void)fb;
     unsigned mode = params[0] >> 4;
     unsigned resolution = params[0] & 0x0F;
     if (mode == MODE_TERMINAL) {
-        fprintf(stderr, "comm: mode switch to terminal rejected: no terminal yet\n");
+        terminal_mode_enter(fb);
         return;
     }
     if (mode != MODE_SINGLE && mode != MODE_DOUBLE) {
@@ -85,6 +88,7 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
         return;
     }
     bool double_buffer = mode == MODE_DOUBLE;
+    terminal_mode_leave();
     images_delete_all();
     fonts_delete_all();
     slot_memory_release();   // the new framebuffer may need its memory
@@ -108,6 +112,7 @@ static void cmd_defragment(Framebuffer *fb, const uint8_t *params)
 static void cmd_demo(Framebuffer *fb, const uint8_t *params)
 {
     (void)params;
+    terminal_mode_leave();
     demo_start(fb);
 }
 
@@ -143,8 +148,8 @@ static void cmd_echo(Framebuffer *fb, const uint8_t *params)
 
 // Indexed by opcode; a null run means not implemented.
 static const Command commands[256] = {
-    [0x00] = { .name = "info", .run = cmd_info },
-    [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch },
+    [0x00] = { .name = "info", .run = cmd_info, .terminal = true },
+    [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch, .terminal = true },
     [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
                .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
                .end = cmd_upload_image_end },
@@ -175,12 +180,12 @@ static const Command commands[256] = {
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
-    [0xF0] = { .name = "demo", .run = cmd_demo },
-    [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
-    [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
-    [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo },
+    [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
+    [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events, .terminal = true },
+    [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer, .terminal = true },
+    [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },
     [0xF4] = { .name = "defragment", .run = cmd_defragment },
-    [0xFF] = { .name = "no-op", .run = cmd_noop },
+    [0xFF] = { .name = "no-op", .run = cmd_noop, .terminal = true },
 };
 
 const Command *command_get(uint8_t opcode)

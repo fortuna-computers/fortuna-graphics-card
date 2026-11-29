@@ -1,4 +1,4 @@
-// WebAssembly build: starts with a black screen; the browser calls frame()
+// WebAssembly build: starts in terminal mode (the page's UART field); the browser calls frame()
 // on every animation frame. Each frame also forwards the mouse events the
 // page fed in (input_wasm.c) to the event stream. The page plays the host through
 // Module.fortunaTransfer (shell.html).
@@ -28,5 +28,6 @@ int main(void)
     }
     if (!output_start(&fb) || !input_start(&fb) || !comm_init(&fb))
         return EXIT_FAILURE;
+    comm_start_terminal();   // as the card at power-up
     emscripten_set_main_loop(frame, 0, true);
 }

@@ -24,11 +24,18 @@ enum {
 
 #define COMM_TCP_DEFAULT_PORT 5550
 
+// The UART is a second TCP port carrying the raw serial bytes both ways (no
+// framing), e.g. for fortuna-term --tcp localhost:5551.
+#define COMM_UART_DEFAULT_PORT 5551
+#define COMM_UART_DEFAULT_BAUD 115200u
+
 // The bench host's default SPI clock (fortuna-host --spi), so the emulator
 // runs at the speed the card is used at.
 #define COMM_SDL_DEFAULT_SPI_HZ 1200000u   // the card's advertised maximum
 
 // Call before comm_init. timing: run at the Pico's speed (on by default):
-// each SPI message takes as long as spi_hz would, and drawing takes as long
-// as the Pico would (a cost per pixel). Off: everything at PC speed.
-void comm_sdl_configure(uint16_t port, bool timing, uint32_t spi_hz);
+// each SPI message takes as long as spi_hz would, UART bytes arrive at
+// uart_baud (8N1), and drawing takes as long as the Pico would (a cost per
+// pixel). Off: everything at PC speed.
+void comm_sdl_configure(uint16_t port, bool timing, uint32_t spi_hz, uint16_t uart_port,
+                        uint32_t uart_baud);

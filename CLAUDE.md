@@ -11,7 +11,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 - Git: commit straight to `master` for now (may move to branch-per-task later).
 - Andre decides the development order: work on the task he names; don't pick the next task yourself.
 - MCP servers: this is a coding project. Use only GitHub (repo, PRs, issues) and Playwright (testing the WebAssembly page). Do not call any other MCP server or connector (Gmail, Google Drive/Docs/Sheets/Slides/Calendar, Notion, Dropbox, Canva, Claude Docs, tldraw, Tripadvisor, Zillow, etc.), and don't search for their tools. Treat them as disabled.
-- The skeleton is the host program `tools/fortuna-host` (sequence in `skeleton.c`): every task that adds a command extends it, so Andre can check the latest round by running it against the emulator (`make run`, then `make skeleton` in another terminal) or the Pico (`fortuna-host --spi` on the bench Pi). The card starts with a black screen on every platform and prints each command it runs (SDL emulator). The skeleton's test picture is built from drawing commands in `tools/fortuna-host/picture.c`; `tests/test_skeleton` sends the same bytes through the test emulator and compares with `tests/reference/skeleton.png`, so visible features extend the picture there.
+- The skeleton is the host program `tools/fortuna-host` (sequence in `skeleton.c`): every task that adds a command extends it, so Andre can check the latest round by running it against the emulator (`make run`, then `make skeleton` in another terminal) or the Pico (`fortuna-host --spi` on the bench Pi). The card starts in terminal mode on every platform (UART: TCP port 5551 on the SDL emulator, `make shell` puts a shell on it; the skeleton switches to graphics and back) and prints each command it runs (SDL emulator). The skeleton's test picture is built from drawing commands in `tools/fortuna-host/picture.c`; `tests/test_skeleton` sends the same bytes through the test emulator and compares with `tests/reference/skeleton.png`, so visible features extend the picture there.
 - The WebAssembly page grows the same way: a task that adds a command also adds its entry to `COMMANDS` in `platforms/wasm/shell.html` and its `fc_*` builder to `EXPORTED_FUNCTIONS` in `platforms/wasm/CMakeLists.txt`.
 - `doc/protocol.md` (SPI commands, events, info query) and the virtual-module function prototypes are module interfaces: any change needs Andre's approval.
 
@@ -72,6 +72,7 @@ make run      # start the SDL visual emulator (SDL_ARGS="--scale 1.5 ..."; Ctrl+
 make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
 make skeleton # run the skeleton host program against the running emulator (TCP)
+make shell    # fortuna-term: a shell on the running emulator's terminal (UART on TCP 5551)
 make host     # client library + host tools only (build/host), e.g. on the bench Pi
 ```
 
@@ -86,4 +87,4 @@ make flash    # build, program over SWD, run
 make log      # printf output, RTT over SWD (not while flashing); make uart = Pi UART pins
 ```
 
-The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit). Bell: GP11, low = sounding, disconnected (input, no pulls) when quiet. Demo: GP10 low at power-on starts the demo (0xF0) without a host.
+The SDK's interface libraries compile inside our target, so the Pico project puts `FORTUNA_WARNINGS` on our source files only, and turns on GNU C (the SDK uses `asm`). VGA pins: HSYNC GP16, VSYNC GP17, blue GP18, green-lo GP19, green-hi GP20, red GP21 (fortuna-vga circuit). UART (terminal): UART0, GP0 TX, GP1 RX, 115200 8N1. Bell: GP11, low = sounding, disconnected (input, no pulls) when quiet. Demo: GP10 low at power-on starts the demo (0xF0) without a host.
