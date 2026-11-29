@@ -13,7 +13,7 @@ enum { API_BOX_W = 288, API_BOX_H = 122 };
 
 typedef struct {
     char call[64];        // the C call, as text
-    uint8_t bytes[64];    // what the client library built for it
+    uint8_t bytes[128];   // what the client library built for it
     int len;              // bytes used, or -1
     uint8_t color;        // shown as a swatch after the call
 } ApiExample;
@@ -33,6 +33,10 @@ void api_draw_page(Framebuffer *fb, const char *title, const ApiEntry *entries, 
 // Where a label goes: around a point, or for dimension lines, on the line
 // or above it.
 typedef enum { API_LABEL_ABOVE, API_LABEL_BELOW, API_LABEL_LEFT, API_LABEL_ON } ApiLabelPlace;
+
+// A label with its top-left corner at the example's (x, y), on a black box,
+// kept inside the example's area.
+void api_label(Framebuffer *fb, int ox, int oy, int x, int y, const char *text);
 
 // Marks the example's point (x, y) and labels it "(x,y)".
 void api_mark_point(Framebuffer *fb, int ox, int oy, int x, int y, ApiLabelPlace place);

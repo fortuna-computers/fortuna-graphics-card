@@ -7,6 +7,7 @@
 #include "fonts/font.h"
 #include "framebuffer/framebuffer.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Palette indices by name (framebuffer/palette.c).
@@ -49,6 +50,9 @@ void gfx_text_center(Framebuffer *fb, int y, const Font *f, uint8_t fg, const ch
 
 int gfx_text_width(const Font *f, const char *text);
 
+// Decodes UTF-8 text into code points (at most max); returns the count.
+int gfx_decode_utf8(const char *text, uint32_t *out, int max);
+
 // One character with each font pixel drawn as an sx by sy block. phase >= 0
 // colors font row r with gfx_rainbow(phase + r) instead of `color`.
 void gfx_big_char(Framebuffer *fb, int x, int y, const Font *f, uint32_t ch, int sx, int sy,
@@ -67,6 +71,28 @@ static inline int gfx_cos(int a)
 
 // Small deterministic random numbers (xorshift): lo..hi inclusive.
 int gfx_random(int lo, int hi);
+
+// Scratch memory for the page on screen (only one page draws at a time):
+// at least `size` bytes, whose contents the next page may overwrite; null,
+// logged, when size is beyond GFX_SCRATCH_SIZE. Static, so the demo's tables
+// don't fragment the heap that the framebuffer modes come from.
+enum { GFX_SCRATCH_SIZE = 10240 };
+void *gfx_scratch(size_t size);
+
+// Random float in lo..hi.
+float gfx_random_f(float lo, float hi);
+
+// Filled ellipse with radii rx, ry (balls in 640x240 are rx = 2 * ry).
+void gfx_disc(Framebuffer *fb, int cx, int cy, int rx, int ry, uint8_t color);
+
+// Draws an FVB file (raw or RLE) with its top-left corner at (x, y), all
+// pixels opaque. False, logged, on a bad file.
+bool gfx_draw_fvb(Framebuffer *fb, int x, int y, const uint8_t *fvb, size_t size);
+
+// A page's heading, as on the API pages: a big yellow title (VGA font at
+// 2x2, navy shadow) at (16, 6) and up to two lines on its right (sky, then
+// blue); either line may be null.
+void gfx_page_title(Framebuffer *fb, const char *title, const char *line1, const char *line2);
 
 // Formats len bytes as hex lines, "24 10 00 ...", per_line bytes each; line i
 // goes to lines[i]. Returns the lines used.

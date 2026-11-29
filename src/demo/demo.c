@@ -32,15 +32,26 @@ enum {
     KEY_KP_ENTER = 0x58,
 };
 
-static const DemoPage *const api_pages[] = { &page_api_shapes };
+static const DemoPage *const animation_pages[] = { &page_plasma, &page_balls, &page_copper };
+static const DemoPage *const color_pages[] = {
+    &page_palette, &page_text, &page_great_wave, &page_american_gothic,
+};
+static const DemoPage *const wireframe_pages[] = { &page_solids, &page_terrain };
+static const DemoPage *const api_pages[] = {
+    &page_api_shapes, &page_api_pixels, &page_api_text_images,
+    &page_api_uploads, &page_api_screen, &page_api_card,
+};
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static const DemoSection sections[] = {
-    { "Animations", "Copper bars, scrollers, sprites", nullptr, 0 },
-    { "Color, text & images", "Dithering, fonts, famous paintings", nullptr, 0 },
-    { "3D wireframe", "Rotating objects drawn with lines", nullptr, 0 },
-    { "API reference", "C call, bytes and picture of each", api_pages, COUNT(api_pages) },
+    { "Animations", "Plasma, balls, copper bars", animation_pages,
+      COUNT(animation_pages) },
+    { "Color, text & images", "Colors, fonts, paintings", color_pages,
+      COUNT(color_pages) },
+    { "3D wireframe", "Solids and a fly-over", wireframe_pages,
+      COUNT(wireframe_pages) },
+    { "API reference", "C call, bytes, picture", api_pages, COUNT(api_pages) },
 };
 
 enum { MENU = -1 };
@@ -57,7 +68,7 @@ static struct {
     uint32_t frame;      // frames drawn since the page was entered
 } demo = { .section = MENU, .selected = COUNT(sections) - 1, .pointer_x = 320, .pointer_y = 240 };
 
-static const DemoPage menu_page = { "Menu", FB_RES_640X480, true, nullptr };
+static const DemoPage menu_page = { "Menu", FB_RES_640X480, true, nullptr, nullptr };
 
 void demo_start(Framebuffer *fb)
 {
@@ -128,25 +139,28 @@ static void menu_key(uint8_t hid)
     }
 }
 
-static void page_key(uint8_t hid)
+// False for keys the navigation doesn't use.
+static bool page_key(uint8_t hid)
 {
     switch (hid) {
     case KEY_PAGE_DOWN:
     case KEY_RIGHT:
-    case KEY_SPACE: turn_page(1); break;
+    case KEY_SPACE: turn_page(1); return true;
     case KEY_PAGE_UP:
-    case KEY_LEFT: turn_page(-1); break;
+    case KEY_LEFT: turn_page(-1); return true;
     case KEY_ESCAPE:
     case KEY_BACKSPACE:
-    case KEY_HOME: go_to(MENU, 0); break;
+    case KEY_HOME: go_to(MENU, 0); return true;
     }
+    return false;
 }
 
-// The footer's thirds: previous page, back to the menu, next page.
-static void page_click(int x, int y)
+// The footer's thirds: previous page, back to the menu, next page. False
+// for clicks above the footer.
+static bool page_click(int x, int y)
 {
     if (y < demo.fb->height - DEMO_FOOTER_HEIGHT)
-        return;
+        return false;
     int third = x * 3 / demo.fb->width;
     if (third == 0)
         turn_page(-1);
@@ -154,6 +168,20 @@ static void page_click(int x, int y)
         go_to(MENU, 0);
     else
         turn_page(1);
+    return true;
+}
+
+// Events the navigation didn't use go to the page.
+static void page_event(const InputEvent *ev)
+{
+    bool used = false;
+    if (ev->type == INPUT_KEY && ev->pressed)
+        used = page_key(ev->hid);
+    else if (ev->type == INPUT_MOUSE_BUTTON && ev->pressed && ev->button == INPUT_BUTTON_LEFT)
+        used = page_click(ev->x, ev->y);
+    const DemoPage *p = sections[demo.section].pages[demo.page];
+    if (!used && demo.entered && p->input != nullptr)
+        p->input(ev);
 }
 
 static void handle_input(void)
@@ -165,20 +193,16 @@ static void handle_input(void)
             demo.pointer_x = ev.x;
             demo.pointer_y = ev.y;
         }
-        if (ev.type == INPUT_KEY && ev.pressed) {
-            if (menu)
-                menu_key(ev.hid);
-            else
-                page_key(ev.hid);
-        } else if (ev.type == INPUT_MOUSE_MOTION && menu) {
+        if (!menu) {
+            page_event(&ev);
+        } else if (ev.type == INPUT_KEY && ev.pressed) {
+            menu_key(ev.hid);
+        } else if (ev.type == INPUT_MOUSE_MOTION) {
             int item = menu_item_at(ev.x, ev.y, COUNT(sections));
             if (item >= 0)
                 demo.selected = item;
         } else if (ev.type == INPUT_MOUSE_BUTTON && ev.pressed && ev.button == INPUT_BUTTON_LEFT) {
-            if (menu)
-                open_section(menu_item_at(ev.x, ev.y, COUNT(sections)));
-            else
-                page_click(ev.x, ev.y);
+            open_section(menu_item_at(ev.x, ev.y, COUNT(sections)));
         }
     }
 }
@@ -239,7 +263,7 @@ void demo_step(void)
                   demo.selected);
     } else {
         p->draw(fb, demo.frame, full);
-        if (full)
+        if (full || p->double_buffer)
             draw_footer(fb);
     }
     fb_request_swap(fb);

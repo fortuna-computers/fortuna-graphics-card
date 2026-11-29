@@ -7,6 +7,7 @@
 #include "comm/comm.h"
 #include "comm_test.h"
 #include "demo/demo.h"
+#include "demo/pages.h"
 #include "fortuna_client.h"
 #include "input/input.h"
 #include "input/input_core.h"
@@ -15,6 +16,7 @@
 #include <string.h>
 
 enum {
+    KEY_1 = 0x1E,
     KEY_4 = 0x21,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
@@ -136,9 +138,10 @@ static void test_keyboard_navigation(void)
     start_demo();
     input_keyboard_connected(true);
 
-    // Sections without pages can't be opened.
-    key(KEY_DOWN);   // from the last item (API reference) to the first
+    key(KEY_DOWN);   // from the last item (API reference) round to the first
     key(KEY_ENTER);
+    CHECK(fb.resolution == FB_RES_320X240 && fb_is_double(&fb));   // the plasma
+    key(KEY_ESCAPE);
     CHECK(on_menu());
 
     key(KEY_UP);     // back to the API reference
@@ -146,8 +149,11 @@ static void test_keyboard_navigation(void)
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_shapes"));
 
-    key(KEY_PAGE_DOWN);   // the last page: stays
+    for (int i = 0; i < 6; i++)   // five pages on, and one more: the last stays
+        key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
+    run_frames(2);
+    CHECK(shown_matches("demo_api_card"));
     key(KEY_ESCAPE);
     CHECK(on_menu());
 
@@ -176,6 +182,58 @@ static void test_mouse_navigation(void)
     CHECK(on_menu());
 }
 
+// Every page of every section, as reference images after 240 frames (the
+// text page has typed itself out by then), and in
+// the mode it asks for.
+static void test_every_page(void)
+{
+    static const struct {
+        const DemoPage *page;
+        const char *reference;
+    } sections[][6] = {
+        {
+            { &page_plasma, "demo_plasma" },
+            { &page_balls, "demo_balls" },
+            { &page_copper, "demo_copper" },
+        },
+        {
+            { &page_palette, "demo_palette" },
+            { &page_text, "demo_text" },
+            { &page_great_wave, "demo_great_wave" },
+            { &page_american_gothic, "demo_american_gothic" },
+        },
+        {
+            { &page_solids, "demo_solids" },
+            { &page_terrain, "demo_terrain" },
+        },
+        {
+            { &page_api_shapes, "demo_api_shapes" },
+            { &page_api_pixels, "demo_api_pixels" },
+            { &page_api_text_images, "demo_api_text_images" },
+            { &page_api_uploads, "demo_api_uploads" },
+            { &page_api_screen, "demo_api_screen" },
+            { &page_api_card, "demo_api_card" },
+        },
+    };
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    for (int s = 0; s < 4; s++) {
+        key((uint8_t)(KEY_1 + s));
+        for (int p = 0; p < 6 && sections[s][p].page != nullptr; p++) {
+            const DemoPage *page = sections[s][p].page;
+            if (p > 0)
+                key(KEY_PAGE_DOWN);
+            run_frames(240);
+            CHECK(fb.resolution == page->resolution);
+            CHECK(fb_is_double(&fb) == page->double_buffer);
+            CHECK(shown_matches(sections[s][p].reference));
+        }
+        key(KEY_ESCAPE);
+        CHECK(on_menu());
+    }
+}
+
 int main(void)
 {
     test_wire();
@@ -183,6 +241,7 @@ int main(void)
     test_menu_picture();
     test_keyboard_navigation();
     test_mouse_navigation();
+    test_every_page();
     demo_stop();
     return check_exit_code();
 }

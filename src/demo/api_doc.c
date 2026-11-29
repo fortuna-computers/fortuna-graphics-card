@@ -20,7 +20,7 @@ enum {
 };
 
 // Labels sit on a black box and stay inside the example's area.
-static void label_at(Framebuffer *fb, int ox, int oy, int x, int y, const char *text)
+void api_label(Framebuffer *fb, int ox, int oy, int x, int y, const char *text)
 {
     const Font *f = gfx_fortuna();
     int w = gfx_text_width(f, text);
@@ -44,10 +44,10 @@ void api_mark_label(Framebuffer *fb, int ox, int oy, int x, int y, const char *l
     fb_line(fb, (int16_t)px, (int16_t)(py - 2), (int16_t)px, (int16_t)(py + 2), MARK_COLOR);
     int w = gfx_text_width(f, label);
     switch (place) {
-    case API_LABEL_ABOVE: label_at(fb, ox, oy, x - w / 2, y - 4 - f->height, label); break;
-    case API_LABEL_BELOW: label_at(fb, ox, oy, x - w / 2, y + 4, label); break;
+    case API_LABEL_ABOVE: api_label(fb, ox, oy, x - w / 2, y - 4 - f->height, label); break;
+    case API_LABEL_BELOW: api_label(fb, ox, oy, x - w / 2, y + 4, label); break;
     case API_LABEL_LEFT:
-    case API_LABEL_ON: label_at(fb, ox, oy, x - 5 - w, y - f->height / 2, label); break;
+    case API_LABEL_ON: api_label(fb, ox, oy, x - 5 - w, y - f->height / 2, label); break;
     }
 }
 
@@ -70,7 +70,7 @@ void api_dimension_h(Framebuffer *fb, int ox, int oy, int x, int y, int len, con
     snprintf(label, sizeof label, "%s=%d", name, len);
     const Font *f = gfx_fortuna();
     int ly = place == API_LABEL_ABOVE ? y - 4 - f->height : y - f->height / 2;
-    label_at(fb, ox, oy, x + len / 2 - gfx_text_width(f, label) / 2, ly, label);
+    api_label(fb, ox, oy, x + len / 2 - gfx_text_width(f, label) / 2, ly, label);
 }
 
 void api_dimension_v(Framebuffer *fb, int ox, int oy, int x, int y, int len, const char *name)
@@ -82,7 +82,7 @@ void api_dimension_v(Framebuffer *fb, int ox, int oy, int x, int y, int len, con
     char label[24];
     snprintf(label, sizeof label, "%s=%d", name, len);
     const Font *f = gfx_fortuna();
-    label_at(fb, ox, oy, x + 5, y + len / 2 - f->height / 2, label);
+    api_label(fb, ox, oy, x + 5, y + len / 2 - f->height / 2, label);
 }
 
 static void draw_entry(Framebuffer *fb, int x, int y, const ApiEntry *e)
@@ -113,23 +113,27 @@ static void draw_entry(Framebuffer *fb, int x, int y, const ApiEntry *e)
         gfx_text(fb, x, y + 36, small, C_RED, "example too large");
         return;
     }
+    // Longer commands show their start and their length.
+    int shown = ex.len;
+    char total[24] = "";
+    if (ex.len > HEX_PER_LINE * HEX_LINES) {
+        shown = HEX_PER_LINE * HEX_LINES - 4;
+        snprintf(total, sizeof total, " ... %d bytes", ex.len);
+    }
     char lines[HEX_LINES][64];
-    int n = gfx_hex_lines(ex.bytes, ex.len, HEX_PER_LINE, lines, HEX_LINES);
-    for (int i = 0; i < n; i++)
-        gfx_text(fb, x, y + 36 + i * 14, small, C_LIME, lines[i]);
+    int n = gfx_hex_lines(ex.bytes, shown, HEX_PER_LINE, lines, HEX_LINES);
+    for (int i = 0; i < n; i++) {
+        int end = gfx_text(fb, x, y + 36 + i * 14, small, C_LIME, lines[i]);
+        if (i == n - 1)
+            gfx_text(fb, end, y + 36 + i * 14, small, C_GREEN, total);
+    }
 }
 
 void api_draw_page(Framebuffer *fb, const char *title, const ApiEntry *entries, int count)
 {
     fb_clear(fb, C_BLACK);
-    int x = 16;
-    gfx_big_text(fb, x + 2, 8, gfx_vga(), title, 2, 2, C_NAVY);
-    gfx_big_text(fb, x, 6, gfx_vga(), title, 2, 2, C_YELLOW);
-    x += (int)strlen(title) * 16 + 16;
-    const Font *small = gfx_fortuna();
-    gfx_text(fb, x, 8, small, C_SKY, "API reference · client library call · SPI bytes");
-    gfx_text(fb, x, 22, small, C_BLUE, "b,n: the output buffer and its size");
-
+    gfx_page_title(fb, title, "API reference \u00B7 client library call \u00B7 SPI bytes",
+                   "b,n: the output buffer and its size");
     static const int xs[] = { COL_X0, COL_X1, COL_X0, COL_X1 };
     static const int ys[] = { ROW_Y0, ROW_Y0, ROW_Y1, ROW_Y1 };
     for (int i = 0; i < count && i < 4; i++)

@@ -3,11 +3,13 @@
 #pragma once
 
 #include "framebuffer/framebuffer.h"
+#include "input/input_core.h"
 
 #include <stdint.h>
 
 // Height of the navigation bar demo.c draws at the bottom of every section
-// page; pages leave those rows alone.
+// page: once on single-buffer pages (which leave those rows alone), every
+// frame on double-buffer ones (which may draw the whole screen).
 enum { DEMO_FOOTER_HEIGHT = 16 };
 
 typedef struct {
@@ -18,6 +20,9 @@ typedef struct {
     // asks for the whole page: it is set for the first frame drawn into each
     // buffer. Otherwise only what moves needs drawing.
     void (*draw)(Framebuffer *fb, uint32_t frame, bool full);
+    // Optional: keyboard and mouse events the navigation doesn't use (keys
+    // other than the page keys, clicks above the footer, motion, the wheel).
+    void (*input)(const InputEvent *ev);
 } DemoPage;
 
 typedef struct {
@@ -39,4 +44,25 @@ int menu_item_at(int x, int y, int count);
 
 // ---- Section pages -----------------------------------------------------------
 
+// Animations
+extern const DemoPage page_plasma;
+extern const DemoPage page_balls;
+extern const DemoPage page_copper;
+
+// Color, text & images
+extern const DemoPage page_palette;
+extern const DemoPage page_text;
+extern const DemoPage page_great_wave;
+extern const DemoPage page_american_gothic;
+
+// 3D wireframe
+extern const DemoPage page_solids;
+extern const DemoPage page_terrain;
+
+// API reference
 extern const DemoPage page_api_shapes;
+extern const DemoPage page_api_pixels;
+extern const DemoPage page_api_text_images;
+extern const DemoPage page_api_uploads;
+extern const DemoPage page_api_screen;
+extern const DemoPage page_api_card;

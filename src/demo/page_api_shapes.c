@@ -95,4 +95,4 @@ static void draw(Framebuffer *fb, uint32_t frame, bool full)
         api_draw_page(fb, "SHAPES", entries, (int)(sizeof entries / sizeof entries[0]));
 }
 
-const DemoPage page_api_shapes = { "API: shapes", FB_RES_640X480, false, draw };
+const DemoPage page_api_shapes = { "API: shapes", FB_RES_640X480, false, draw, nullptr };
