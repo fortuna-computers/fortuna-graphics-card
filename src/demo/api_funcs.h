@@ -1,0 +1,19 @@
+// Every client-library function the API reference documents (api_*.c).
+#pragma once
+
+#include "api_doc.h"
+
+// Setup (api_setup.c)
+extern const ApiFunc api_fc_info, api_fc_mode_switch;
+// Drawing (api_drawing.c)
+extern const ApiFunc api_fc_clear, api_fc_pixel, api_fc_pixels, api_fc_pixels_colored,
+    api_fc_line, api_fc_polyline, api_fc_circle, api_fc_rect;
+// Text & images (api_text_images.c)
+extern const ApiFunc api_fc_text, api_fc_image, api_fc_image_advanced, api_fc_raw_pixels;
+// Uploads (api_uploads.c)
+extern const ApiFunc api_fc_upload_image, api_fc_upload_font, api_fc_delete_image,
+    api_fc_delete_font;
+// Screen (api_screen.c)
+extern const ApiFunc api_fc_swap, api_fc_show_fps, api_fc_scroll;
+// Card (api_card.c)
+extern const ApiFunc api_fc_motion_events, api_fc_pointer, api_fc_defragment, api_fc_demo;

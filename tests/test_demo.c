@@ -13,12 +13,15 @@
 #include "input/input_core.h"
 #include "output/output.h"
 
+#include <stdio.h>
 #include <string.h>
 
 enum {
     KEY_1 = 0x1E,
     KEY_4 = 0x21,
     KEY_ENTER = 0x28,
+    KEY_F1 = 0x3A,
+    KEY_F2 = 0x3B,
     KEY_ESCAPE = 0x29,
     KEY_PAGE_DOWN = 0x4E,
     KEY_DOWN = 0x51,
@@ -77,6 +80,13 @@ static bool shown_matches(const char *name)
     return ok;
 }
 
+static void click(void)
+{
+    input_mouse_report(0, 0, 0, 1 << INPUT_BUTTON_LEFT);
+    input_mouse_report(0, 0, 0, 0);
+    run_frames(3);
+}
+
 static bool on_menu(void)
 {
     return fb.resolution == FB_RES_640X480 && fb_is_double(&fb);
@@ -130,6 +140,17 @@ static void test_menu_picture(void)
     run_frames(30);
     CHECK(on_menu());
     CHECK(shown_matches("demo_menu"));
+    // Temporary: the other landing-page proposals, F2-F5.
+    input_keyboard_connected(true);
+    static const char *const names[] = { "demo_menu_2", "demo_menu_3", "demo_menu_4",
+                                         "demo_menu_5" };
+    for (int i = 0; i < 4; i++) {
+        key((uint8_t)(KEY_F2 + i));
+        run_frames(30);
+        CHECK(on_menu());
+        CHECK(shown_matches(names[i]));
+    }
+    key(KEY_F1);
 }
 
 static void test_keyboard_navigation(void)
@@ -144,21 +165,33 @@ static void test_keyboard_navigation(void)
     key(KEY_ESCAPE);
     CHECK(on_menu());
 
-    key(KEY_UP);     // back to the API reference
+    key(KEY_UP);     // back to the API reference: its index
     key(KEY_ENTER);
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index"));
+    key(KEY_ENTER);  // the first function
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_shapes"));
+    CHECK(shown_matches("demo_api_00"));
 
-    for (int i = 0; i < 6; i++)   // five pages on, and one more: the last stays
+    for (int i = 0; i < API_PAGES; i++)   // to the last page, and one more: it stays
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
     run_frames(2);
-    CHECK(shown_matches("demo_api_card"));
+    CHECK(shown_matches("demo_api_21"));
+    key(KEY_ESCAPE);      // back to the index, on that function
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index_demo"));
+    key(KEY_UP);          // and up from it: fc_defragment's page
+    key(KEY_ENTER);
+    CHECK(shown_matches("demo_api_20"));
     key(KEY_ESCAPE);
+    key(KEY_ESCAPE);      // the index, then the menu
+    run_frames(2);
     CHECK(on_menu());
 
-    key(KEY_4);           // number keys open a section directly
-    CHECK(on_api_page());
+    key(KEY_4);           // number keys open a section directly; the index
+    run_frames(2);        // still shows the last function seen
+    CHECK(shown_matches("demo_api_index_defragment"));
 }
 
 static void test_mouse_navigation(void)
@@ -169,16 +202,23 @@ static void test_mouse_navigation(void)
     // The pointer starts in the middle; the API reference item is the fourth
     // on the right.
     input_mouse_report(150, 122, 0, 0);
-    input_mouse_report(0, 0, 0, 1 << INPUT_BUTTON_LEFT);
-    input_mouse_report(0, 0, 0, 0);
-    run_frames(3);
-    CHECK(on_api_page());
+    click();
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index"));
 
-    // The middle of the footer goes back to the menu.
-    input_mouse_report(0, 400, 0, 0);
-    input_mouse_report(0, 0, 0, 1 << INPUT_BUTTON_LEFT);
-    input_mouse_report(0, 0, 0, 0);
-    run_frames(3);
+    // fc_line, fifth in the Drawing column, at (240, 170).
+    input_mouse_report(-230, -192, 0, 0);
+    click();
+    CHECK(on_api_page());
+    CHECK(shown_matches("demo_api_06"));
+
+    // The middle of the footer goes back to the index, Esc to the menu.
+    input_mouse_report(80, 300, 0, 0);
+    click();
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index_line"));
+    input_keyboard_connected(true);
+    key(KEY_ESCAPE);
     CHECK(on_menu());
 }
 
@@ -190,7 +230,7 @@ static void test_every_page(void)
     static const struct {
         const DemoPage *page;
         const char *reference;
-    } sections[][6] = {
+    } sections[][4] = {
         {
             { &page_plasma, "demo_plasma" },
             { &page_balls, "demo_balls" },
@@ -206,21 +246,13 @@ static void test_every_page(void)
             { &page_solids, "demo_solids" },
             { &page_terrain, "demo_terrain" },
         },
-        {
-            { &page_api_shapes, "demo_api_shapes" },
-            { &page_api_pixels, "demo_api_pixels" },
-            { &page_api_text_images, "demo_api_text_images" },
-            { &page_api_uploads, "demo_api_uploads" },
-            { &page_api_screen, "demo_api_screen" },
-            { &page_api_card, "demo_api_card" },
-        },
     };
     start_card();
     start_demo();
     input_keyboard_connected(true);
-    for (int s = 0; s < 4; s++) {
+    for (int s = 0; s < 3; s++) {
         key((uint8_t)(KEY_1 + s));
-        for (int p = 0; p < 6 && sections[s][p].page != nullptr; p++) {
+        for (int p = 0; p < 4 && sections[s][p].page != nullptr; p++) {
             const DemoPage *page = sections[s][p].page;
             if (p > 0)
                 key(KEY_PAGE_DOWN);
@@ -231,6 +263,17 @@ static void test_every_page(void)
         }
         key(KEY_ESCAPE);
         CHECK(on_menu());
+    }
+    // The API reference: its index, then every function page.
+    key(KEY_4);
+    key(KEY_ENTER);
+    for (int p = 0; p < API_PAGES; p++) {
+        if (p > 0)
+            key(KEY_PAGE_DOWN);
+        char name[32];
+        snprintf(name, sizeof name, "demo_api_%02d", p);
+        CHECK(on_api_page());
+        CHECK(shown_matches(name));
     }
 }
 

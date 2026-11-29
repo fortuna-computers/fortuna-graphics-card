@@ -30,6 +30,7 @@ typedef struct {
     const char *blurb;    // one line under it
     const DemoPage *const *pages;
     int page_count;       // 0 = not there yet: shown, but can't be opened
+    bool has_index;       // opens on the API index, Esc on a page goes back to it
 } DemoSection;
 
 // ---- Menu (page_menu.c): the landing page --------------------------------
@@ -41,6 +42,9 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
 
 // Index of the menu item at (x, y), or -1.
 int menu_item_at(int x, int y, int count);
+
+// Temporary: which of the five landing-page proposals shows (0-4).
+void menu_set_proposal(int n);
 
 // ---- Section pages -----------------------------------------------------------
 
@@ -59,10 +63,25 @@ extern const DemoPage page_american_gothic;
 extern const DemoPage page_solids;
 extern const DemoPage page_terrain;
 
-// API reference
-extern const DemoPage page_api_shapes;
-extern const DemoPage page_api_pixels;
-extern const DemoPage page_api_text_images;
-extern const DemoPage page_api_uploads;
-extern const DemoPage page_api_screen;
-extern const DemoPage page_api_card;
+// ---- API reference (api_index.c) ---------------------------------------------
+
+// One page per function (two short ones share one), in index order.
+enum { API_PAGES = 22 };
+extern const DemoPage *const api_pages[API_PAGES];
+
+// The index: 640x480, double buffer, the whole page every frame.
+void api_index_draw(Framebuffer *fb, uint32_t frame);
+
+// Moves the selection (arrows); Enter or Space returns the page of the
+// selected function, other keys -1.
+int api_index_key(uint8_t hid);
+
+// Selects the function under the mouse, if any.
+void api_index_hover(int x, int y);
+
+// The page of the function at (x, y) (and selects it), or -1.
+int api_index_page_at(int x, int y);
+
+// Selects the (first) function of a page: back from it, the index shows
+// where you were.
+void api_index_show_page(int page);

@@ -93,6 +93,7 @@ add_library(fortuna_demo STATIC
     demo/api_art.c
     demo/art/paintings.c
     demo/page_menu.c
+    demo/menu_proposals.c
     demo/page_plasma.c
     demo/page_balls.c
     demo/page_copper.c
@@ -101,12 +102,13 @@ add_library(fortuna_demo STATIC
     demo/page_paintings.c
     demo/page_solids.c
     demo/page_terrain.c
-    demo/page_api_shapes.c
-    demo/page_api_pixels.c
-    demo/page_api_text_images.c
-    demo/page_api_uploads.c
-    demo/page_api_screen.c
-    demo/page_api_card.c)
+    demo/api_index.c
+    demo/api_setup.c
+    demo/api_drawing.c
+    demo/api_text_images.c
+    demo/api_uploads.c
+    demo/api_screen.c
+    demo/api_card.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
     fortuna_fonts fortuna_client m)

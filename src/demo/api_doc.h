@@ -1,42 +1,67 @@
-// Shared layout of the API reference pages: four panels per 640x480 page,
-// each with a command's opcode and name, an example client-library call,
-// the bytes it builds and the picture it draws, marked up like a technical
-// drawing.
+// The API reference: one client-library function per page (two short ones
+// share a page), each with its C signature, what it does, its parameters,
+// the SPI bytes of an example call shown field by field, and the picture
+// the example draws. The index (api_index.c) lists them by section.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
 
 #include <stdint.h>
 
-// Drawing area of an example, in pixels; examples use coordinates inside it.
+// Drawing area of an example picture; examples use coordinates inside it.
 enum { API_BOX_W = 288, API_BOX_H = 122 };
 
+enum { API_MAX_FIELDS = 40, API_MAX_PARAMS = 8, API_MAX_EXPLAIN = 4 };
+
+// A run of the example's bytes with one meaning, e.g. "x0" over 2 bytes.
 typedef struct {
-    char call[64];        // the C call, as text
-    uint8_t bytes[128];   // what the client library built for it
-    int len;              // bytes used, or -1
-    uint8_t color;        // shown as a swatch after the call
+    const char *label;
+    uint8_t len;
+} ApiField;
+
+typedef struct {
+    char call[160];         // the example call, as C
+    uint8_t bytes[160];     // what the client library built for it
+    int len;                // bytes used, or -1
+    ApiField fields[API_MAX_FIELDS];
+    int field_count;
 } ApiExample;
 
 typedef struct {
-    uint8_t opcode;
     const char *name;
-    const char *note;     // a few words on the right of the title
-    // Fills ex and draws the example with its marks at (ox, oy), the
-    // top-left corner of its box.
+    const char *meaning;
+} ApiParam;
+
+typedef struct {
+    const char *name;       // "fc_line"
+    uint8_t opcode;
+    const char *command;    // the command's name in protocol.md, "Line"
+    const char *signature;  // the C prototype; wrapped after commas
+    const char *explain[API_MAX_EXPLAIN];   // a few short lines
+    ApiParam params[API_MAX_PARAMS];        // after buf and max, which every builder has
+    // Fills ex (call, bytes, fields) and, when `picture` is set, draws the
+    // example with its marks in the box whose top-left corner is (ox, oy).
     void (*example)(ApiExample *ex, Framebuffer *fb, int ox, int oy);
-} ApiEntry;
+    bool picture;
+} ApiFunc;
 
-// Clears the page and draws its header and up to four entries.
-void api_draw_page(Framebuffer *fb, const char *title, const ApiEntry *entries, int count);
+// Appends a field of len bytes to the example's byte layout.
+void api_field(ApiExample *ex, const char *label, int len);
 
-// Where a label goes: around a point, or for dimension lines, on the line
-// or above it.
-typedef enum { API_LABEL_ABOVE, API_LABEL_BELOW, API_LABEL_LEFT, API_LABEL_ON } ApiLabelPlace;
+// Clears the screen and draws one function on the whole page, or two (b
+// may be null) on half a page each, without pictures.
+void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *a,
+                            const ApiFunc *b);
+
+// ---- Marks for the example pictures ----------------------------------------
 
 // A label with its top-left corner at the example's (x, y), on a black box,
 // kept inside the example's area.
 void api_label(Framebuffer *fb, int ox, int oy, int x, int y, const char *text);
+
+// Where a label goes: around a point, or for dimension lines, on the line
+// or above it.
+typedef enum { API_LABEL_ABOVE, API_LABEL_BELOW, API_LABEL_LEFT, API_LABEL_ON } ApiLabelPlace;
 
 // Marks the example's point (x, y) and labels it "(x,y)".
 void api_mark_point(Framebuffer *fb, int ox, int oy, int x, int y, ApiLabelPlace place);
