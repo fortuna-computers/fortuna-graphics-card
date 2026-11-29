@@ -53,3 +53,7 @@ fortuna_test(test_terminal)
 target_link_libraries(test_terminal PRIVATE fortuna_client)
 fortuna_test(test_size_filter)
 target_link_libraries(test_size_filter PRIVATE fortuna_size_filter)
+# tmux and Neovim on a pty (task 9.11); skipped when either isn't installed.
+fortuna_test(test_compat)
+target_link_libraries(test_compat PRIVATE fortuna_size_filter vterm util)
+set_tests_properties(test_compat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)

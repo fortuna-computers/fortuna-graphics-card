@@ -101,7 +101,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 9.8 Bell: visual or audible
 - [x] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)
 - [x] 9.10 Setup menu (Ctrl+F12); also: which card color light gray (ANSI 7) shows as (Andre, 2026-11-28)
-- [ ] 9.11 tmux and Neovim compatibility tests
+- [x] 9.11 tmux and Neovim compatibility tests
 - [ ] 9.12 Support for copy & paste in naked terminal using the mouse
 
 ## Other deliverables
