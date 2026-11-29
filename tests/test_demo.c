@@ -165,13 +165,13 @@ static void test_keyboard_navigation(void)
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
     run_frames(2);
-    CHECK(shown_matches("demo_api_27"));
-    key(KEY_ESCAPE);      // back to the index, on that function
+    CHECK(shown_matches("demo_api_28"));   // the connector
+    key(KEY_ESCAPE);      // back to the index, on that entry
     run_frames(2);
     CHECK(shown_matches("demo_api_index_last"));
-    key(KEY_UP);          // and up from it: the info answer's page
+    key(KEY_UP);          // and up from it: fc_demo's page, shared with fc_echo
     key(KEY_ENTER);
-    CHECK(shown_matches("demo_api_26"));
+    CHECK(shown_matches("demo_api_21"));
     key(KEY_ESCAPE);
     key(KEY_ESCAPE);      // the index, then the menu
     run_frames(2);
@@ -179,7 +179,7 @@ static void test_keyboard_navigation(void)
 
     key(KEY_5);           // number keys open a section directly; the index
     run_frames(2);        // still shows the last function seen
-    CHECK(shown_matches("demo_api_index_info"));
+    CHECK(shown_matches("demo_api_index_echo"));
 }
 
 static void test_mouse_navigation(void)

@@ -21,3 +21,7 @@ extern const ApiFunc api_fc_motion_events, api_fc_pointer, api_fc_defragment, ap
 // Events (api_events.c)
 extern const ApiFunc api_fc_parser_feed, api_ev_keyboard, api_ev_mouse_button,
     api_ev_mouse_motion, api_ev_info, api_ev_echo;
+// Hardware (api_connector.c): not a function, so only name, command and
+// explain are set (for the index); its page is drawn by api_connector_draw.
+extern const ApiFunc api_hw_connector;
+void api_connector_draw(Framebuffer *fb);

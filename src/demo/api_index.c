@@ -47,6 +47,7 @@ static const IndexSection index_sections[] = {
     { "Card", 2,
       { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_echo,
         &api_fc_demo } },
+    { "Hardware", 2, { &api_hw_connector } },
 };
 enum { SECTIONS = sizeof index_sections / sizeof index_sections[0] };
 
@@ -86,11 +87,16 @@ static const PageDef page_defs[API_PAGES] = {
     { "Events", &api_ev_mouse_motion, nullptr },
     { "Events", &api_ev_info, nullptr },
     { "Events", &api_ev_echo, nullptr },
+    { "Hardware", &api_hw_connector, nullptr },
 };
 
 static void draw_page(Framebuffer *fb, int page, bool full)
 {
-    if (full)
+    if (!full)
+        return;
+    if (page_defs[page].a == &api_hw_connector)
+        api_connector_draw(fb);
+    else
         api_draw_function_page(fb, page_defs[page].section, page_defs[page].a,
                                page_defs[page].b);
 }
@@ -107,13 +113,13 @@ PAGE_DRAW(0) PAGE_DRAW(1) PAGE_DRAW(2) PAGE_DRAW(3) PAGE_DRAW(4) PAGE_DRAW(5)
 PAGE_DRAW(6) PAGE_DRAW(7) PAGE_DRAW(8) PAGE_DRAW(9) PAGE_DRAW(10) PAGE_DRAW(11)
 PAGE_DRAW(12) PAGE_DRAW(13) PAGE_DRAW(14) PAGE_DRAW(15) PAGE_DRAW(16) PAGE_DRAW(17)
 PAGE_DRAW(18) PAGE_DRAW(19) PAGE_DRAW(20) PAGE_DRAW(21) PAGE_DRAW(22) PAGE_DRAW(23)
-PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27)
+PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27) PAGE_DRAW(28)
 
 const DemoPage *const api_pages[API_PAGES] = {
     &page_0, &page_1, &page_2, &page_3, &page_4, &page_5, &page_6, &page_7,
     &page_8, &page_9, &page_10, &page_11, &page_12, &page_13, &page_14, &page_15,
     &page_16, &page_17, &page_18, &page_19, &page_20, &page_21, &page_22, &page_23,
-    &page_24, &page_25, &page_26, &page_27,
+    &page_24, &page_25, &page_26, &page_27, &page_28,
 };
 
 // ---- The index ------------------------------------------------------------------
@@ -194,7 +200,9 @@ void api_index_draw(Framebuffer *fb, uint32_t frame)
             gfx_text(fb, x, y, ibm, on ? C_YELLOW : C_WHITE, sec->funcs[i]->name);
             char op[8];
             snprintf(op, sizeof op, "%02X", sec->funcs[i]->opcode);
-            if (sec->funcs[i]->event) {   // events: their type number, if any
+            if (sec->funcs[i]->signature == nullptr) {   // hardware: no opcode
+                op[0] = '\0';
+            } else if (sec->funcs[i]->event) {   // events: their type number, if any
                 const char *prefix = "event type ";
                 const char *cmd = sec->funcs[i]->command;
                 bool typed = strncmp(cmd, prefix, strlen(prefix)) == 0;
@@ -206,7 +214,7 @@ void api_index_draw(Framebuffer *fb, uint32_t frame)
     // What the selected one does.
     const ApiFunc *f = func_at(selected);
     char line[96];
-    if (f->event)
+    if (f->event || f->signature == nullptr)
         snprintf(line, sizeof line, "%s  %s", f->name, f->command);
     else
         snprintf(line, sizeof line, "0x%02X  %s", f->opcode, f->command);

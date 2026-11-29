@@ -47,6 +47,8 @@ typedef struct {
     // shown instead of an opcode, `signature` holds the C struct the parser
     // fills, and the bytes come from the card.
     bool event;
+    // A hardware page (api_hw_connector) has no signature: the index lists
+    // it without an opcode, and it draws a page of its own.
 } ApiFunc;
 
 // Appends a field of len bytes to the example's byte layout.
