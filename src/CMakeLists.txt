@@ -133,6 +133,26 @@ add_library(vterm STATIC
 target_include_directories(vterm SYSTEM PUBLIC ${LIBVTERM_DIR}/include)
 set_target_properties(vterm PROPERTIES C_STANDARD 99)
 
+# One character per cell instead of six (base + combining characters): the
+# terminal draws only the first, and it cuts what libvterm allocates for 91x34
+# from 236 KB to 110 KB. The vendored files stay untouched: a patched copy
+# of vterm.h is generated here and found first, by libvterm's sources
+# ("vterm.h" isn't next to them) and ours alike (doc/DECISIONS.md).
+file(READ ${LIBVTERM_DIR}/include/vterm.h LIBVTERM_HEADER)
+string(REPLACE "#define VTERM_MAX_CHARS_PER_CELL 6" "#define VTERM_MAX_CHARS_PER_CELL 1"
+       LIBVTERM_PATCHED "${LIBVTERM_HEADER}")
+if (LIBVTERM_PATCHED STREQUAL LIBVTERM_HEADER)
+    message(FATAL_ERROR "libvterm: '#define VTERM_MAX_CHARS_PER_CELL 6' not found in vterm.h "
+                        "(libvterm updated?): see src/CMakeLists.txt")
+endif ()
+# Written beside, then copied only when it differs, so a reconfigure doesn't
+# rebuild everything that includes it.
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/vterm.h.patched "${LIBVTERM_PATCHED}")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/vterm.h.patched
+               ${CMAKE_CURRENT_BINARY_DIR}/vterm_include/vterm.h COPYONLY)
+target_include_directories(vterm SYSTEM BEFORE PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/vterm_include)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LIBVTERM_DIR}/include/vterm.h)
+
 # Terminal module (doc/modules/terminal.md): libvterm drawn into the
 # framebuffer, keys turned into what xterm would send.
 add_library(fortuna_terminal STATIC

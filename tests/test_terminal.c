@@ -291,6 +291,23 @@ static void test_split_and_unknown_sequences(void)
     CHECK(count_in_cell(0, 1, LIME) == CELL_W * CELL_H);   // cursor after one cell
 }
 
+// libvterm keeps one character per cell (src/CMakeLists.txt): a combining
+// character is dropped and the base character stays, without taking a cell.
+static void test_combining_characters(void)
+{
+    start_terminal();
+    uart_send("ex");
+    static uint8_t plain[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(plain, card.pixels, sizeof plain);
+
+    start_terminal();
+    uart_send("e\xcc\x81x");                      // e + U+0301 combining acute, then x
+    CHECK(same_pixels(card.pixels, plain));
+    uart_send("\xcc\x81\xcc\x88\xcc\xa3\xcc\x83");   // a pile of combining marks on x
+    CHECK(same_pixels(card.pixels, plain));
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);   // the cursor didn't move
+}
+
 // ---- cursor ----------------------------------------------------------------
 
 static void test_cursor(void)
@@ -460,6 +477,7 @@ int main(void)
     test_damage_only();
     test_scroll();
     test_split_and_unknown_sequences();
+    test_combining_characters();
     test_cursor();
     test_blinking_text();
     test_keys();
