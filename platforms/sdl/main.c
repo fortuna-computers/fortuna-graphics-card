@@ -9,14 +9,15 @@
 // speed: SPI at --spi-hz (default 1.2 MHz, the advertised maximum) and drawing time
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
 // audible bell once at start, to check the sound. --scale sets the window
-// size (default 2 = 1280x960, fractional allowed); Ctrl+Shift+F12 saves a
-// screenshot in --screenshot-dir (default: the current directory). --demo
+// size (default 2 = 1280x960, fractional allowed); the picture is softened
+// horizontally like a VGA monitor's, --sharp shows crisp pixels instead.
+// Ctrl+Shift+F12 saves a screenshot in --screenshot-dir (default: the current directory). --demo
 // starts the demo (0xF0) at once, as if a host had sent it. The setup menu's
 // settings are saved in --config (default: fortuna.cfg in the current
 // directory), the emulator's flash.
 //
 //   fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ] [--no-spi-limit]
-//               [--quiet] [--bell] [--scale S] [--screenshot-dir DIR] [--demo]
+//               [--quiet] [--bell] [--scale S] [--sharp] [--screenshot-dir DIR] [--demo]
 //               [--config FILE]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
@@ -77,6 +78,7 @@ static bool parse_args(int argc, char **argv)
     uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
     bool trace = true;
     float scale = OUTPUT_SDL_DEFAULT_SCALE;
+    bool sharp = false;
     const char *screenshot_dir = ".";
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-spi-limit") == 0) {
@@ -85,6 +87,8 @@ static bool parse_args(int argc, char **argv)
             trace = false;
         } else if (strcmp(argv[i], "--bell") == 0) {
             bell_at_start = true;
+        } else if (strcmp(argv[i], "--sharp") == 0) {
+            sharp = true;
         } else if (strcmp(argv[i], "--demo") == 0) {
             demo_at_start = true;
         } else if (strcmp(argv[i], "--spi-hz") == 0 && i + 1 < argc) {
@@ -125,13 +129,13 @@ static bool parse_args(int argc, char **argv)
             baud_at_start = (uint32_t)n;
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ]\n"
-                            "                   [--no-spi-limit] [--quiet] [--bell] [--scale S]\n"
+                            "                   [--no-spi-limit] [--quiet] [--bell] [--scale S] [--sharp]\n"
                             "                   [--screenshot-dir DIR] [--demo] [--config FILE]\n");
             return false;
         }
     }
     comm_sdl_configure(port, timing, spi_hz, uart_port);
-    output_sdl_configure(scale, screenshot_dir);
+    output_sdl_configure(scale, sharp, screenshot_dir);
     dispatch_set_trace(trace);
     return true;
 }

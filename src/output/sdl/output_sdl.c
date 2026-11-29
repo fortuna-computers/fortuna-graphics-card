@@ -10,6 +10,10 @@
 //
 // The mouse pointer is drawn on top of the framebuffer (fb_screen_to_rgb).
 //
+// Unless turned off (--sharp), the picture is softened horizontally like a
+// VGA monitor's: the DAC and cable can't change the level instantly, so each
+// pixel bleeds a little into its left and right neighbors. Rows stay crisp.
+//
 // Ctrl+Shift+F12 saves the shown framebuffer (no pointer) as a PNG at its
 // own resolution: fortuna-YYYYMMDD-HHMMSS.png in the screenshot directory.
 //
@@ -29,18 +33,23 @@
 #include "stb_image_write.h"
 
 enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480 };
+// The soft picture has two samples per 640-wide pixel, so a [1 2 1] blur
+// spreads an edge over half a pixel: fuzzy, still readable.
+enum { SOFT_WIDTH = SCREEN_WIDTH * 2 };
 static const Uint64 FRAME_NS = SDL_NS_PER_SECOND / 60;
 
 static Framebuffer *shown;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
-static SDL_Texture *texture;   // framebuffer size
-static uint8_t *rgba;          // framebuffer converted for the texture, sized for 640x480
+static SDL_Texture *texture;   // framebuffer size; SOFT_WIDTH wide when soft
+static uint8_t *rgba;          // framebuffer converted to RGBA, sized for 640x480
+static uint8_t *soft_rgba;     // rgba blurred for the texture, SOFT_WIDTH x 480; null if sharp
 static Uint64 next_frame_ns;
 static bool paced_by_display;  // vsync on a ~60 Hz monitor: no timer needed
 static SDL_AtomicInt vsyncs;
 
 static float window_scale = OUTPUT_SDL_DEFAULT_SCALE;
+static bool soft = true;
 static const char *screenshot_dir = ".";
 
 enum { BELL_RATE = 48000, BELL_HZ = 880, BELL_MS = 100 };
@@ -61,10 +70,11 @@ static bool stopping;   // no more frames: a waiting mode switch fails
 static bool create_texture(void)
 {
     SDL_DestroyTexture(texture);
+    int width = soft ? SOFT_WIDTH : shown->width;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                shown->width, shown->height);
+                                width, shown->height);
     if (texture == nullptr) {
-        fprintf(stderr, "output: cannot create %dx%d texture: %s\n", shown->width, shown->height,
+        fprintf(stderr, "output: cannot create %dx%d texture: %s\n", width, shown->height,
                 SDL_GetError());
         return false;
     }
@@ -121,9 +131,10 @@ void output_bell(void)
     SDL_PutAudioStreamData(bell_stream, bell_wave, sizeof bell_wave);
 }
 
-void output_sdl_configure(float scale, const char *dir)
+void output_sdl_configure(float scale, bool sharp, const char *dir)
 {
     window_scale = scale;
+    soft = !sharp;
     screenshot_dir = dir;
 }
 
@@ -152,7 +163,10 @@ bool output_start(Framebuffer *fb)
     mode_lock = SDL_CreateMutex();
     mode_done = SDL_CreateCondition();
     rgba = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
-    if (mode_lock == nullptr || mode_done == nullptr || rgba == nullptr) {
+    if (soft)
+        soft_rgba = malloc(SOFT_WIDTH * SCREEN_HEIGHT * 4);
+    if (mode_lock == nullptr || mode_done == nullptr || rgba == nullptr ||
+        (soft && soft_rgba == nullptr)) {
         fprintf(stderr, "output: out of memory starting the output\n");
         output_stop();
         return false;
@@ -211,10 +225,36 @@ static void stop_mode_switches(void)
     SDL_UnlockMutex(mode_lock);
 }
 
+// Stretches each row of src (width x height RGBA) to SOFT_WIDTH samples and
+// blurs it with a [1 2 1] kernel; the row ends repeat their edge sample.
+static void soften(const uint8_t *src, int width, int height, uint8_t *dst)
+{
+    for (int y = 0; y < height; y++) {
+        const uint8_t *row = src + (size_t)y * width * 4;
+        uint8_t *out = dst + (size_t)y * SOFT_WIDTH * 4;
+        for (int x = 0; x < SOFT_WIDTH; x++) {
+            const uint8_t *left = row + (x > 0 ? x - 1 : 0) * width / SOFT_WIDTH * 4;
+            const uint8_t *mid = row + x * width / SOFT_WIDTH * 4;
+            const uint8_t *right =
+                row + (x < SOFT_WIDTH - 1 ? x + 1 : x) * width / SOFT_WIDTH * 4;
+            for (int c = 0; c < 3; c++)
+                out[x * 4 + c] = (uint8_t)((left[c] + 2 * mid[c] + right[c] + 2) / 4);
+            out[x * 4 + 3] = 255;
+        }
+    }
+}
+
 static void upload_framebuffer(void)
 {
     fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
-    if (!SDL_UpdateTexture(texture, nullptr, rgba, shown->width * 4))
+    bool ok;
+    if (soft) {
+        soften(rgba, shown->width, shown->height, soft_rgba);
+        ok = SDL_UpdateTexture(texture, nullptr, soft_rgba, SOFT_WIDTH * 4);
+    } else {
+        ok = SDL_UpdateTexture(texture, nullptr, rgba, shown->width * 4);
+    }
+    if (!ok)
         fprintf(stderr, "output: cannot update texture: %s\n", SDL_GetError());
 }
 
@@ -325,6 +365,8 @@ void output_stop(void)
     mode_lock = nullptr;
     free(rgba);
     rgba = nullptr;
+    free(soft_rgba);
+    soft_rgba = nullptr;
     SDL_DestroyAudioStream(bell_stream);
     bell_stream = nullptr;
     SDL_DestroyTexture(texture);

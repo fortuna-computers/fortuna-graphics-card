@@ -8,6 +8,7 @@
 #define OUTPUT_SDL_MAX_SCALE 8.0f
 
 // Call before output_start. scale: initial window size (the window can be
-// resized afterwards, keeping the aspect ratio). screenshot_dir: where
+// resized afterwards, keeping the aspect ratio). sharp: show the pixels
+// crisp, without the VGA-like horizontal softening. screenshot_dir: where
 // Ctrl+Shift+F12 saves screenshots; kept, not copied.
-void output_sdl_configure(float scale, const char *screenshot_dir);
+void output_sdl_configure(float scale, bool sharp, const char *screenshot_dir);
