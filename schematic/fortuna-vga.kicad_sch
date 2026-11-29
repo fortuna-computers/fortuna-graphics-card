@@ -1883,6 +1883,193 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Diode:1N4148"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "D"
+				(at 0 2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "1N4148"
+				(at 0 -2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "100V 0.15A standard switching diode, DO-35"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Sim.Device" "D"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Sim.Pins" "1=K 2=A"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "diode"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "D*DO?35*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "1N4148_0_1"
+				(polyline
+					(pts
+						(xy -1.27 1.27) (xy -1.27 -1.27)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 0) (xy -1.27 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "1N4148_1_1"
+				(pin passive line
+					(at -3.81 0 0)
+					(length 2.54)
+					(name "K"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 3.81 0 180)
+					(length 2.54)
+					(name "A"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Interface_USB:CH334R"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -3621,6 +3808,459 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Transistor_FET:2N7000"
+			(pin_names
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "Q"
+				(at 5.08 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "2N7000"
+				(at 5.08 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" "Package_TO_SOT_THT:TO-92_Inline"
+				(at 5.08 -1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+						(italic yes)
+					)
+					(justify left)
+				)
+			)
+			(property "Datasheet" "https://www.vishay.com/docs/70226/70226.pdf"
+				(at 5.08 -3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Description" "0.2A Id, 200V Vds, N-Channel MOSFET, 2.6V Logic Level, TO-92"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "N-Channel MOSFET Logic-Level"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "TO?92*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "2N7000_0_1"
+				(polyline
+					(pts
+						(xy 0.254 1.905) (xy 0.254 -1.905)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.254 0) (xy -2.54 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.762 2.286) (xy 0.762 1.27)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.762 0.508) (xy 0.762 -0.508)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.762 -1.27) (xy 0.762 -2.286)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.762 -1.778) (xy 3.302 -1.778) (xy 3.302 1.778) (xy 0.762 1.778)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.016 0) (xy 2.032 0.381) (xy 2.032 -0.381) (xy 1.016 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(circle
+					(center 1.651 0)
+					(radius 2.794)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 2.54 2.54) (xy 2.54 1.778)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(circle
+					(center 2.54 1.778)
+					(radius 0.254)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(circle
+					(center 2.54 -1.778)
+					(radius 0.254)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(polyline
+					(pts
+						(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 2.794 0.508) (xy 2.921 0.381) (xy 3.683 0.381) (xy 3.81 0.254)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 3.302 0.381) (xy 2.921 -0.254) (xy 3.683 -0.254) (xy 3.302 0.381)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "2N7000_1_1"
+				(pin passive line
+					(at 2.54 -5.08 90)
+					(length 2.54)
+					(name "S"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -5.08 0 0)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 2.54 5.08 270)
+					(length 2.54)
+					(name "D"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "power:+3.3V"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#PWR"
+				(at 0 -3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "+3.3V"
+				(at 0 3.556 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"+3.3V\""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "+3.3V_0_1"
+				(polyline
+					(pts
+						(xy -0.762 1.27) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0.762 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "+3.3V_1_1"
+				(pin power_in line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "power:+5V"
 			(power global)
 			(pin_numbers
@@ -3937,7 +4577,7 @@
 	)
 	(text_box "UART speeds baud:\n\n00 - 115200 baud\n01 - 57600 baud\n10 - 38400 baud\n11 - 9600 baud\n\n(0 means disconnected, 1 means grounded)"
 		(exclude_from_sim no)
-		(at 30.988 41.6707 0)
+		(at 37.338 31.75 0)
 		(size 28.194 20.3053)
 		(margins 0.9525 0.9525 0.9525 0.9525)
 		(stroke
@@ -3956,6 +4596,18 @@
 		(uuid "dd0959c5-b315-403d-8c9b-5f0f26defd62")
 	)
 	(junction
+		(at 68.58 114.3)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "0b200d78-cfcc-4999-b57e-a6a4d675bcd5")
+	)
+	(junction
+		(at 62.23 99.06)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "0f08ec5f-8329-419f-bd8e-ed9547add2b9")
+	)
+	(junction
 		(at 194.31 68.58)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3972,6 +4624,24 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "3ed21512-ec77-4d9d-8e82-b046621d27f6")
+	)
+	(junction
+		(at 59.69 124.46)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "419a2e26-f68e-4651-9f6b-a999918e79bf")
+	)
+	(junction
+		(at 74.93 68.58)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "532e109c-9922-4238-a1dc-bcef62263c7a")
+	)
+	(junction
+		(at 50.8 86.36)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "a8d06d1d-b1a0-43a5-9b18-ce1359d56e29")
 	)
 	(junction
 		(at 181.61 63.5)
@@ -3996,6 +4666,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "e1229179-7918-4c54-bc11-bd8b1fdd57e2")
+	)
+	(junction
+		(at 59.69 106.68)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "fccd2c48-c852-4cb4-ab1c-2dea5460d122")
 	)
 	(no_connect
 		(at 198.12 63.5)
@@ -4026,10 +4702,6 @@
 		(uuid "3efc19d6-d510-4e4c-8404-977fa19c2317")
 	)
 	(no_connect
-		(at 95.25 88.9)
-		(uuid "3fe16331-ccf4-4e18-b229-1e34227e6697")
-	)
-	(no_connect
 		(at 140.97 91.44)
 		(uuid "52ddaa81-b7ba-4949-8613-b79836175780")
 	)
@@ -4046,10 +4718,6 @@
 		(uuid "9626f261-d292-4aaf-a358-3d8d3e60041a")
 	)
 	(no_connect
-		(at 95.25 91.44)
-		(uuid "ab437b8c-493a-476b-969e-b609726bbb29")
-	)
-	(no_connect
 		(at 140.97 173.99)
 		(uuid "c7c2df0e-d797-4b4a-b337-46806f7562ed")
 	)
@@ -4060,10 +4728,6 @@
 	(no_connect
 		(at 118.11 30.48)
 		(uuid "c98d360b-db94-4b71-ba46-c773f479c728")
-	)
-	(no_connect
-		(at 123.19 30.48)
-		(uuid "ce019479-3c05-4906-89c7-18f5e33e1da5")
 	)
 	(no_connect
 		(at 95.25 71.12)
@@ -4099,16 +4763,6 @@
 	)
 	(wire
 		(pts
-			(xy 190.5 81.28) (xy 190.5 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0495d0ab-1f87-4244-827d-5b6ec344cbc9")
-	)
-	(wire
-		(pts
 			(xy 83.82 63.5) (xy 95.25 63.5)
 		)
 		(stroke
@@ -4129,16 +4783,6 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 83.82) (xy 173.99 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0f2c21e6-7303-4cf2-a0ac-cb59dea92c5e")
-	)
-	(wire
-		(pts
 			(xy 170.18 66.04) (xy 181.61 66.04)
 		)
 		(stroke
@@ -4149,6 +4793,16 @@
 	)
 	(wire
 		(pts
+			(xy 50.8 83.82) (xy 50.8 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "17cf12a3-59f1-4499-8b8c-3fa9cd321573")
+	)
+	(wire
+		(pts
 			(xy 67.31 158.75) (xy 76.2 158.75)
 		)
 		(stroke
@@ -4156,6 +4810,16 @@
 			(type default)
 		)
 		(uuid "18552669-c877-49c0-9d83-d41d7be025dc")
+	)
+	(wire
+		(pts
+			(xy 74.93 57.15) (xy 74.93 58.42)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1866e84b-0b90-4271-92d1-d21737e00b28")
 	)
 	(wire
 		(pts
@@ -4209,6 +4873,26 @@
 	)
 	(wire
 		(pts
+			(xy 50.8 86.36) (xy 95.25 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "29ab059c-e26e-4506-939d-296d49be758a")
+	)
+	(wire
+		(pts
+			(xy 62.23 96.52) (xy 62.23 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2c1d724a-7f43-4e69-9681-19c42f7dd2aa")
+	)
+	(wire
+		(pts
 			(xy 194.31 68.58) (xy 198.12 68.58)
 		)
 		(stroke
@@ -4229,7 +4913,7 @@
 	)
 	(wire
 		(pts
-			(xy 83.82 86.36) (xy 95.25 86.36)
+			(xy 41.91 86.36) (xy 50.8 86.36)
 		)
 		(stroke
 			(width 0)
@@ -4266,6 +4950,36 @@
 			(type default)
 		)
 		(uuid "378e8e70-805a-4da6-a2ab-f0da0df1a962")
+	)
+	(wire
+		(pts
+			(xy 68.58 124.46) (xy 68.58 123.19)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "393c81b7-d58a-43fe-bdd4-a6d85940ecb9")
+	)
+	(wire
+		(pts
+			(xy 62.23 99.06) (xy 62.23 100.33)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3a5e0942-c2c8-4775-ba6a-0e0e2e98c160")
+	)
+	(wire
+		(pts
+			(xy 50.8 74.93) (xy 50.8 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3b223df3-6371-4566-b309-25e61fd5a131")
 	)
 	(wire
 		(pts
@@ -4319,6 +5033,16 @@
 	)
 	(wire
 		(pts
+			(xy 67.31 114.3) (xy 68.58 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4afb07bd-1273-4e0b-8f28-7174bfe17f0a")
+	)
+	(wire
+		(pts
 			(xy 66.04 76.2) (xy 69.85 76.2)
 		)
 		(stroke
@@ -4339,13 +5063,13 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 81.28) (xy 190.5 81.28)
+			(xy 83.82 88.9) (xy 95.25 88.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "53d1fbb7-41dc-4763-8c65-f58370eaf6d7")
+		(uuid "4f92a4fc-da31-4e9b-9c89-270022c3f59a")
 	)
 	(wire
 		(pts
@@ -4399,6 +5123,16 @@
 	)
 	(wire
 		(pts
+			(xy 74.93 66.04) (xy 74.93 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "661a80b3-5e58-48b5-9a32-aecf071ac836")
+	)
+	(wire
+		(pts
 			(xy 179.07 86.36) (xy 198.12 86.36)
 		)
 		(stroke
@@ -4449,17 +5183,27 @@
 	)
 	(wire
 		(pts
-			(xy 80.01 97.79) (xy 80.01 99.06)
+			(xy 74.93 68.58) (xy 95.25 68.58)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "76526643-dbd6-455a-8542-de99bc780120")
+		(uuid "7615ee57-7532-4c72-8c90-34d1a6abd129")
 	)
 	(wire
 		(pts
-			(xy 83.82 68.58) (xy 95.25 68.58)
+			(xy 62.23 100.33) (xy 59.69 100.33)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7f681b4a-17f7-421b-a602-122de61df6cf")
+	)
+	(wire
+		(pts
+			(xy 68.58 68.58) (xy 74.93 68.58)
 		)
 		(stroke
 			(width 0)
@@ -4559,16 +5303,6 @@
 	)
 	(wire
 		(pts
-			(xy 82.55 81.28) (xy 82.55 95.25)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8f5fdf3e-4214-468a-bbfb-2761de7f49a3")
-	)
-	(wire
-		(pts
 			(xy 82.55 81.28) (xy 95.25 81.28)
 		)
 		(stroke
@@ -4599,6 +5333,16 @@
 	)
 	(wire
 		(pts
+			(xy 68.58 114.3) (xy 69.85 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "98d88872-0830-4bb9-b922-97bfb23565f7")
+	)
+	(wire
+		(pts
 			(xy 67.31 153.67) (xy 76.2 153.67)
 		)
 		(stroke
@@ -4606,6 +5350,36 @@
 			(type default)
 		)
 		(uuid "9a4bc0a0-9acf-46dd-a4f0-7c7fcb7ce61d")
+	)
+	(wire
+		(pts
+			(xy 62.23 99.06) (xy 66.04 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9ee021b5-3615-4280-b1a1-7c0cffd88694")
+	)
+	(wire
+		(pts
+			(xy 83.82 91.44) (xy 95.25 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9f364e3f-04f8-49bb-913c-644f38787e2a")
+	)
+	(wire
+		(pts
+			(xy 59.69 124.46) (xy 68.58 124.46)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9f97804a-83fc-44dc-8ecf-8adebf039a0b")
 	)
 	(wire
 		(pts
@@ -4636,6 +5410,16 @@
 			(type default)
 		)
 		(uuid "a16753b0-c40f-49d0-ad3c-fd79d00afb71")
+	)
+	(wire
+		(pts
+			(xy 68.58 114.3) (xy 68.58 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a3d6089e-457c-4378-9c56-a10878db1436")
 	)
 	(wire
 		(pts
@@ -4679,17 +5463,27 @@
 	)
 	(wire
 		(pts
-			(xy 173.99 83.82) (xy 173.99 91.44)
+			(xy 59.69 102.87) (xy 59.69 106.68)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "ae5b8d78-e622-4b17-9d65-a5ae2af3e402")
+		(uuid "a92a25bc-6b22-4556-ab85-691fc12e40a2")
 	)
 	(wire
 		(pts
-			(xy 190.5 83.82) (xy 198.12 83.82)
+			(xy 59.69 106.68) (xy 66.04 106.68)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "acdcef8d-c092-41d7-9f6b-066e1c5c4e6b")
+	)
+	(wire
+		(pts
+			(xy 182.88 83.82) (xy 198.12 83.82)
 		)
 		(stroke
 			(width 0)
@@ -4709,16 +5503,6 @@
 	)
 	(wire
 		(pts
-			(xy 82.55 95.25) (xy 80.01 95.25)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b3c15e71-b039-4233-af7c-7b2c64f8b89b")
-	)
-	(wire
-		(pts
 			(xy 85.09 76.2) (xy 95.25 76.2)
 		)
 		(stroke
@@ -4729,6 +5513,16 @@
 	)
 	(wire
 		(pts
+			(xy 59.69 119.38) (xy 59.69 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b4f2703d-d726-4505-9091-27138bc07f84")
+	)
+	(wire
+		(pts
 			(xy 83.82 83.82) (xy 95.25 83.82)
 		)
 		(stroke
@@ -4736,6 +5530,16 @@
 			(type default)
 		)
 		(uuid "b918ae9b-b7ea-4da4-9a31-289080b2af70")
+	)
+	(wire
+		(pts
+			(xy 82.55 81.28) (xy 82.55 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b9ed0dfa-6c4d-4ec1-914b-b3259d5f8774")
 	)
 	(wire
 		(pts
@@ -4799,6 +5603,16 @@
 	)
 	(wire
 		(pts
+			(xy 123.19 27.94) (xy 123.19 30.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d2096ea8-9809-48c9-93cb-735ecf44e474")
+	)
+	(wire
+		(pts
 			(xy 67.31 151.13) (xy 76.2 151.13)
 		)
 		(stroke
@@ -4826,6 +5640,16 @@
 			(type default)
 		)
 		(uuid "dd5b3ee0-2998-4ad6-aa1e-86e20fcfdf36")
+	)
+	(wire
+		(pts
+			(xy 59.69 106.68) (xy 59.69 109.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "dee165fb-7804-4a75-a49d-3bc7bbb5eee8")
 	)
 	(wire
 		(pts
@@ -4859,7 +5683,7 @@
 	)
 	(wire
 		(pts
-			(xy 173.99 91.44) (xy 198.12 91.44)
+			(xy 182.88 91.44) (xy 198.12 91.44)
 		)
 		(stroke
 			(width 0)
@@ -4909,6 +5733,16 @@
 	)
 	(wire
 		(pts
+			(xy 82.55 114.3) (xy 77.47 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f3313bd7-f309-439c-9e1e-3fb735bb542d")
+	)
+	(wire
+		(pts
 			(xy 170.18 63.5) (xy 181.61 63.5)
 		)
 		(stroke
@@ -4929,7 +5763,7 @@
 	)
 	(wire
 		(pts
-			(xy 66.04 78.74) (xy 66.04 82.55)
+			(xy 66.04 78.74) (xy 66.04 80.01)
 		)
 		(stroke
 			(width 0)
@@ -4938,22 +5772,22 @@
 		(uuid "fea9d39f-0a23-4fee-a8e3-2bbf38a8ea5d")
 	)
 	(label "HSYNC"
-		(at 191.77 86.36 180)
+		(at 182.88 86.36 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "03414a21-1e2c-4f2d-a991-c4b23637dfb3")
 	)
 	(label "VSYNC"
-		(at 191.77 88.9 180)
+		(at 182.88 88.9 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify left bottom)
 		)
 		(uuid "07096287-d6fd-43ee-9fec-94dec3c9e107")
 	)
@@ -4988,7 +5822,7 @@
 		(uuid "0cf02be7-8e61-4f79-a3c7-b37c91d7cc33")
 	)
 	(label "VGA_SDA"
-		(at 143.51 81.28 0)
+		(at 182.88 83.82 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5019,7 +5853,7 @@
 		(uuid "18b01eec-1a5c-4310-a4c1-d0223f3e9836")
 	)
 	(label "BUSY"
-		(at 83.82 86.36 0)
+		(at 41.91 86.36 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5080,7 +5914,7 @@
 		(uuid "4153a2ff-0048-428e-9c40-b43a68f7d0f8")
 	)
 	(label "VGA_SCL"
-		(at 143.51 83.82 0)
+		(at 182.88 91.44 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5108,6 +5942,26 @@
 			(justify left bottom)
 		)
 		(uuid "45c59fda-4ce1-4a58-9643-e536e9697dc1")
+	)
+	(label "VGA_SCL"
+		(at 83.82 91.44 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "4734dbcf-f59a-4cd1-b6d6-71bc60b48447")
+	)
+	(label "VGA_SDA"
+		(at 83.82 88.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "5840a5e9-b4a5-45d3-a186-82e0f657fc99")
 	)
 	(label "TP2"
 		(at 133.35 156.21 0)
@@ -5311,7 +6165,7 @@
 		(uuid "df566fef-f2fe-482b-a290-734c6ac0978c")
 	)
 	(label "INT"
-		(at 83.82 68.58 0)
+		(at 68.58 68.58 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -5351,10 +6205,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "0b7033d7-8cd3-4ca9-906d-dc80cf80d842")
 		(property "Reference" "SW1"
-			(at 77.47 66.04 0)
+			(at 70.866 80.01 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5364,7 +6217,7 @@
 			)
 		)
 		(property "Value" "CONFIG"
-			(at 77.47 68.58 0)
+			(at 77.47 82.55 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5506,6 +6359,84 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "#PWR010")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3.3V")
+		(at 123.19 27.94 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "1d3f43ef-354d-4f63-89cd-d7cd7aa28206")
+		(property "Reference" "#PWR012"
+			(at 123.19 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3.3V"
+			(at 123.19 22.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 123.19 27.94 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 123.19 27.94 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
+			(at 123.19 27.94 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "d868ccb2-1163-4d6f-b622-8b5223338635")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR012")
 					(unit 1)
 				)
 			)
@@ -5671,7 +6602,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 66.04 82.55 0)
+		(at 66.04 80.01 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -5682,7 +6613,7 @@
 		(fields_autoplaced yes)
 		(uuid "20f181e6-32da-4263-b15c-024e631aaaf4")
 		(property "Reference" "#PWR05"
-			(at 66.04 88.9 0)
+			(at 66.04 86.36 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5693,7 +6624,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 66.04 87.63 0)
+			(at 66.04 85.09 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5703,7 +6634,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 66.04 82.55 0)
+			(at 66.04 80.01 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5714,7 +6645,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 66.04 82.55 0)
+			(at 66.04 80.01 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5725,7 +6656,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 66.04 82.55 0)
+			(at 66.04 80.01 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5997,6 +6928,164 @@
 		)
 	)
 	(symbol
+		(lib_id "Device:R")
+		(at 73.66 114.3 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "2e58da23-4c28-4fb3-937a-9e2e28dbfd58")
+		(property "Reference" "R6"
+			(at 73.66 107.95 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "100"
+			(at 73.66 110.49 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 73.66 116.078 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 73.66 114.3 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 73.66 114.3 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "ce1bcac3-a59e-4bac-a77f-917cb9bde9eb")
+		)
+		(pin "2"
+			(uuid "19a7c0c6-5004-4229-8f6f-bfb4de706b32")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "R6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+5V")
+		(at 62.23 96.52 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "35e37009-2fc4-4f5b-84cc-b19e19b934ec")
+		(property "Reference" "#PWR011"
+			(at 62.23 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+5V"
+			(at 62.23 91.44 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 62.23 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 62.23 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(at 62.23 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "8c126699-5de9-40b0-b4f8-03adafdf92a7")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR011")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:GND")
 		(at 125.73 165.1 0)
 		(unit 1)
@@ -6069,6 +7158,192 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "#PWR02")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Diode:1N4148")
+		(at 66.04 102.87 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "3c528dd5-bc8b-4ffc-b46f-4ec7322e3904")
+		(property "Reference" "D1"
+			(at 68.58 101.5999 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "1N4148"
+			(at 68.58 104.1399 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
+			(at 66.04 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf"
+			(at 66.04 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "100V 0.15A standard switching diode, DO-35"
+			(at 66.04 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Device" "D"
+			(at 66.04 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Pins" "1=K 2=A"
+			(at 66.04 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "2c2b203f-0809-4bcf-96e6-d1cf055e4919")
+		)
+		(pin "2"
+			(uuid "61e6b556-0531-41fb-9e2f-b5ad7888d56a")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "D1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 68.58 119.38 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4df5cddb-5888-4b39-9843-aae4c027a4ce")
+		(property "Reference" "R10"
+			(at 71.12 118.1099 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "100k"
+			(at 71.12 120.6499 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 70.358 119.38 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 68.58 119.38 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 68.58 119.38 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "71bac3dc-a0ee-4eb7-b436-d41e89bab7e7")
+		)
+		(pin "2"
+			(uuid "6a71be70-5395-4692-93fe-ffe959030e18")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "R10")
 					(unit 1)
 				)
 			)
@@ -6165,9 +7440,8 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:Speaker")
-		(at 74.93 95.25 0)
-		(mirror y)
+		(lib_id "power:GND")
+		(at 59.69 127 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -6175,9 +7449,11 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(uuid "5bf5bfdd-8a0d-49d5-bf8b-148cb5299ac9")
-		(property "Reference" "LS1"
-			(at 68.834 97.79 0)
+		(fields_autoplaced yes)
+		(uuid "531b79a8-e9a0-4f38-93ce-1bc3891694f7")
+		(property "Reference" "#PWR06"
+			(at 59.69 133.35 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6186,8 +7462,8 @@
 				)
 			)
 		)
-		(property "Value" "Speaker (Active)"
-			(at 66.294 103.632 0)
+		(property "Value" "GND"
+			(at 59.69 132.08 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6197,7 +7473,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 74.93 100.33 0)
+			(at 59.69 127 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6208,7 +7484,162 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 75.184 96.52 0)
+			(at 59.69 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 59.69 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "99a3a8ca-30a1-46c1-8cd5-57ade70d2049")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR06")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3.3V")
+		(at 50.8 74.93 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "546f446f-b04c-46dd-981e-438dbac5b4e3")
+		(property "Reference" "#PWR07"
+			(at 50.8 78.74 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3.3V"
+			(at 50.8 69.85 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 50.8 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 50.8 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
+			(at 50.8 74.93 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "68283364-5fcd-44de-87c8-ae07d96059cb")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR07")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:Speaker")
+		(at 54.61 100.33 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5bf5bfdd-8a0d-49d5-bf8b-148cb5299ac9")
+		(property "Reference" "LS1"
+			(at 48.514 102.87 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Speaker (Active)"
+			(at 45.974 108.712 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 54.61 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 54.864 101.6 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6219,7 +7650,7 @@
 			)
 		)
 		(property "Description" "Speaker"
-			(at 74.93 95.25 0)
+			(at 54.61 100.33 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6318,6 +7749,84 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "R1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3.3V")
+		(at 74.93 57.15 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "61215411-2185-4cd9-ab18-0f7f91546b09")
+		(property "Reference" "#PWR08"
+			(at 74.93 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3.3V"
+			(at 74.93 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 74.93 57.15 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 74.93 57.15 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
+			(at 74.93 57.15 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "92cd7839-49fb-4710-9081-7bc2a853c861")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR08")
 					(unit 1)
 				)
 			)
@@ -7039,6 +8548,88 @@
 		)
 	)
 	(symbol
+		(lib_id "Device:R")
+		(at 74.93 62.23 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "b84128c7-69f4-4c16-a393-7eff69efc5e1")
+		(property "Reference" "R5"
+			(at 77.47 60.9599 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10k"
+			(at 77.47 63.4999 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 73.152 62.23 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 74.93 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 74.93 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "901429bc-25d3-47bd-ad37-562415ba6b9b")
+		)
+		(pin "2"
+			(uuid "28bbc3a6-a4e1-4313-9205-cfc6c5d46d5c")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "R5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "MCU_Module:RaspberryPi_Pico")
 		(at 118.11 68.58 0)
 		(unit 1)
@@ -7502,6 +9093,176 @@
 		)
 	)
 	(symbol
+		(lib_id "Transistor_FET:2N7000")
+		(at 62.23 114.3 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "d71561b6-ff20-4190-889f-6f7575c720fc")
+		(property "Reference" "Q1"
+			(at 55.88 113.0299 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "2N7000"
+			(at 55.88 115.5699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_THT:TO-92_Inline"
+			(at 57.15 116.205 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+					(italic yes)
+				)
+				(justify left)
+			)
+		)
+		(property "Datasheet" "https://www.vishay.com/docs/70226/70226.pdf"
+			(at 57.15 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Description" "0.2A Id, 200V Vds, N-Channel MOSFET, 2.6V Logic Level, TO-92"
+			(at 62.23 114.3 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "4376fb22-fbc8-4874-a60d-7ab84e8740bb")
+		)
+		(pin "3"
+			(uuid "224a1ca1-2d31-4b93-a554-f7a80181959d")
+		)
+		(pin "2"
+			(uuid "1ead1b3e-a4eb-4cfa-b0ff-894a2418ebf7")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "Q1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 50.8 80.01 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "dfed7e75-09c7-41a4-a0bf-829ba931cb77")
+		(property "Reference" "R4"
+			(at 53.34 78.7399 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10k"
+			(at 53.34 81.2799 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 49.022 80.01 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 50.8 80.01 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 50.8 80.01 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f361c992-4786-4c12-bd87-da5ce2184303")
+		)
+		(pin "2"
+			(uuid "fdb41ee7-b363-40eb-b84c-d3b70bb0cd92")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "R4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:GND")
 		(at 36.83 165.1 0)
 		(unit 1)
@@ -7574,84 +9335,6 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "#PWR015")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 80.01 99.06 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "f1268bfe-484e-4486-a46b-fd56dc3e44cf")
-		(property "Reference" "#PWR06"
-			(at 80.01 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 80.01 104.14 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 80.01 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 80.01 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 80.01 99.06 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "82c92c83-5d23-4210-a421-e0e08e82f5c0")
-		)
-		(instances
-			(project "fortuna-vga"
-				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
-					(reference "#PWR06")
 					(unit 1)
 				)
 			)
