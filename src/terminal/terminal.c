@@ -2,12 +2,14 @@
 //
 // Drawing follows libvterm's damage reports, merged until the end of each
 // chunk of input (VTERM_DAMAGE_SCROLL): scrolls of whole lines move pixel
-// rows, anything else redraws only the cells reported. The cursor is never
-// in the pixels while libvterm works: it is taken off before a chunk of input,
-// so moved rows never carry it along. It comes back only after a VSync with
-// no input (terminal_poll): on the UART a sequence arrives a byte at a time,
-// and drawing the cursor after each one would flash it at the places in
-// between (the CR before an LF, a program redrawing a line).
+// rows, anything else redraws only the cells reported.
+//
+// The cursor moves on screen only in terminal_poll, after a VSync with no
+// input, or every CURSOR_MAX_WAIT_VSYNCS while input keeps coming: on the
+// UART a sequence arrives a byte at a time, and moving the cursor after each
+// byte would flash it at the places in between (the CR before an LF, a
+// program redrawing a line). Meanwhile it stays drawn where it was, until
+// libvterm redraws or moves that cell.
 #include "terminal.h"
 
 #include "cell.h"
@@ -29,6 +31,7 @@ enum {
     REPEAT_DELAY_VSYNCS = 30,  // key repeat starts after half a second
     REPEAT_VSYNCS = 2,         // then about 30 per second
     FLASH_VSYNCS = 6,          // visual bell: the screen inverted for 100 ms
+    CURSOR_MAX_WAIT_VSYNCS = 3,  // the cursor follows a stream of input 20 times a second
 };
 
 typedef struct {
@@ -44,8 +47,10 @@ typedef struct {
     bool cursor_visible;       // the remote program's choice (DECTCEM)
     bool cursor_blink;
     int cursor_shape;          // VTERM_PROP_CURSORSHAPE_*
-    bool cursor_drawn;         // the cursor is in the pixels now
-    bool cursor_waiting;       // off since input arrived, until a quiet VSync
+    bool cursor_drawn;         // the cursor is in the pixels now, at cursor_drawn_at
+    VTermPos cursor_drawn_at;
+    bool cursor_waiting;       // input arrived since the cursor was last placed
+    uint32_t wait_start;       // VSync count when the waiting began
     uint32_t input_vsync;      // VSync count when input last arrived
 
     bool blink_on;             // phase shared by the cursor and blinking text
@@ -207,7 +212,7 @@ static void draw_cell(int row, int col, bool with_cursor)
 static void hide_cursor(void)
 {
     if (term.cursor_drawn && !term.menu_open)
-        draw_cell(term.cursor.row, term.cursor.col, false);
+        draw_cell(term.cursor_drawn_at.row, term.cursor_drawn_at.col, false);
     term.cursor_drawn = false;
 }
 
@@ -216,7 +221,13 @@ static void show_cursor(void)
     if (cursor_shows() && !term.menu_open && !term.cursor_waiting) {
         draw_cell(term.cursor.row, term.cursor.col, true);
         term.cursor_drawn = true;
+        term.cursor_drawn_at = term.cursor;
     }
+}
+
+static bool rows_hold(int start_row, int end_row, VTermPos pos)
+{
+    return pos.row >= start_row && pos.row < end_row;
 }
 
 static void draw_rect(VTermRect r)
@@ -259,6 +270,9 @@ static int on_damage(VTermRect rect, void *user)
         return 1;
     }
     draw_rect(rect);
+    VTermPos at = term.cursor_drawn_at;
+    if (rows_hold(rect.start_row, rect.end_row, at) && at.col >= rect.start_col && at.col < rect.end_col)
+        term.cursor_drawn = false;   // drawn over
     return 1;
 }
 
@@ -275,6 +289,17 @@ static int on_moverect(VTermRect dest, VTermRect src, void *user)
     size_t bytes = (size_t)((src.end_row - src.start_row) * h) * (size_t)fb->stride;
     memmove(&fb->pixels[(term.y0 + dest.start_row * h) * fb->stride],
             &fb->pixels[(term.y0 + src.start_row * h) * fb->stride], bytes);
+    // The cursor moved along with its row, or was overwritten: both places
+    // are drawn from libvterm's cells (already final: libvterm reports moves
+    // when it flushes).
+    VTermPos at = term.cursor_drawn_at;
+    bool in_src = rows_hold(src.start_row, src.end_row, at);
+    if (term.cursor_drawn && (in_src || rows_hold(dest.start_row, dest.end_row, at))) {
+        if (in_src)
+            draw_cell(at.row + dest.start_row - src.start_row, at.col, false);
+        draw_cell(at.row, at.col, false);
+        term.cursor_drawn = false;
+    }
     return 1;
 }
 
@@ -494,7 +519,6 @@ void terminal_receive(const uint8_t *data, size_t n)
 {
     if (term.vt == nullptr || n == 0)
         return;
-    hide_cursor();
     size_t start = 0;
     for (size_t i = 1; i < n; i++) {
         if (data[i] == 0x1B && reverse_video_ahead(data, i, n)) {
@@ -505,16 +529,23 @@ void terminal_receive(const uint8_t *data, size_t n)
     }
     vterm_input_write(term.vt, (const char *)&data[start], n - start);
     vterm_screen_flush_damage(term.screen);
+    uint32_t now = output_vsync_count();
+    if (!term.cursor_waiting)
+        term.wait_start = now;
     term.cursor_waiting = true;
-    term.input_vsync = output_vsync_count();
+    term.input_vsync = now;
 }
 
-// The cursor comes back once a VSync has passed since the last input.
-static void show_waiting_cursor(void)
+// Puts the cursor in its new place once a VSync has passed since the last
+// input, or once it has waited long enough while input keeps coming.
+static void place_waiting_cursor(void)
 {
-    if (!term.cursor_waiting || output_vsync_count() == term.input_vsync)
+    uint32_t now = output_vsync_count();
+    if (!term.cursor_waiting
+        || (now == term.input_vsync && now - term.wait_start < CURSOR_MAX_WAIT_VSYNCS))
         return;
     term.cursor_waiting = false;
+    hide_cursor();
     show_cursor();
 }
 
@@ -765,7 +796,7 @@ void terminal_poll(void)
     end_flash(false);
     if (term.menu_open)
         return;
-    show_waiting_cursor();
+    place_waiting_cursor();
     bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
     if (on == term.blink_on)
         return;

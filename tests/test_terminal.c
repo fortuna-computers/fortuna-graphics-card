@@ -26,6 +26,7 @@ enum {
     Y0 = 2,   // (480 - 34 * 14) / 2
     LIME = 6,
     BLINK_VSYNCS = 30,
+    CURSOR_MAX_WAIT_VSYNCS = 3,
     REPEAT_DELAY_VSYNCS = 30,
     REPEAT_VSYNCS = 2,
 };
@@ -470,10 +471,12 @@ static void test_cursor(void)
     CHECK(count_in_cell(0, 0, LIME) > 0 && count_in_cell(0, 0, 0) > 0);
     CHECK(count_in_cell(0, 2, LIME) == 0);
     uart_send("\033[1;3H");
+    cursor_back();
     CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 0, 15) > 0);
 
     // Hidden (DECTCEM) and shown again.
     uart_send("\033[?25l");
+    cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == 0);
     run_vsyncs(2 * BLINK_VSYNCS);
     CHECK(count_in_cell(0, 2, LIME) == 0);
@@ -482,15 +485,36 @@ static void test_cursor(void)
     cursor_back();
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
 
-    // A newline arriving a byte at a time (the UART): no cursor at the CR's
-    // place in between, and none until a VSync passes with no input.
+    // A newline arriving a byte at a time (the UART): the cursor stays at
+    // its old place, never at the CR's, until a VSync passes with no input.
     uart_send("\r");
-    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == 0);
+    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
     uart_send("\n");
-    CHECK(count_in_cell(1, 0, LIME) == 0);
+    CHECK(count_in_cell(1, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
     cursor_back();
-    CHECK(count_in_cell(0, 0, LIME) == 0);
+    CHECK(count_in_cell(0, 0, LIME) == 0 && count_in_cell(0, 2, LIME) == 0);
     CHECK(count_in_cell(1, 0, LIME) == CELL_W * CELL_H);
+
+    // Input in every VSync (a held key in an editor that redraws a lot):
+    // the cursor still follows, CURSOR_MAX_WAIT_VSYNCS after the first.
+    uart_send("\033[H");
+    cursor_back();
+    int last_row = CURSOR_MAX_WAIT_VSYNCS;   // moved in VSyncs 0 .. CURSOR_MAX_WAIT_VSYNCS
+    for (int row = 0; row <= last_row; row++) {
+        output_frame();
+        char move[16];
+        snprintf(move, sizeof move, "\033[%dH", row + 1);
+        uart_send(move);
+    }
+    CHECK(count_in_cell(0, 0, LIME) == 0);
+    CHECK(count_in_cell(last_row, 0, LIME) == CELL_W * CELL_H);
+
+    // A scroll carries no copy of the cursor along.
+    start_terminal();
+    uart_send("\033[2;1H");
+    cursor_back();
+    uart_send("\033M\033M");   // reverse index twice: the screen moves down a row
+    CHECK(count_in_cell(1, 0, LIME) == 0 && count_in_cell(2, 0, LIME) == 0);
 }
 
 static void test_blinking_text(void)
