@@ -24,6 +24,7 @@ enum {
     BLINK_VSYNCS = 30,         // half a second at 60 Hz
     REPEAT_DELAY_VSYNCS = 30,  // key repeat starts after half a second
     REPEAT_VSYNCS = 2,         // then about 30 per second
+    FLASH_VSYNCS = 6,          // visual bell: the screen inverted for 100 ms
 };
 
 typedef struct {
@@ -51,11 +52,18 @@ typedef struct {
     bool repeating;
     InputEvent repeat_key;     // the press, sent again as it was
     uint32_t repeat_at;        // VSync count of the next repeat
+
+    // Visual bell: the whole buffer is inverted (every pixel XOR 15, the
+    // DAC's RGB inverse) and cells drawn meanwhile are drawn inverted too, so
+    // inverting again at the end restores the screen exactly.
+    bool flashing;
+    uint32_t flash_end;        // VSync count the flash ends at
 } Terminal;
 
 static Terminal term;
 static TerminalBold bold_style = TERMINAL_BOLD_SHIFT;
 static TerminalItalic italic_style = TERMINAL_ITALIC_THIRDS;
+static TerminalBell bell_style = TERMINAL_BELL_VISUAL;
 
 // ---- drawing --------------------------------------------------------------
 
@@ -113,10 +121,16 @@ static void draw_cell(int row, int col, bool with_cursor)
         if (!term.blink_on)
             look.fg = look.bg, look.underline = look.strike = false;
     }
+    uint8_t cursor_color = TERM_LIME;
     bool block = with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_BLOCK;
     if (block) {
         look.fg = look.bg;
-        look.bg = TERM_LIME;
+        look.bg = cursor_color;
+    }
+    if (term.flashing) {
+        look.fg ^= 15;
+        look.bg ^= 15;
+        cursor_color ^= 15;
     }
 
     // Wide characters (emoji, CJK) are beyond the Latin fonts: both cells
@@ -131,9 +145,9 @@ static void draw_cell(int row, int col, bool with_cursor)
     cell_draw(term.fb, x, y, term.font, glyph, &look, bold_style, italic_style);
 
     if (with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_UNDERLINE)
-        cell_draw_underline(term.fb, x, y, term.font, TERM_LIME);
+        cell_draw_underline(term.fb, x, y, term.font, cursor_color);
     else if (with_cursor && term.cursor_shape == VTERM_PROP_CURSORSHAPE_BAR_LEFT)
-        cell_draw_bar(term.fb, x, y, term.font, TERM_LIME);
+        cell_draw_bar(term.fb, x, y, term.font, cursor_color);
 }
 
 static void hide_cursor(void)
@@ -211,11 +225,38 @@ static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
     return 1;
 }
 
-// Provisional until task 9.8 (setup-menu choice between visual and audible).
+static void invert_screen(void)
+{
+    Framebuffer *fb = term.fb;
+    size_t bytes = (size_t)fb->stride * (size_t)fb->height;
+    for (size_t i = 0; i < bytes; i++)
+        fb->pixels[i] ^= 0xFF;   // both pixels of the byte
+}
+
+// A bell during a flash makes it last longer, without a second inversion.
+static void start_flash(void)
+{
+    if (!term.flashing)
+        invert_screen();
+    term.flashing = true;
+    term.flash_end = output_vsync_count() + FLASH_VSYNCS;
+}
+
+static void end_flash(void)
+{
+    if (!term.flashing || (int32_t)(output_vsync_count() - term.flash_end) < 0)
+        return;
+    invert_screen();
+    term.flashing = false;
+}
+
 static int on_bell(void *user)
 {
     (void)user;
-    output_bell();
+    if (bell_style == TERMINAL_BELL_AUDIBLE)
+        output_bell();
+    else
+        start_flash();
     return 1;
 }
 
@@ -410,6 +451,7 @@ void terminal_poll(void)
     if (term.vt == nullptr)
         return;
     send_repeat();
+    end_flash();
     bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
     if (on == term.blink_on)
         return;
@@ -438,4 +480,9 @@ void terminal_set_italic(TerminalItalic style)
 {
     italic_style = style;
     redraw_all();
+}
+
+void terminal_set_bell(TerminalBell style)
+{
+    bell_style = style;
 }

@@ -43,7 +43,7 @@ void terminal_input(const InputEvent *ev);
 void terminal_poll(void);
 
 // Setup-menu options (task 9.10 will offer them). Defaults: double strike,
-// thirds.
+// thirds, visual bell.
 typedef enum {
     TERMINAL_BOLD_BRIGHT,        // the bright version of colors 0-7
     TERMINAL_BOLD_SHIFT,         // drawn twice, shifted 1 pixel right
@@ -56,7 +56,13 @@ typedef enum {
     TERMINAL_ITALIC_THIRDS,      // middle third 1 pixel, top third 2 pixels
 } TerminalItalic;
 
+typedef enum {
+    TERMINAL_BELL_VISUAL,        // the screen inverted for 100 ms
+    TERMINAL_BELL_AUDIBLE,       // output_bell: the buzzer
+} TerminalBell;
+
 // Take effect on the cells drawn from then on (a running terminal redraws
 // the whole screen).
 void terminal_set_bold(TerminalBold style);
 void terminal_set_italic(TerminalItalic style);
+void terminal_set_bell(TerminalBell style);

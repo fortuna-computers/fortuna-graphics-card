@@ -11,6 +11,7 @@
 #include "input/input.h"
 #include "input/input_core.h"
 #include "output/output.h"
+#include "output_test.h"
 #include "terminal/terminal.h"
 
 #include <stdio.h>
@@ -85,6 +86,7 @@ static void start_terminal(void)
     start_vsync = output_vsync_count();
     terminal_set_bold(TERMINAL_BOLD_SHIFT);
     terminal_set_italic(TERMINAL_ITALIC_THIRDS);
+    terminal_set_bell(TERMINAL_BELL_VISUAL);
 }
 
 // Runs the card for n VSyncs (the test output's frames).
@@ -336,6 +338,50 @@ static void test_wide_characters(void)
     // Overwriting the left half erases the whole wide character.
     uart_send("\033[H\033[1Cz");
     CHECK(count_in_cell(0, 2, 0x3) == 0);
+}
+
+// ---- bell (task 9.8) ---------------------------------------------------
+
+static void test_visual_bell(void)
+{
+    // What the screen must look like afterwards: the same text, no bell.
+    start_terminal();
+    uart_send("\033[31mred\033[m text!");
+    run_vsyncs(9);
+    static uint8_t expected[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(expected, card.pixels, sizeof expected);
+
+    start_terminal();
+    uart_send("\033[31mred\033[m text");
+    int bells = output_test_bell_count();
+    uart_send("\a");
+    CHECK(output_test_bell_count() == bells);              // no beep
+    CHECK(fb_get_pixel(&card, 0, 0) == 15);                // margins inverted too
+    CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);    // an empty cell: black becomes white
+    CHECK(count_in_cell(0, 0, 8 ^ 15) > 0);                // red ink inverted
+
+    // Text arriving during the flash is drawn inverted, so the end restores
+    // the screen exactly, text included.
+    uart_send("!");
+    run_vsyncs(3);
+    uart_send("\a");   // a second bell restarts the 100 ms
+    run_vsyncs(5);
+    CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);    // still inverted
+    run_vsyncs(1);
+    CHECK(same_pixels(card.pixels, expected));
+}
+
+static void test_audible_bell(void)
+{
+    start_terminal();
+    terminal_set_bell(TERMINAL_BELL_AUDIBLE);
+    uart_send("text");
+    static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(before, card.pixels, sizeof before);
+    int bells = output_test_bell_count();
+    uart_send("\a");
+    CHECK(output_test_bell_count() == bells + 1);
+    CHECK(same_pixels(card.pixels, before));
 }
 
 // ---- cursor ----------------------------------------------------------------
@@ -747,6 +793,8 @@ int main(void)
     test_split_and_unknown_sequences();
     test_combining_characters();
     test_wide_characters();
+    test_visual_bell();
+    test_audible_bell();
     test_cursor();
     test_blinking_text();
     test_keys();
