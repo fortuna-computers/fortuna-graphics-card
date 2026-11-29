@@ -527,7 +527,7 @@ static void test_keys(void)
 
     // Keypad: Num Lock is on at start.
     CHECK(strcmp(press(KEY_KP_1), "1") == 0);
-    CHECK(strcmp(press(KEY_KP_ENTER), "\n") == 0);   // libvterm's choice (xterm: CR)
+    CHECK(strcmp(press(KEY_KP_ENTER), "\r") == 0);   // as the main Enter (xterm)
 
     // The remote program's modes: application cursor keys and keypad.
     uart_send("\033[?1h\033=");

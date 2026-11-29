@@ -38,7 +38,7 @@ static const KeyMap special[256] = {
     [0x55] = { .key = VTERM_KEY_KP_MULT },
     [0x56] = { .key = VTERM_KEY_KP_MINUS },
     [0x57] = { .key = VTERM_KEY_KP_PLUS },
-    [0x58] = { .key = VTERM_KEY_KP_ENTER },
+    [0x58] = { .key = VTERM_KEY_ENTER },   // CR, as xterm's numeric keypad (libvterm's KP_ENTER sends LF)
     [0x59] = { .key = VTERM_KEY_KP_1, .numpad = true, .nav = VTERM_KEY_END },
     [0x5A] = { .key = VTERM_KEY_KP_2, .numpad = true, .nav = VTERM_KEY_DOWN },
     [0x5B] = { .key = VTERM_KEY_KP_3, .numpad = true, .nav = VTERM_KEY_PAGEDOWN },
