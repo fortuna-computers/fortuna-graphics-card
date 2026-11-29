@@ -1,11 +1,7 @@
 // The landing page, after fortuna-vga's intro: a starfield flying out of a
 // point that follows the mouse, a wavy rainbow logo, what the card does, and
 // the menu of sections. 640x480, double buffer, redrawn every frame.
-//
-// For now there are five designs to choose from (F1-F5, menu_proposals.c);
-// this file holds the first and the parts they share.
 #include "gfx.h"
-#include "menu_proposals.h"
 #include "pages.h"
 
 #include <stdio.h>
@@ -62,8 +58,8 @@ static void draw_stars(Framebuffer *fb, int px, int py)
     }
 }
 
-void menu_logo(Framebuffer *fb, uint32_t frame, int cx, int y0, int sx, int sy, int wave,
-               bool rainbow)
+static void menu_logo(Framebuffer *fb, uint32_t frame, int cx, int y0, int sx, int sy, int wave,
+                      bool rainbow)
 {
     const Font *f = gfx_vga();
     int w = f->width * sx;
@@ -106,25 +102,8 @@ static void draw_menu(Framebuffer *fb, uint32_t frame, const DemoSection *sectio
                         "Pick one: ↑ ↓ and Enter, its number, or a click");
 }
 
-static int proposal;   // 0-4
-
-void menu_set_proposal(int n)
-{
-    if (n >= 0 && n < MENU_PROPOSALS)
-        proposal = n;
-}
-
-static void proposal_tag(Framebuffer *fb)
-{
-    char tag[48];
-    snprintf(tag, sizeof tag, " proposal %d/%d \u00B7 F1-F%d ", proposal + 1, MENU_PROPOSALS,
-             MENU_PROPOSALS);
-    const Font *small = gfx_fortuna();
-    gfx_text_bg(fb, fb->width - gfx_text_width(small, tag), 0, small, C_BLACK, C_YELLOW, tag);
-}
-
-static void draw_starfield(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
-                           const DemoSection *sections, int count, int selected)
+void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
+               const DemoSection *sections, int count, int selected)
 {
     fb_clear(fb, C_BLACK);
     draw_stars(fb, pointer_x, pointer_y);
@@ -143,35 +122,10 @@ static void draw_starfield(Framebuffer *fb, uint32_t frame, int pointer_x, int p
     gfx_text(fb, fb->width - 4 - gfx_text_width(small, "menu"), y, small, C_BLUE, "menu");
 }
 
-static int starfield_item_at(int x, int y, int count)
+int menu_item_at(int x, int y, int count)
 {
     if (x < MENU_X || y < MENU_Y - 4)
         return -1;
     int i = (y - MENU_Y + 4) / MENU_STEP;
     return i < count ? i : -1;
-}
-
-void menu_stars(Framebuffer *fb, int px, int py)
-{
-    draw_stars(fb, px, py);
-}
-
-static const MenuDesign designs[MENU_PROPOSALS] = {
-    { draw_starfield, starfield_item_at },
-    { menu_sunset_draw, menu_sunset_item_at },
-    { menu_tiles_draw, menu_tiles_item_at },
-    { menu_copper_draw, menu_copper_item_at },
-    { menu_spec_draw, menu_spec_item_at },
-};
-
-void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
-               const DemoSection *sections, int count, int selected)
-{
-    designs[proposal].draw(fb, frame, pointer_x, pointer_y, sections, count, selected);
-    proposal_tag(fb);
-}
-
-int menu_item_at(int x, int y, int count)
-{
-    return designs[proposal].item_at(x, y, count);
 }

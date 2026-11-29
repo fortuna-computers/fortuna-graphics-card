@@ -20,8 +20,6 @@ enum {
     KEY_1 = 0x1E,
     KEY_4 = 0x21,
     KEY_ENTER = 0x28,
-    KEY_F1 = 0x3A,
-    KEY_F2 = 0x3B,
     KEY_ESCAPE = 0x29,
     KEY_PAGE_DOWN = 0x4E,
     KEY_DOWN = 0x51,
@@ -140,17 +138,6 @@ static void test_menu_picture(void)
     run_frames(30);
     CHECK(on_menu());
     CHECK(shown_matches("demo_menu"));
-    // Temporary: the other landing-page proposals, F2-F5.
-    input_keyboard_connected(true);
-    static const char *const names[] = { "demo_menu_2", "demo_menu_3", "demo_menu_4",
-                                         "demo_menu_5" };
-    for (int i = 0; i < 4; i++) {
-        key((uint8_t)(KEY_F2 + i));
-        run_frames(30);
-        CHECK(on_menu());
-        CHECK(shown_matches(names[i]));
-    }
-    key(KEY_F1);
 }
 
 static void test_keyboard_navigation(void)
@@ -234,7 +221,7 @@ static void test_every_page(void)
         {
             { &page_plasma, "demo_plasma" },
             { &page_balls, "demo_balls" },
-            { &page_copper, "demo_copper" },
+            { &page_game, "demo_game" },
         },
         {
             { &page_palette, "demo_palette" },

@@ -43,15 +43,12 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
 // Index of the menu item at (x, y), or -1.
 int menu_item_at(int x, int y, int count);
 
-// Temporary: which of the five landing-page proposals shows (0-4).
-void menu_set_proposal(int n);
-
 // ---- Section pages -----------------------------------------------------------
 
 // Animations
 extern const DemoPage page_plasma;
 extern const DemoPage page_balls;
-extern const DemoPage page_copper;
+extern const DemoPage page_game;
 
 // Color, text & images
 extern const DemoPage page_palette;

@@ -1,12 +1,15 @@
 // 3D 2: a flight over a wireframe landscape, 640x480, double buffer. The
-// ground is a grid of heights drawn from the back to the front, each cell
-// filled black before its lines are drawn, so hills hide what is behind
-// them. The mouse steers, the wheel changes the speed.
+// ground is a grid of heights drawn from the front to the back with a
+// "floating horizon": each screen column remembers the highest ground drawn
+// so far, and lines behind it are skipped, so hills hide what is behind
+// them without filling anything. The mouse steers, the wheel changes the
+// speed.
 #include "gfx.h"
 #include "pages.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 enum {
     GX = 30,          // grid columns
@@ -25,11 +28,18 @@ static struct {
     int16_t stars[N_STARS][2];
 } t;
 
+// Sine of an angle in radians from the demo's 256-step table: sinf is
+// done in software on the Pico, and 660 heights a frame need three each.
+static float table_sin(float rad)
+{
+    return (float)gfx_sin((int)(rad * 40.743665f)) / 127.0f;
+}
+
 static float height(float x, float z)
 {
-    float h = 46.0f * sinf(x * 0.011f) * cosf(z * 0.009f)
-            + 28.0f * sinf(x * 0.023f + z * 0.017f)
-            + 12.0f * cosf(z * 0.041f - x * 0.007f);
+    float h = 46.0f * table_sin(x * 0.011f) * table_sin(z * 0.009f + 1.5707963f)
+            + 28.0f * table_sin(x * 0.023f + z * 0.017f)
+            + 12.0f * table_sin(z * 0.041f - x * 0.007f + 1.5707963f);
     return h < WATER ? WATER : h;
 }
 
@@ -67,6 +77,52 @@ static void draw_sky(Framebuffer *fb, uint32_t frame)
         fb_hline(fb, 0, (int16_t)(HORIZON - 2 - k * k * 3), 640, k < 2 ? C_VIOLET : C_NAVY);
 }
 
+// The floating horizon: per column, the highest (smallest) y drawn so far.
+static int16_t horizon_y[640];
+
+// A line whose pixels show only above the horizon.
+static void masked_line(Framebuffer *fb, int x0, int y0, int x1, int y1, uint8_t color)
+{
+    // The nearest rows reach far below the screen: nothing to walk there.
+    if ((y0 >= fb->height && y1 >= fb->height) || (x0 < 0 && x1 < 0) || (x0 >= 640 && x1 >= 640))
+        return;
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        if (x0 >= 0 && x0 < 640 && y0 >= 0 && y0 < horizon_y[x0])
+            fb_set_pixel(fb, (int16_t)x0, (int16_t)y0, color);
+        if (x0 == x1 && y0 == y1)
+            break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
+
+// Raises the horizon to a segment of the row just drawn.
+static void raise_horizon(int x0, int y0, int x1, int y1)
+{
+    if (x0 > x1) {
+        int tx = x0, ty = y0;
+        x0 = x1;
+        y0 = y1;
+        x1 = tx;
+        y1 = ty;
+    }
+    for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < 640; x++) {
+        int y = x1 == x0 ? y0 : y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+        if (y < horizon_y[x])
+            horizon_y[x] = (int16_t)(y < 0 ? 0 : y);
+    }
+}
+
 static void draw_ground(Framebuffer *fb)
 {
     static int16_t px[GZ][GX], py[GZ][GX];
@@ -85,23 +141,21 @@ static void draw_ground(Framebuffer *fb)
             px[j][i] = (int16_t)(320 + (wx - t.cam_x) * FOCAL / rz);
             py[j][i] = (int16_t)(HORIZON + (cam_y - h) * FOCAL / rz);
         }
-    for (int j = GZ - 2; j >= 0; j--) {
+    for (int x = 0; x < 640; x++)
+        horizon_y[x] = (int16_t)fb->height;
+    // Front to back: each row, and the lines joining it to the row before.
+    for (int j = 0; j < GZ; j++) {
         bool far = j > GZ / 2;
-        for (int i = 0; i < GX - 1; i++) {
-            FbPoint quad[4] = {
-                { px[j][i], py[j][i] }, { px[j][i + 1], py[j][i + 1] },
-                { px[j + 1][i + 1], py[j + 1][i + 1] }, { px[j + 1][i], py[j + 1][i] },
-            };
-            fb_fill_polygon(fb, quad, 4, C_BLACK);
-            // All four sides: the fill covered the far one, drawn before.
-            for (int k = 0; k < 4; k++) {
-                static const int8_t corner[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 1 }, { 1, 0 } };
-                int ja = j + corner[k][0], ia = i + corner[k][1];
-                int jb = j + corner[(k + 1) % 4][0], ib = i + corner[(k + 1) % 4][1];
-                uint8_t c = height_color((hs[ja][ia] + hs[jb][ib]) * 0.5f, far);
-                fb_line(fb, px[ja][ia], py[ja][ia], px[jb][ib], py[jb][ib], c);
-            }
+        for (int i = 0; i < GX; i++) {
+            if (i + 1 < GX)
+                masked_line(fb, px[j][i], py[j][i], px[j][i + 1], py[j][i + 1],
+                            height_color((hs[j][i] + hs[j][i + 1]) * 0.5f, far));
+            if (j > 0)
+                masked_line(fb, px[j - 1][i], py[j - 1][i], px[j][i], py[j][i],
+                            height_color((hs[j - 1][i] + hs[j][i]) * 0.5f, far));
         }
+        for (int i = 0; i + 1 < GX; i++)
+            raise_horizon(px[j][i], py[j][i], px[j][i + 1], py[j][i + 1]);
     }
 }
 

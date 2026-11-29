@@ -93,10 +93,9 @@ add_library(fortuna_demo STATIC
     demo/api_art.c
     demo/art/paintings.c
     demo/page_menu.c
-    demo/menu_proposals.c
     demo/page_plasma.c
     demo/page_balls.c
-    demo/page_copper.c
+    demo/page_game.c
     demo/page_palette.c
     demo/page_text.c
     demo/page_paintings.c

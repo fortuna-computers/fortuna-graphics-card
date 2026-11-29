@@ -22,8 +22,6 @@ enum {
     KEY_ESCAPE = 0x29,
     KEY_BACKSPACE = 0x2A,
     KEY_SPACE = 0x2C,
-    KEY_F1 = 0x3A,
-    KEY_F5 = 0x3E,
     KEY_HOME = 0x4A,
     KEY_PAGE_UP = 0x4B,
     KEY_PAGE_DOWN = 0x4E,
@@ -34,7 +32,7 @@ enum {
     KEY_KP_ENTER = 0x58,
 };
 
-static const DemoPage *const animation_pages[] = { &page_plasma, &page_balls, &page_copper };
+static const DemoPage *const animation_pages[] = { &page_plasma, &page_balls, &page_game };
 static const DemoPage *const color_pages[] = {
     &page_palette, &page_text, &page_great_wave, &page_american_gothic,
 };
@@ -43,7 +41,7 @@ static const DemoPage *const wireframe_pages[] = { &page_solids, &page_terrain }
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static const DemoSection sections[] = {
-    { "Animations", "Plasma, balls, copper bars", animation_pages,
+    { "Animations", "Plasma, balls, a shooter game", animation_pages,
       COUNT(animation_pages), false },
     { "Color, text & images", "Colors, fonts, paintings", color_pages,
       COUNT(color_pages), false },
@@ -164,8 +162,6 @@ static void menu_key(uint8_t hid)
     default:
         if (hid >= KEY_1 && hid <= KEY_9)
             open_section(hid - KEY_1);
-        else if (hid >= KEY_F1 && hid <= KEY_F5)   // temporary: landing-page proposals
-            menu_set_proposal(hid - KEY_F1);
     }
 }
 
