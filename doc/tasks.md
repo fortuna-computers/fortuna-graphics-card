@@ -14,7 +14,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 1.4 Busy pin at about 75% queue fill
 - [ ] 1.5 Resync pin: discard partial command
 - [ ] 1.6 Interrupt pin while events are pending
-- [ ] 1.7 Bytecode dispatcher for all opcodes
+- [x] 1.7 Bytecode dispatcher for all opcodes
 - [x] 1.8 Asynchronous event stream with 0xFF idle bytes
 - [x] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
 - [ ] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
