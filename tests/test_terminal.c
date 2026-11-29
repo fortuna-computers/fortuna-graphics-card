@@ -87,6 +87,8 @@ static void start_terminal(void)
     uart_reply();   // anything left by an earlier test
     CHECK(comm_start_terminal());
     start_vsync = output_vsync_count();
+    terminal_set_bold(TERMINAL_BOLD_BRIGHT);   // the defaults (a test may have changed them)
+    terminal_set_italic(TERMINAL_ITALIC_THIRDS);
 }
 
 // Runs the card for n VSyncs (the test output's frames).

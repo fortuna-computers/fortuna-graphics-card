@@ -1742,6 +1742,147 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Device:Speaker"
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "LS"
+				(at 1.27 5.715 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Value" "Speaker"
+				(at 1.27 3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 -5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at -0.254 -1.27 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Speaker"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "speaker sound"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "Speaker_0_0"
+				(rectangle
+					(start -2.54 1.27)
+					(end 1.016 -3.81)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.016 1.27) (xy 3.556 3.81) (xy 3.556 -6.35) (xy 1.016 -3.81)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "Speaker_1_1"
+				(pin input line
+					(at -5.08 0 0)
+					(length 2.54)
+					(name "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -5.08 -2.54 0)
+					(length 2.54)
+					(name "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Interface_USB:CH334R"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -3973,10 +4114,6 @@
 		(uuid "6472b0e2-0dfa-4dbe-b500-caccf69fbecb")
 	)
 	(no_connect
-		(at 95.25 86.36)
-		(uuid "687f32ae-fbcb-4de6-9d38-e32ec8a4bff5")
-	)
-	(no_connect
 		(at 140.97 86.36)
 		(uuid "6ebaf7d9-25a0-4853-a668-d0fb60146a24")
 	)
@@ -4167,6 +4304,16 @@
 			(type default)
 		)
 		(uuid "2de7cdd9-570b-4bd5-9ec8-4b950694a65f")
+	)
+	(wire
+		(pts
+			(xy 83.82 86.36) (xy 95.25 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "30750d18-b769-4a38-9878-5bba82c548ad")
 	)
 	(wire
 		(pts
@@ -4390,6 +4537,16 @@
 	)
 	(wire
 		(pts
+			(xy 80.01 97.79) (xy 80.01 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "76526643-dbd6-455a-8542-de99bc780120")
+	)
+	(wire
+		(pts
 			(xy 83.82 68.58) (xy 95.25 68.58)
 		)
 		(stroke
@@ -4417,16 +4574,6 @@
 			(type default)
 		)
 		(uuid "82ab16ab-7dac-4ec1-ae60-f0538f3eb0b1")
-	)
-	(wire
-		(pts
-			(xy 83.82 81.28) (xy 95.25 81.28)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "82b444ef-0af1-4b36-9777-5187d8fe4451")
 	)
 	(wire
 		(pts
@@ -4497,6 +4644,26 @@
 			(type default)
 		)
 		(uuid "8980fbe5-f1dd-459d-aee5-8afec12d9c72")
+	)
+	(wire
+		(pts
+			(xy 82.55 81.28) (xy 82.55 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8f5fdf3e-4214-468a-bbfb-2761de7f49a3")
+	)
+	(wire
+		(pts
+			(xy 82.55 81.28) (xy 95.25 81.28)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "909a83ce-866c-4b98-b76c-4230eb22b067")
 	)
 	(wire
 		(pts
@@ -4607,6 +4774,16 @@
 			(type default)
 		)
 		(uuid "aff2d3ed-ef0e-4d04-8b55-91b9a4026d62")
+	)
+	(wire
+		(pts
+			(xy 82.55 95.25) (xy 80.01 95.25)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b3c15e71-b039-4233-af7c-7b2c64f8b89b")
 	)
 	(wire
 		(pts
@@ -4879,6 +5056,16 @@
 		)
 		(uuid "18b01eec-1a5c-4310-a4c1-d0223f3e9836")
 	)
+	(label "BUSY"
+		(at 83.82 86.36 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "20d0fa41-a630-4306-bb33-b5ae2f9024e5")
+	)
 	(label "SCK"
 		(at 67.31 156.21 0)
 		(effects
@@ -5061,7 +5248,7 @@
 		)
 		(uuid "a891b44c-d9e0-40aa-b192-0966b6e9ff5d")
 	)
-	(label "BEEP"
+	(label "BUSY"
 		(at 67.31 163.83 0)
 		(effects
 			(font
@@ -5888,6 +6075,86 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "J2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:Speaker")
+		(at 74.93 95.25 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5bf5bfdd-8a0d-49d5-bf8b-148cb5299ac9")
+		(property "Reference" "LS1"
+			(at 68.834 97.79 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Speaker (Active)"
+			(at 66.294 103.632 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 74.93 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 75.184 96.52 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Speaker"
+			(at 74.93 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "24dd8816-bb45-4be7-b133-66acf3d65c50")
+		)
+		(pin "1"
+			(uuid "86a1d637-e39b-4b21-a193-cabd2e494804")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "LS1")
 					(unit 1)
 				)
 			)
@@ -7223,6 +7490,84 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "#PWR015")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 80.01 99.06 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "f1268bfe-484e-4486-a46b-fd56dc3e44cf")
+		(property "Reference" "#PWR06"
+			(at 80.01 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 80.01 104.14 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 80.01 99.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 80.01 99.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 80.01 99.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "82c92c83-5d23-4210-a421-e0e08e82f5c0")
+		)
+		(instances
+			(project "fortuna-vga"
+				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
+					(reference "#PWR06")
 					(unit 1)
 				)
 			)

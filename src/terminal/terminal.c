@@ -91,7 +91,8 @@ const TerminalSettings terminal_default_settings = {
 };
 
 static Terminal term;
-static TerminalSettings settings = terminal_default_settings;
+static TerminalBold bold_style = TERMINAL_BOLD_BRIGHT;
+static TerminalItalic italic_style = TERMINAL_ITALIC_THIRDS;
 
 // ---- drawing --------------------------------------------------------------
 
