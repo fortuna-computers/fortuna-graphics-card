@@ -31,7 +31,9 @@ static uint8_t held;   // Core 1 only
 static atomic_bool mouse_connected;
 
 // Keyboard, Core 1 only but for the atomics.
-static const KeyLayout *layout = &layout_us;
+static const KeyLayout *_Atomic layout;   // set by Core 0; null = layouts[0]
+static const KeyLayout *dead_layout;      // the layout `dead` was typed on
+static uint16_t dead;                     // dead key waiting for the next key (its mark), or 0
 static uint8_t keys_down[256 / 8];   // bit per HID code
 static uint8_t key_mods;             // LAYOUT_MOD_*: the modifier keys held
 static atomic_uchar locks;           // LAYOUT_LOCK_*
@@ -48,6 +50,7 @@ void input_core_init(Framebuffer *fb)
     for (size_t i = 0; i < sizeof keys_down; i++)
         keys_down[i] = 0;
     key_mods = 0;
+    dead = 0;
     atomic_store(&locks, LAYOUT_LOCK_NUM);
     atomic_store(&keyboard_connected, false);
     if (fb != nullptr)
@@ -97,11 +100,22 @@ uint8_t input_keyboard_leds(void)
     return atomic_load_explicit(&locks, memory_order_relaxed);
 }
 
+void input_set_layout(const KeyLayout *l)
+{
+    atomic_store_explicit(&layout, l, memory_order_release);
+}
+
+static const KeyLayout *current_layout(void)
+{
+    const KeyLayout *l = atomic_load_explicit(&layout, memory_order_acquire);
+    return l != nullptr ? l : layouts[0];
+}
+
 // Protocol modifier bits from the modifier keys held. Right Alt is AltGr on
 // layouts that have one, and then not Alt.
 static uint8_t modifiers(void)
 {
-    uint8_t alt = LAYOUT_MOD_LALT | (layout->has_altgr ? 0 : LAYOUT_MOD_RALT);
+    uint8_t alt = LAYOUT_MOD_LALT | (current_layout()->has_altgr ? 0 : LAYOUT_MOD_RALT);
     return (uint8_t)((key_mods & (LAYOUT_MOD_LSHIFT | LAYOUT_MOD_RSHIFT) ? INPUT_MOD_SHIFT : 0)
                      | (key_mods & (LAYOUT_MOD_LCTRL | LAYOUT_MOD_RCTRL) ? INPUT_MOD_CTRL : 0)
                      | (key_mods & alt ? INPUT_MOD_ALT : 0)
@@ -123,6 +137,37 @@ static void toggle_lock(uint8_t hid)
         atomic_fetch_xor_explicit(&locks, lock, memory_order_relaxed);
 }
 
+static bool is_modifier_or_lock(uint8_t hid)
+{
+    return (hid >= FIRST_MODIFIER_KEY && hid <= LAST_MODIFIER_KEY) || hid == KEY_CAPS_LOCK
+           || hid == KEY_NUM_LOCK || hid == KEY_SCROLL_LOCK;
+}
+
+// The character a key press gives, dead keys applied: a dead key gives none
+// and waits; the next key gives what the two compose to, or its own
+// character when they don't (the accent is dropped, as XKB does; a second
+// dead key waits in its place). Modifier and lock keys leave a waiting dead
+// key alone; Ctrl or Alt held drops it.
+static uint16_t press_char(uint8_t hid, uint16_t ch)
+{
+    if (is_modifier_or_lock(hid))
+        return ch;
+    uint16_t waiting = dead;
+    dead = 0;
+    if (modifiers() & (INPUT_MOD_CTRL | INPUT_MOD_ALT))
+        return layout_is_dead(ch) ? 0 : ch;
+    if (waiting != 0 && ch != 0) {
+        uint16_t composed = layout_compose(waiting, ch);
+        if (composed != 0)
+            return composed;
+    }
+    if (layout_is_dead(ch)) {
+        dead = ch;
+        return 0;
+    }
+    return ch;
+}
+
 void input_key(uint8_t hid, bool pressed)
 {
     if (hid < FIRST_KEY || key_is_down(hid) == pressed)
@@ -132,12 +177,18 @@ void input_key(uint8_t hid, bool pressed)
         key_mods ^= (uint8_t)(1u << (hid - FIRST_MODIFIER_KEY));
     if (pressed)
         toggle_lock(hid);
+    const KeyLayout *l = current_layout();
+    if (l != dead_layout) {   // a new layout: a dead key typed on the old one is dropped
+        dead_layout = l;
+        dead = 0;
+    }
+    uint16_t ch = layout_char(l, hid, key_mods, input_keyboard_leds());
     push((InputEvent){
         .type = INPUT_KEY,
         .pressed = pressed,
         .modifiers = modifiers(),
         .hid = hid,
-        .ch = layout_char(layout, hid, key_mods, input_keyboard_leds()),
+        .ch = pressed ? press_char(hid, ch) : layout_is_dead(ch) ? 0 : ch,
     });
 }
 

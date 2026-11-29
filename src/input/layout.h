@@ -1,9 +1,17 @@
 // Keyboard layouts: the character a key gives, by USB HID key code, at four
-// levels (normal, Shift, AltGr, Shift+AltGr). Tables are plain data in flash;
-// US is written by hand (layout_us.c), the others will come from the XKB
-// converter (tasks 2.7, 12.3) in this same shape. Dead keys come with 2.7.
+// levels (normal, Shift, AltGr, Shift+AltGr). Tables are plain data in flash,
+// generated from Linux XKB layouts by tools/xkb-convert (`make layouts`) into
+// src/input/layouts/.
+//
+// Dead keys: a dead key's character is the combining mark of its accent
+// (dead_acute = U+0301), which no real key types. What a mark followed by
+// another character gives comes from one table shared by all layouts, taken
+// from the XKB Compose file.
 #pragma once
 
+#include "input/layouts/layout_count.h"   // LAYOUT_COUNT, written by xkb-convert
+
+#include <stddef.h>
 #include <stdint.h>
 
 #define LAYOUT_KEYS 0x88   // HID 0x00-0x87 (0x87 = ABNT2's /? key)
@@ -12,7 +20,8 @@
 typedef enum : uint8_t {
     KEY_PLAIN,    // Caps Lock and Num Lock don't apply
     KEY_ALPHA,    // Caps Lock acts as Shift
-    KEY_KEYPAD,   // Num Lock on acts as Shift (digits); Shift then undoes it
+    KEY_SEMIALPHA,   // Caps Lock acts as Shift, but not with AltGr
+    KEY_KEYPAD,   // level 1 with Num Lock on and Shift up, else 0; AltGr doesn't apply
 } KeyKind;
 
 typedef struct {
@@ -41,8 +50,32 @@ enum {
     LAYOUT_LOCK_SCROLL = 1 << 2,
 };
 
-extern const KeyLayout layout_us;
+// One dead-key composition: mark, then base, gives result.
+typedef struct {
+    uint16_t mark, base, result;
+} LayoutCompose;
+
+// Built-in layouts, US first (the default).
+extern const KeyLayout *const layouts[LAYOUT_COUNT];
+
+// Sorted by mark, then base (layout_compose searches it).
+extern const LayoutCompose layout_compose_table[];
+extern const size_t layout_compose_count;
+
+// True for the characters dead keys give: the combining diacritical marks.
+static inline bool layout_is_dead(uint16_t ch)
+{
+    return ch >= 0x0300 && ch <= 0x036F;
+}
+
+// What dead key `mark` followed by `base` gives, or 0 when they don't
+// combine. base may be a mark too (the same dead key twice gives the
+// spacing accent).
+uint16_t layout_compose(uint16_t mark, uint16_t base);
 
 // Character key `hid` gives with modifiers `mods` (LAYOUT_MOD_*) held and
 // locks `locks` (LAYOUT_LOCK_*) on, or 0. Ctrl, Alt and Super don't change it.
+// The kinds follow XKB's key types (FOUR_LEVEL_ALPHABETIC, _SEMIALPHABETIC,
+// KEYPAD); xkb-convert
+// reports every key where an XKB layout differs from it.
 uint16_t layout_char(const KeyLayout *l, uint8_t hid, uint8_t mods, uint8_t locks);

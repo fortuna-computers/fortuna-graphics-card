@@ -1,7 +1,7 @@
 // Shared heart of the input module. Platform code (Core 1) feeds raw device
 // reports in; the core moves the pointer (kept on screen, one pixel per
 // mouse unit, no acceleration), tracks the keyboard's modifiers and lock
-// keys, translates keys with the layout (US for now), turns it all into
+// keys, translates keys with the layout (dead keys included), turns it all into
 // events and queues them for Core 0, which sends them to the host
 // (comm/input_events.c).
 //
@@ -10,6 +10,7 @@
 #pragma once
 
 #include "framebuffer/framebuffer.h"
+#include "input/layout.h"
 
 #include <stdint.h>
 
@@ -74,7 +75,10 @@ void input_keyboard_connected(bool connected);
 
 // One key went down or up (USB HID key code; the modifiers 0xE0-0xE7 too).
 // Queues a key event with the character the layout gives (Ctrl, Alt and
-// Super don't change it). Caps, Num and Scroll Lock toggle on press. A press
+// Super don't change it). Dead keys: a dead key's press gives no character;
+// the next key's press gives the composed one (dead key + Space or the dead
+// key twice: the accent itself), or just its own when the two don't compose.
+// Releases give the layout's character, never a composed one. Caps, Num and Scroll Lock toggle on press. A press
 // of a key already down, or a release of one that isn't, is ignored: no key
 // repeat here (the terminal does that). Codes 0-3 (no key, HID errors) are
 // ignored.
@@ -85,6 +89,11 @@ void input_key(uint8_t hid, bool pressed);
 uint8_t input_keyboard_leds(void);
 
 // ---- Core 0 ------------------------------------------------------------
+
+// The layout keys are translated with from now on (one of layouts[]); a
+// dead key still waiting is dropped. Until the first call: layouts[0], US.
+// Not reset by input_core_init.
+void input_set_layout(const KeyLayout *l);
 
 // Takes the oldest queued event; false when there is none.
 bool input_next_event(InputEvent *ev);

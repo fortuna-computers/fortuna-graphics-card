@@ -1,6 +1,7 @@
 #include "setup.h"
 
 #include "fonts/fonts.h"
+#include "input/layout.h"
 #include "output/output.h"
 
 #include <stdio.h>
@@ -93,6 +94,12 @@ static const char *resolution_name(int i, char *buf, size_t size)
     return output_resolutions() & (1u << i) ? resolution_names[i] : nullptr;
 }
 
+static const char *layout_name(int i, char *buf, size_t size)
+{
+    (void)buf, (void)size;
+    return layouts[i]->name;
+}
+
 static const char *baud_name(int i, char *buf, size_t size)
 {
     snprintf(buf, size, "%lu", (unsigned long)speeds[i]);
@@ -125,6 +132,7 @@ FIELD(get_bell, set_bell, bell, TerminalBell)
 FIELD(get_fg, set_fg, fg, uint8_t)
 FIELD(get_bg, set_bg, bg, uint8_t)
 FIELD(get_gray, set_gray, gray, uint8_t)
+FIELD(get_layout, set_layout, layout, uint8_t)
 
 static int get_baud(const TerminalSettings *s)
 {
@@ -140,6 +148,7 @@ static const Item items[] = {
     { "Font", FONT_BUILTIN_SLOTS, get_font, set_font, font_name },
     { "Resolution", FB_RES_COUNT, get_resolution, set_resolution, resolution_name },
     { "UART speed", sizeof speeds / sizeof speeds[0], get_baud, set_baud, baud_name },
+    { "Keyboard", LAYOUT_COUNT, get_layout, set_layout, layout_name },
     { "Cursor shape", 3, get_cursor, set_cursor, cursor_name },
     { "Cursor blink", 2, get_blink, set_blink, blink_name },
     { "Bold", 3, get_bold, set_bold, bold_name },
@@ -220,7 +229,7 @@ static void put_inner(const Box *box, int row, const char *inner, uint8_t fg, ui
     int w = box->font->width;
     put_row(box, row, "│", BOX_FG, BOX_BG);
     char padded[BOX_COLS];
-    snprintf(padded, sizeof padded, "%-*s", BOX_COLS - 2, inner);
+    snprintf(padded, sizeof padded, "%-*.*s", BOX_COLS - 2, BOX_COLS - 2, inner);
     font_draw_text(box->fb, (int16_t)(box->x + w), (int16_t)(box->y + row * box->font->height),
                    box->font, fg, bg, padded, strlen(padded));
     font_draw_text(box->fb, (int16_t)(box->x + (BOX_COLS - 1) * w),
@@ -250,7 +259,7 @@ static void put_border(const Box *box, int row, const char *left, const char *ri
 
 void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalSettings *settings)
 {
-    enum { ROWS = ITEM_COUNT + 4 };   // borders, a blank row and the help row
+    enum { ROWS = ITEM_COUNT + 3 };   // borders and the help row
     static_assert((int)ROWS == (int)SETUP_ROWS);
     Box box = { .fb = fb, .font = font, .x = x, .y = y };
     put_border(&box, 0, "┌", "┐", " Fortuna setup ");
@@ -265,7 +274,6 @@ void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalS
         bool on = i == picked;
         put_inner(&box, 1 + i, inner, on ? PICKED_FG : BOX_FG, on ? PICKED_BG : BOX_BG);
     }
-    put_inner(&box, ROWS - 3, "", BOX_FG, BOX_BG);
     // The help row has arrows (3 bytes each in UTF-8): padded by hand.
     put_row(&box, ROWS - 2, "│ ↕ choose  ↔ change  Esc done  │", BOX_FG, BOX_BG);
     put_border(&box, ROWS - 1, "└", "┘", "");

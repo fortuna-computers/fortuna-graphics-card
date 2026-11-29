@@ -1,6 +1,6 @@
-// Keyboard round (tasks 2.1, 2.3, 2.4, parts of 2.7 and 2.8) on the test
-// emulator: the US layout and the lock keys (layout.h), the input core's
-// keyboard (modifiers, key events, hot-plug, LEDs), and the protocol side
+// Keyboard (tasks 2.1, 2.3, 2.4, 2.7 and 2.8) on the test emulator: the
+// layouts, lock keys and dead keys (layout.h), the input core's keyboard
+// (modifiers, key events, dead keys, hot-plug, LEDs), and the protocol side
 // (key events on the wire, the client's parser, the info query's keyboard
 // bit).
 #include "check.h"
@@ -46,7 +46,7 @@ enum {
 
 static uint16_t us(uint8_t hid, uint8_t mods, uint8_t locks)
 {
-    return layout_char(&layout_us, hid, mods, locks);
+    return layout_char(layouts[0], hid, mods, locks);
 }
 
 static void test_us_layout(void)
@@ -69,7 +69,8 @@ static void test_us_layout(void)
     CHECK(us(KEY_ENTER, 0, 0) == '\r');
     CHECK(us(KEY_ESCAPE, 0, 0) == 0x1B);
     CHECK(us(KEY_BACKSPACE, 0, 0) == '\b');
-    CHECK(us(KEY_TAB, LAYOUT_MOD_LSHIFT, 0) == '\t');
+    CHECK(us(KEY_TAB, 0, 0) == '\t');
+    CHECK(us(KEY_TAB, LAYOUT_MOD_LSHIFT, 0) == 0);   // XKB's ISO_Left_Tab: no character
     CHECK(us(KEY_DELETE, 0, 0) == 0x7F);
     CHECK(us(KEY_F1, 0, 0) == 0);
     CHECK(us(KEY_UP, LAYOUT_MOD_LSHIFT, 0) == 0);
@@ -91,18 +92,97 @@ static void test_caps_lock(void)
 
 static void test_num_lock(void)
 {
-    // Num Lock on: digits; off: navigation (no character) but Delete.
+    // Num Lock on: digits; off: navigation (no character), as XKB.
     CHECK(us(KEY_KP_1, 0, LAYOUT_LOCK_NUM) == '1');
     CHECK(us(KEY_KP_0, 0, LAYOUT_LOCK_NUM) == '0');
     CHECK(us(KEY_KP_DOT, 0, LAYOUT_LOCK_NUM) == '.');
     CHECK(us(KEY_KP_1, 0, 0) == 0);
-    CHECK(us(KEY_KP_DOT, 0, 0) == 0x7F);
-    // Shift undoes Num Lock, and brings the digits back with it off.
+    CHECK(us(KEY_KP_DOT, 0, 0) == 0);
+    // Shift undoes Num Lock, but doesn't bring the digits back with it off.
     CHECK(us(KEY_KP_1, LAYOUT_MOD_LSHIFT, LAYOUT_LOCK_NUM) == 0);
-    CHECK(us(KEY_KP_1, LAYOUT_MOD_LSHIFT, 0) == '1');
+    CHECK(us(KEY_KP_1, LAYOUT_MOD_LSHIFT, 0) == 0);
     // The operators ignore it; Caps Lock leaves the keypad alone.
     CHECK(us(KEY_KP_SLASH, 0, 0) == '/' && us(KEY_KP_SLASH, 0, LAYOUT_LOCK_NUM) == '/');
     CHECK(us(KEY_KP_1, 0, LAYOUT_LOCK_CAPS) == 0);
+}
+
+static const KeyLayout *layout_named(const char *name)
+{
+    for (int i = 0; i < LAYOUT_COUNT; i++)
+        if (strcmp(layouts[i]->name, name) == 0)
+            return layouts[i];
+    CHECK(!"no such layout");
+    return layouts[0];
+}
+
+static uint16_t ch(const char *layout, uint8_t hid, uint8_t mods, uint8_t locks)
+{
+    return layout_char(layout_named(layout), hid, mods, locks);
+}
+
+enum {
+    SHIFT = LAYOUT_MOD_LSHIFT,
+    ALTGR = LAYOUT_MOD_RALT,
+    CAPS = LAYOUT_LOCK_CAPS,
+    KEY_Q = 0x14,
+    KEY_E = 0x08,
+    KEY_Y = 0x1C,
+    KEY_Z = 0x1D,
+    KEY_2 = 0x1F,
+    KEY_3 = 0x20,
+    KEY_LBRACKET = 0x2F,
+    KEY_SEMICOLON = 0x33,
+    KEY_QUOTE = 0x34,
+    KEY_INTL_RO = 0x87,   // ABNT2's /? key
+};
+
+// The built-in layouts, as XKB has them: spot checks of what makes each one.
+static void test_layouts(void)
+{
+    CHECK(LAYOUT_COUNT == 9 && strcmp(layouts[0]->name, "US") == 0);   // US is the default
+    for (int i = 0; i < LAYOUT_COUNT; i++)
+        CHECK(layouts[i]->name != nullptr && strlen(layouts[i]->name) <= 14);   // fits the menu
+    CHECK(!layout_named("US")->has_altgr && layout_named("German")->has_altgr);
+
+    CHECK(ch("ABNT2", KEY_SEMICOLON, 0, 0) == 0xE7);              // ç
+    CHECK(ch("ABNT2", KEY_SEMICOLON, 0, CAPS) == 0xC7);           // Ç
+    CHECK(ch("ABNT2", KEY_INTL_RO, 0, 0) == '/' && ch("ABNT2", KEY_INTL_RO, SHIFT, 0) == '?');
+    CHECK(ch("ABNT2", KEY_LBRACKET, 0, 0) == 0x0301);             // dead acute
+    CHECK(ch("ABNT2", KEY_KP_DOT, 0, LAYOUT_LOCK_NUM) == ',');    // decimal comma
+    CHECK(ch("German", KEY_Y, 0, 0) == 'z' && ch("German", KEY_Z, 0, 0) == 'y');
+    CHECK(ch("German", KEY_Q, ALTGR, 0) == '@');
+    CHECK(ch("German", KEY_E, ALTGR, 0) == 0x20AC);               // €
+    CHECK(ch("German", KEY_E, ALTGR, CAPS) == 0x20AC);            // Caps leaves € alone
+    CHECK(ch("French", KEY_Q, 0, 0) == 'a' && ch("French", KEY_2, 0, 0) == 0xE9);   // é
+    CHECK(ch("UK", KEY_3, SHIFT, 0) == 0xA3);                     // £
+    CHECK(ch("US Intl", KEY_QUOTE, 0, 0) == 0x0301);              // dead acute
+    CHECK(ch("US Intl", KEY_E, ALTGR, 0) == 0xE9);                // AltGr+e = é
+    CHECK(ch("US Intl", KEY_E, ALTGR, CAPS) == 0xC9);             // Caps acts on AltGr: É
+    CHECK(ch("US Intl", KEY_E, ALTGR | SHIFT, CAPS) == 0xE9);
+}
+
+// The dead-key table: sorted (layout_compose searches it), and composing.
+static void test_compose(void)
+{
+    for (size_t i = 1; i < layout_compose_count; i++) {
+        const LayoutCompose *a = &layout_compose_table[i - 1], *b = &layout_compose_table[i];
+        CHECK(a->mark < b->mark || (a->mark == b->mark && a->base < b->base));
+    }
+    for (size_t i = 0; i < layout_compose_count; i++)
+        CHECK(layout_is_dead(layout_compose_table[i].mark) && layout_compose_table[i].result != 0);
+    CHECK(layout_compose(0x0301, 'a') == 0xE1);     // á
+    CHECK(layout_compose(0x0301, 'E') == 0xC9);     // É
+    CHECK(layout_compose(0x0303, 'a') == 0xE3);     // ã
+    CHECK(layout_compose(0x0303, 'N') == 0xD1);     // Ñ
+    CHECK(layout_compose(0x0302, 'o') == 0xF4);     // ô
+    CHECK(layout_compose(0x0300, 'a') == 0xE0);     // à
+    CHECK(layout_compose(0x0308, 'u') == 0xFC);     // ü
+    CHECK(layout_compose(0x0301, ' ') == '\'');    // the en_US Compose file: ' + space = '
+    CHECK(layout_compose(0x0301, 0x0301) == 0xB4);  // twice: ´
+    CHECK(layout_compose(0x0303, ' ') == '~');
+    CHECK(layout_compose(0x0301, 'x') == 0);
+    CHECK(layout_compose(0x0301, 0) == 0);
+    CHECK(layout_compose('a', 'a') == 0);
 }
 
 // ---- Input core ------------------------------------------------------------
@@ -174,6 +254,135 @@ static void test_key_events(void)
     input_key(KEY_LALT, true);
     input_key(KEY_RALT, false);
     CHECK(drain(ev, 8) == 2 && ev[1].modifiers == (INPUT_MOD_ALT | INPUT_MOD_SUPER));
+}
+
+// ABNT2's dead keys through the input core: ´ (0x2F), ~ (0x34; Shift: ^).
+static void test_dead_keys(void)
+{
+    enum { ACUTE = 0x2F, TILDE = 0x34 };
+    start_input();
+    input_set_layout(layout_named("ABNT2"));
+    InputEvent ev[16];
+
+    // The dead key gives no character, press or release; the next press gives
+    // the composed one; its release the plain one.
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(KEY_A, true);
+    input_key(KEY_A, false);
+    CHECK(drain(ev, 16) == 4);
+    CHECK(is_key(&ev[0], ACUTE, true, 0, 0) && is_key(&ev[1], ACUTE, false, 0, 0));
+    CHECK(is_key(&ev[2], KEY_A, true, 0xE1, 0));
+    CHECK(is_key(&ev[3], KEY_A, false, 'a', 0));
+
+    // Shift held between: still waiting, and the base is shifted (Ã).
+    input_key(TILDE, true);
+    input_key(KEY_LSHIFT, true);
+    input_key(KEY_A, true);
+    input_key(KEY_LSHIFT, false);
+    CHECK(drain(ev, 16) == 4 && is_key(&ev[2], KEY_A, true, 0xC3, INPUT_MOD_SHIFT));
+
+    // Caps Lock between: still waiting.
+    input_key(KEY_A, false);
+    input_key(TILDE, false);
+    input_key(ACUTE, true);
+    input_key(KEY_CAPS_LOCK, true);
+    input_key(KEY_CAPS_LOCK, false);
+    input_key(KEY_E, true);
+    CHECK(drain(ev, 16) == 6 && is_key(&ev[5], KEY_E, true, 0xC9, 0));   // É (Caps)
+    input_key(KEY_E, false);
+    input_key(ACUTE, false);
+    input_key(KEY_CAPS_LOCK, true);
+    input_key(KEY_CAPS_LOCK, false);
+    drain(ev, 16);
+
+    drain(ev, 16);
+    // Space or the dead key twice: the accent itself.
+    input_key(TILDE, true);
+    input_key(TILDE, false);
+    input_key(0x2C, true);
+    CHECK(drain(ev, 16) == 3 && is_key(&ev[2], 0x2C, true, '~', 0));
+    input_key(0x2C, false);
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(ACUTE, true);
+    CHECK(drain(ev, 16) == 4 && is_key(&ev[3], ACUTE, true, 0xB4, 0));
+    input_key(ACUTE, false);
+
+    drain(ev, 16);
+    // A key that doesn't compose: its own character, the accent dropped.
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(KEY_1, true);
+    input_key(KEY_1, false);
+    input_key(KEY_A, true);
+    CHECK(drain(ev, 16) == 5 && is_key(&ev[2], KEY_1, true, '1', 0));
+    CHECK(is_key(&ev[4], KEY_A, true, 'a', 0));
+    input_key(KEY_A, false);
+
+    drain(ev, 16);
+    // A second dead key that doesn't compose with the first waits instead.
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(TILDE, true);
+    input_key(TILDE, false);
+    input_key(KEY_A, true);
+    CHECK(drain(ev, 16) == 5 && is_key(&ev[2], TILDE, true, 0, 0));
+    CHECK(is_key(&ev[4], KEY_A, true, 0xE3, 0));   // ã
+    input_key(KEY_A, false);
+
+    drain(ev, 16);
+    // A key with no character (an arrow) drops it.
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(KEY_UP, true);
+    input_key(KEY_UP, false);
+    input_key(KEY_A, true);
+    CHECK(drain(ev, 16) == 5 && is_key(&ev[4], KEY_A, true, 'a', 0));
+    input_key(KEY_A, false);
+
+    drain(ev, 16);
+    // Ctrl held: no dead key, no composing.
+    input_key(KEY_LCTRL, true);
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_key(KEY_LCTRL, false);
+    input_key(KEY_A, true);
+    CHECK(drain(ev, 16) == 5 && is_key(&ev[1], ACUTE, true, 0, INPUT_MOD_CTRL));
+    CHECK(is_key(&ev[4], KEY_A, true, 'a', 0));
+    input_key(KEY_A, false);
+
+    drain(ev, 16);
+    // A new layout drops a waiting dead key.
+    input_key(ACUTE, true);
+    input_key(ACUTE, false);
+    input_set_layout(layout_named("Portuguese"));
+    input_key(KEY_A, true);
+    CHECK(drain(ev, 16) == 3 && is_key(&ev[2], KEY_A, true, 'a', 0));
+    input_key(KEY_A, false);
+
+    input_set_layout(layouts[0]);
+    drain(ev, 16);
+}
+
+// AltGr: Right Alt on layouts that have it, not an Alt modifier there.
+static void test_altgr(void)
+{
+    start_input();
+    input_set_layout(layout_named("German"));
+    InputEvent ev[8];
+    input_key(KEY_RALT, true);
+    input_key(KEY_Q, true);
+    CHECK(drain(ev, 8) == 2 && is_key(&ev[1], KEY_Q, true, '@', 0));
+    input_key(KEY_Q, false);
+    input_key(KEY_RALT, false);
+    input_key(KEY_LALT, true);
+    input_key(KEY_Q, true);   // Left Alt is Alt, not AltGr
+    CHECK(drain(ev, 8) == 4 && is_key(&ev[3], KEY_Q, true, 'q', INPUT_MOD_ALT));
+    input_key(KEY_Q, false);
+    input_key(KEY_LALT, false);
+    input_set_layout(layouts[0]);
+    drain(ev, 8);
 }
 
 static void test_no_repeat_or_stray_keys(void)
@@ -315,8 +524,7 @@ static void test_key_events_on_the_wire(void)
     CHECK(ev[3].type == FC_EV_KEYBOARD && !ev[3].pressed && ev[3].modifiers == 0);
 }
 
-// Characters beyond ASCII can't come from the US layout yet, so the parser
-// gets them by hand: 2, 3 and 4 UTF-8 bytes, fed one at a time with idle
+// The parser gets characters beyond ASCII by hand: 2, 3 and 4 UTF-8 bytes, fed one at a time with idle
 // bytes in between, and a stray continuation byte.
 static void test_parser_utf8(void)
 {
@@ -367,7 +575,11 @@ int main(void)
     test_us_layout();
     test_caps_lock();
     test_num_lock();
+    test_layouts();
+    test_compose();
     test_key_events();
+    test_dead_keys();
+    test_altgr();
     test_no_repeat_or_stray_keys();
     test_lock_keys();
     test_keyboard_hot_plug();

@@ -86,6 +86,7 @@ const TerminalSettings terminal_default_settings = {
     .fg = TERM_WHITE,
     .bg = TERM_BLACK,
     .gray = TERM_SKY_BLUE,
+    .layout = 0,
 };
 
 static Terminal term;
@@ -557,6 +558,7 @@ static TerminalSettings checked(const TerminalSettings *in)
     CHECK_FIELD(s.fg < 16, fg)
     CHECK_FIELD(s.bg < 16, bg)
     CHECK_FIELD(s.gray < 16, gray)
+    CHECK_FIELD(s.layout < LAYOUT_COUNT, layout)
 #undef CHECK_FIELD
     return s;
 }
@@ -594,6 +596,7 @@ void terminal_set_settings(const TerminalSettings *in)
 {
     TerminalSettings s = checked(in);
     TerminalSettings old = settings;
+    input_set_layout(layouts[s.layout]);
     if (s.baud != old.baud && !comm_uart_set_baud(s.baud)) {
         fprintf(stderr, "terminal: UART speed %lu refused, keeping %lu\n", (unsigned long)s.baud,
                 (unsigned long)old.baud);

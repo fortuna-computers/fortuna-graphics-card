@@ -786,8 +786,8 @@ static void test_mouse_motion(void)
 // ---- setup menu (task 9.10) and resize (task 9.9) -------------------------
 
 enum {
-    ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
-    ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY,
+    ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_KEYBOARD, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
+    ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY, ITEM_COUNT
 };
 
 static const char *open_setup(void)
@@ -863,7 +863,7 @@ static void test_setup_live_changes(void)
     CHECK(count_in_cell(0, 5, 4) > 0 && count_in_cell(0, 5, 5) == 0);
 
     // A setting that doesn't show (the bell) draws only the box.
-    for (int i = ITEM_LIGHT_GRAY; i != ITEM_BELL; i = (i + 10) % 11)
+    for (int i = ITEM_LIGHT_GRAY; i != ITEM_BELL; i = (i + ITEM_COUNT - 1) % ITEM_COUNT)
         press(KEY_UP);
     before = card.pixels_drawn;
     press(KEY_RIGHT);
@@ -957,6 +957,31 @@ static void test_setup_cursor_and_bell(void)
     CHECK(fb_get_pixel(&card, 0, 0) == 0);    // no flash
 }
 
+// The keyboard layout applies at once, also to a dead key typed in the
+// terminal: ABNT2's ´ key, then a, sends á in UTF-8.
+static void test_setup_keyboard_layout(void)
+{
+    enum { ABNT2_C_CEDILLA = 0x33, ABNT2_ACUTE = 0x2F };
+    start_terminal();
+    input_keyboard_connected(true);
+    open_setup();
+    change_item(ITEM_KEYBOARD, KEY_RIGHT, 2);   // US -> US Intl -> ABNT2
+    CHECK(terminal_settings()->layout == 2);
+    CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
+    CHECK(strcmp(press(ABNT2_C_CEDILLA), "\u00e7") == 0);
+    CHECK(strcmp(press(ABNT2_ACUTE), "") == 0);
+    CHECK(strcmp(press(KEY_A), "\u00e1") == 0);
+    CHECK(strcmp(press_with(KEY_LSHIFT, ABNT2_ACUTE), "") == 0);   // ` dead grave
+    CHECK(strcmp(press(KEY_A), "\u00e0") == 0);
+
+    open_setup();
+    change_item(ITEM_KEYBOARD, KEY_LEFT, 3);    // wraps: ABNT2 -> US Intl -> US -> Portuguese
+    press(KEY_ESCAPE);
+    CHECK(terminal_settings()->layout == LAYOUT_COUNT - 1);
+    terminal_set_settings(&terminal_default_settings);
+    CHECK(strcmp(press(ABNT2_C_CEDILLA), ";") == 0);   // back to US
+}
+
 // Settings from outside the menu (task 4 will load them) are checked.
 static void test_settings_checked(void)
 {
@@ -968,10 +993,11 @@ static void test_settings_checked(void)
     s.baud = 12345;
     s.fg = 16;
     s.bold = TERMINAL_BOLD_BRIGHT;
+    s.layout = LAYOUT_COUNT;
     terminal_set_settings(&s);
     const TerminalSettings *now = terminal_settings();
     CHECK(now->font == 0 && now->resolution == FB_RES_640X480 && now->baud == 115200);
-    CHECK(now->fg == 15 && now->bold == TERMINAL_BOLD_BRIGHT);
+    CHECK(now->fg == 15 && now->bold == TERMINAL_BOLD_BRIGHT && now->layout == 0);
     CHECK(strcmp(uart_reply(), "") == 0);
 }
 
@@ -1039,6 +1065,7 @@ int main(void)
     test_setup_resize();
     test_setup_uart_speed();
     test_setup_cursor_and_bell();
+    test_setup_keyboard_layout();
     test_settings_checked();
     fb_free(&card);
     return check_exit_code();

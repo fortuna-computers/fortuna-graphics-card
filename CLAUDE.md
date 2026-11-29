@@ -73,6 +73,7 @@ make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
 make skeleton # run the skeleton host program against the running emulator (TCP)
 make shell    # fortuna-term: a shell on the running emulator's terminal (UART on TCP 5551)
+make layouts  # regenerate the keyboard layouts (src/input/layouts/) with xkb-convert (needs libxkbcommon)
 make host     # client library + host tools only (build/host), e.g. on the bench Pi
 ```
 

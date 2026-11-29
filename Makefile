@@ -17,6 +17,9 @@
 #                     (second terminal; HOST_ARGS="--tcp otherhost:5550")
 #   make fonts        regenerate the built-in fonts (src/fonts/builtin/*.c)
 #                     from the sheets in data/fonts/ (look at the diff)
+#   make layouts      regenerate the keyboard layouts (src/input/layouts/*.c)
+#                     from the system's XKB data (needs libxkbcommon; look
+#                     at the diff)
 #   make bear         write compile_commands.json (for clangd) in the root
 #   make clean        remove build/pc, build/wasm and build/host
 #
@@ -52,7 +55,7 @@ WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
 
-.PHONY: all help test update-refs run skeleton shell pico-shell wasm serve host spi bear clean fonts \
+.PHONY: all help test update-refs run skeleton shell pico-shell wasm serve host spi bear clean fonts layouts \
         pico check flash log uart size reset pico-clean pico-distclean
 
 all:
@@ -80,6 +83,15 @@ fonts:
 	  $(PC_DIR)/tools/fvf-convert --c $$f data/fonts/$$f.png data/fonts/$$f.txt \
 	    src/fonts/builtin/$$f.c || exit 1; \
 	done
+
+# LABEL=XKB layout(variant), the first is the default. The labels show in
+# the setup menu (14 columns at most).
+BUILTIN_LAYOUTS = US=us "US Intl=us(intl)" ABNT2=br UK=gb German=de French=fr \
+                  Spanish=es Italian=it Portuguese=pt
+layouts:
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	cmake --build $(PC_DIR) --target xkb-convert
+	$(PC_DIR)/tools/xkb-convert src/input/layouts $(BUILTIN_LAYOUTS)
 
 HOST_ARGS = --tcp localhost:5550
 skeleton: all

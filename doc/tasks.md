@@ -30,7 +30,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 2.4 Keyboard LEDs
 - [x] 2.5 Key repeat (terminal mode only)
 - [x] 2.6 Mouse pointer movement, kept on screen
-- [ ] 2.7 Keyboard layout tables and dead keys
+- [x] 2.7 Keyboard layout tables and dead keys
 - [x] 2.8 SDL3 input in the visual emulator; emulated input in the test emulator
 
 ### 3. Output — [requirements](modules/output.md)
@@ -121,7 +121,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 - [x] 12.1 Image converter
 - [x] 12.2 Font converter
-- [ ] 12.3 Keyboard layout converter
+- [x] 12.3 Keyboard layout converter
 - [x] 12.4 Terminal sharing tool
 - [x] 12.5 Test host (`tools/fortuna-host`)
 

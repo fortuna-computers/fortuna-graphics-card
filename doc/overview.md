@@ -79,7 +79,7 @@ C code that builds the SPI commands so the host never handles raw bytes (e.g. a 
 - **Image converter** (`fvb-convert`, `build/pc/tools/`): converts PNG, JPG or BMP to FVB. Without options every pixel must be a card color (draw with `tools/fvb-convert/fortuna.pal`, a JASC-PAL palette for GrafX2); `--dither=fs` or `--dither=ordered` map other colors. Transparency from alpha (`--transparent N` or the PNG color key); raw or RLE, whichever is smaller.
 - **Font converter**: converts a font drawn in PNG to FVF.
 - **Test host** (`tools/fortuna-host`, the skeleton): simple application that simulates the host and connects to the emulator; uses the client library, testing both at once.
-- **Keyboard layout converter**: reads Linux XKB layouts (xkeyboard-config) through libxkbcommon and generates the compact layout tables built into the firmware.
+- **Keyboard layout converter** (`xkb-convert`, `make layouts`): reads Linux XKB layouts (xkeyboard-config) and the Compose file through libxkbcommon and generates the layout and dead-key tables built into the firmware (`src/input/layouts/`, checked in). Built only where libxkbcommon is installed.
 - **Terminal sharing tool**: connects a pseudo-terminal on the PC to the serial port. It reads everything coming from the card, strips size reports (`ESC [ 8 ; rows ; cols t`) from the stream and applies them to the pseudo-terminal, so the kernel sends SIGWINCH to the running program, as in xterm. It also queries the size on startup.
 
 ## Open points

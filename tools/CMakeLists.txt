@@ -61,3 +61,25 @@ if (TARGET fortuna_fvf)
     target_link_libraries(fvf-convert PRIVATE fvf_convert stb_image_converter)
     fortuna_warnings(fvf-convert)
 endif ()
+
+# xkb-convert: Linux XKB layouts to the built-in layout tables (task 12.3).
+# Only built where libxkbcommon is installed; its output is checked in
+# (src/input/layouts/), so no other build needs it.
+if (TARGET fortuna_input AND NOT EMSCRIPTEN)
+    find_package(PkgConfig QUIET)
+    if (PkgConfig_FOUND)
+        pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon>=1.6)
+    endif ()
+    if (XKBCOMMON_FOUND)
+        add_executable(xkb-convert
+            xkb-convert/main.c
+            xkb-convert/xkb_layout.c
+            xkb-convert/compose.c
+            ${CMAKE_SOURCE_DIR}/src/input/layout.c)
+        target_include_directories(xkb-convert PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(xkb-convert PRIVATE PkgConfig::XKBCOMMON)
+        fortuna_warnings(xkb-convert)
+    else ()
+        message(STATUS "libxkbcommon not found: xkb-convert not built")
+    endif ()
+endif ()
