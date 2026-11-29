@@ -60,9 +60,8 @@ extern const DemoPage page_american_gothic;
 extern const DemoPage page_solids;
 extern const DemoPage page_terrain;
 
-// GUI: one desktop in two looks
-extern const DemoPage page_gui_classic;
-extern const DemoPage page_gui_flat;
+// GUI
+extern const DemoPage page_gui;
 
 // ---- API reference (api_index.c) ---------------------------------------------
 

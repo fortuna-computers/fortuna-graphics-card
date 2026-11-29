@@ -1,8 +1,7 @@
 // GUI: a small desktop the card draws itself. A menu bar with one menu and
 // a clock, two desktop icons, and two windows (About, Widgets) to drag by the
 // title bar, raise with a click, close, and open again (double click an icon
-// or use the menu). The two pages show the same desktop in two looks
-// (gui.h). 640x480, double buffer: the whole screen is painted, back to
+// or use the menu). 640x480, double buffer: the whole screen is painted, back to
 // front, in the two frames after anything changes (one per buffer), and left
 // alone otherwise; the pointer is the card's own, drawn by the output.
 #include "fonts/builtin.h"
@@ -194,7 +193,7 @@ static void about_icon(Framebuffer *fb, int x, int y);
 static void draw_logo(Framebuffer *fb, const GuiTheme *t, GuiRect r)
 {
     about_icon(fb, r.x, r.y + 2);
-    gfx_big_text(fb, r.x + 48 + 1, r.y + 3, gfx_vga(), "FORTUNA", 2, 2, t->light);
+    gfx_big_text(fb, r.x + 48 + 1, r.y + 3, gfx_vga(), "FORTUNA", 2, 2, t->shadow);
     gfx_big_text(fb, r.x + 48, r.y + 2, gfx_vga(), "FORTUNA", 2, 2, accent());
 }
 
@@ -223,7 +222,7 @@ static void draw_control(Framebuffer *fb, const GuiTheme *t, int index)
         gfx_text(fb, r.x, r.y, font, t->text, text);
         break;
     case K_BUTTON:
-        gui_button(fb, t, r, c->label, gui.pressed == index && gui.pressed_inside, accent());
+        gui_button(fb, t, r, c->label, gui.pressed == index && gui.pressed_inside);
         break;
     case K_PROGRESS: gui_progress(fb, t, r, gui.progress_milli / 1000, accent()); break;
     case K_LIST:
@@ -419,7 +418,6 @@ static void draw_menu_bar(Framebuffer *fb, const GuiTheme *t)
     }
     gfx_text(fb, menu_title.x + 8, 3, f, ink, "Fortuna");
     gfx_text(fb, 640 - 10 - gfx_text_width(f, gui.clock), 3, f, t->menubar_text, gui.clock);
-    gfx_text(fb, 270, 3, f, t->menubar_text, t->name);
 }
 
 static void draw_dropdown(Framebuffer *fb, const GuiTheme *t)
@@ -430,7 +428,7 @@ static void draw_dropdown(Framebuffer *fb, const GuiTheme *t)
         int y = d.y + 3 + i * MENU_ITEM_HEIGHT;
         if (menu_items[i].label == nullptr) {
             fb_fill_rect(fb, (int16_t)(d.x + 4), (int16_t)(y + MENU_ITEM_HEIGHT / 2),
-                         (uint16_t)(d.w - 8), 1, t->bevels ? t->shadow : t->frame);
+                         (uint16_t)(d.w - 8), 1, t->shadow);
             continue;
         }
         bool on = i == gui.menu_hover;
@@ -502,16 +500,10 @@ static void draw(Framebuffer *fb, const GuiTheme *t, bool full)
         draw_dropdown(fb, t);
 }
 
-static void draw_classic(Framebuffer *fb, uint32_t frame, bool full)
+static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
 {
     (void)frame;
-    draw(fb, &gui_classic, full);
-}
-
-static void draw_flat(Framebuffer *fb, uint32_t frame, bool full)
-{
-    (void)frame;
-    draw(fb, &gui_flat, full);
+    draw(fb, &gui_theme, full);
 }
 
 // ---- Input -------------------------------------------------------------------
@@ -656,5 +648,4 @@ static void input(const InputEvent *ev)
     }
 }
 
-const DemoPage page_gui_classic = { "GUI, classic", FB_RES_640X480, true, draw_classic, input };
-const DemoPage page_gui_flat = { "GUI, flat", FB_RES_640X480, true, draw_flat, input };
+const DemoPage page_gui = { "GUI", FB_RES_640X480, true, draw_page, input };

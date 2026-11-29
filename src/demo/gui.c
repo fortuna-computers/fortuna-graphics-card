@@ -2,29 +2,15 @@
 
 #include "gfx.h"
 
-// Bevels need a gray the palette doesn't have: the classic look is built on
-// cyan, lit with white and shaded with sky and black.
-const GuiTheme gui_classic = {
-    .name = "Classic",
-    .bevels = true,
-    .desktop = C_SKY, .desktop_dots = C_CYAN,
+// The palette has no gray: windows are white, edged with sky and black,
+// on a dark green desktop.
+const GuiTheme gui_theme = {
+    .desktop = C_DARK_GREEN, .desktop_dots = C_GREEN,
     .menubar = C_WHITE, .menubar_text = C_BLACK,
-    .face = C_CYAN, .text = C_BLACK, .heading = C_NAVY, .dim_text = C_BLUE,
-    .light = C_WHITE, .shadow = C_SKY, .dark = C_BLACK, .frame = C_BLACK,
+    .face = C_WHITE, .text = C_BLACK, .heading = C_NAVY, .dim_text = C_BLUE,
+    .light = C_SKY, .shadow = C_SKY, .dark = C_BLACK, .frame = C_BLACK,
     .field = C_WHITE, .mark = C_BLACK,
     .title_inactive = C_SKY, .title_inactive_text = C_WHITE,
-};
-
-// The rest of the demo's look: black, one-pixel sky lines, navy grid dots.
-const GuiTheme gui_flat = {
-    .name = "Flat",
-    .bevels = false,
-    .desktop = C_BLACK, .desktop_dots = C_NAVY,
-    .menubar = C_NAVY, .menubar_text = C_WHITE,
-    .face = C_BLACK, .text = C_WHITE, .heading = C_YELLOW, .dim_text = C_SKY,
-    .light = C_SKY, .shadow = C_SKY, .dark = C_SKY, .frame = C_SKY,
-    .field = C_BLACK, .mark = C_YELLOW,
-    .title_inactive = C_BLACK, .title_inactive_text = C_SKY,
 };
 
 const Font *gui_font(void)
@@ -60,9 +46,7 @@ static void text(Framebuffer *fb, int x, int y, uint8_t c, const char *s)
 void gui_panel(Framebuffer *fb, const GuiTheme *t, GuiRect r, bool sunken)
 {
     fill(fb, r, sunken ? t->field : t->face);
-    if (!t->bevels) {
-        fb_rect(fb, r.x, r.y, r.w, r.h, t->frame);
-    } else if (sunken) {
+    if (sunken) {
         bevel(fb, r, t->shadow, t->light);
         bevel(fb, inset(r, 1), t->dark, t->face);
     } else {
@@ -90,35 +74,19 @@ void gui_window(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *title
 {
     gui_panel(fb, t, r, false);
     GuiRect bar = { (int16_t)(r.x + 3), (int16_t)(r.y + 3), (uint16_t)(r.w - 6), 16 };
-    if (!t->bevels) {
-        bar = (GuiRect){ (int16_t)(r.x + 1), (int16_t)(r.y + 1), (uint16_t)(r.w - 2), 19 };
-        fb_fill_rect(fb, r.x, (int16_t)(r.y + GUI_TITLE_HEIGHT), r.w, 1, t->frame);
-    }
     fill(fb, bar, active ? accent : t->title_inactive);
     uint8_t ink = active ? C_WHITE : t->title_inactive_text;
     text(fb, r.x + 8, r.y + 4, ink, title);
 
     GuiRect box = gui_close_box(r);
-    if (t->bevels) {
-        gui_panel(fb, t, box, false);
-        cross(fb, box, t->text);
-    } else {
-        fb_rect(fb, box.x, box.y, box.w, box.h, ink);
-        cross(fb, box, ink);
-    }
+    gui_panel(fb, t, box, false);
+    cross(fb, box, t->text);
 }
 
-void gui_button(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *label, bool pressed,
-                uint8_t accent)
+void gui_button(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *label, bool pressed)
 {
-    uint8_t ink = t->text;
     int shift = 0;
-    if (!t->bevels) {
-        fill(fb, r, pressed ? accent : t->face);
-        fb_rect(fb, r.x, r.y, r.w, r.h, t->frame);
-        if (pressed)
-            ink = C_WHITE;
-    } else if (pressed) {
+    if (pressed) {
         fill(fb, r, t->face);
         bevel(fb, r, t->dark, t->light);
         bevel(fb, inset(r, 1), t->shadow, t->face);
@@ -127,8 +95,8 @@ void gui_button(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *label
         gui_panel(fb, t, r, false);
     }
     int w = gfx_text_width(gui_font(), label);
-    text(fb, r.x + (r.w - w) / 2 + shift, r.y + (r.h - gui_font()->height) / 2 + shift, ink,
-         label);
+    text(fb, r.x + (r.w - w) / 2 + shift, r.y + (r.h - gui_font()->height) / 2 + shift,
+         t->text, label);
 }
 
 void gui_checkbox(Framebuffer *fb, const GuiTheme *t, int x, int y, const char *label,
@@ -151,18 +119,14 @@ void gui_radio(Framebuffer *fb, const GuiTheme *t, int x, int y, const char *lab
 {
     int16_t cx = (int16_t)(x + 6), cy = (int16_t)(y + 6);
     fb_fill_circle(fb, cx, cy, 6, t->field);
-    if (t->bevels) {
-        // Shaded on the upper left half, lit on the lower right.
-        fb_circle(fb, cx, cy, 6, t->light);
-        for (int i = -6; i <= 6; i++)
-            for (int j = -6; j <= 6; j++) {
-                int d = i * i + j * j;
-                if (d >= 25 && d <= 42 && i + j <= 0)
-                    fb_set_pixel(fb, (int16_t)(cx + i), (int16_t)(cy + j), t->dark);
-            }
-    } else {
-        fb_circle(fb, cx, cy, 6, t->frame);
-    }
+    // Shaded on the upper left half, lit on the lower right.
+    fb_circle(fb, cx, cy, 6, t->shadow);
+    for (int i = -6; i <= 6; i++)
+        for (int j = -6; j <= 6; j++) {
+            int d = i * i + j * j;
+            if (d >= 25 && d <= 42 && i + j <= 0)
+                fb_set_pixel(fb, (int16_t)(cx + i), (int16_t)(cy + j), t->dark);
+        }
     if (on)
         fb_fill_circle(fb, cx, cy, 2, t->mark);
     text(fb, x + GUI_CHECK_SIZE + 6, y - 1, t->text, label);
@@ -175,10 +139,7 @@ void gui_slider(Framebuffer *fb, const GuiTheme *t, GuiRect r, int value)
     GuiRect track = { r.x, (int16_t)(r.y + r.h / 2 - 2), r.w, 5 };
     gui_panel(fb, t, track, true);
     GuiRect knob = { (int16_t)(r.x + value * (r.w - KNOB_WIDTH) / 100), r.y, KNOB_WIDTH, r.h };
-    if (t->bevels)
-        gui_panel(fb, t, knob, false);
-    else
-        fill(fb, knob, t->mark);
+    gui_panel(fb, t, knob, false);
 }
 
 int gui_slider_value(GuiRect r, int x)

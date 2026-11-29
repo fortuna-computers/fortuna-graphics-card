@@ -37,7 +37,7 @@ static const DemoPage *const color_pages[] = {
     &page_palette, &page_text, &page_great_wave, &page_american_gothic,
 };
 static const DemoPage *const wireframe_pages[] = { &page_solids, &page_terrain };
-static const DemoPage *const gui_pages[] = { &page_gui_classic, &page_gui_flat };
+static const DemoPage *const gui_pages[] = { &page_gui };
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 

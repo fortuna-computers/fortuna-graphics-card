@@ -1,6 +1,6 @@
 // The GUI section's widgets: window frames, buttons, check boxes, radio
 // buttons, a slider, a progress bar and a list, drawn with the card's shapes
-// and fonts in one of two looks (a GuiTheme). Only page_gui.c uses them.
+// and fonts in the colors of a GuiTheme. Only page_gui.c uses them.
 #pragma once
 
 #include "fonts/font.h"
@@ -8,11 +8,8 @@
 
 #include <stdint.h>
 
-// Colors of a look. `bevels` picks the drawing: lit and shaded edges
-// (light, shadow, dark) or flat faces with a one-pixel `frame`.
+// The colors. Panels have lit and shaded edges (light, shadow, dark).
 typedef struct {
-    const char *name;
-    bool bevels;
     uint8_t desktop, desktop_dots;
     uint8_t menubar, menubar_text;
     uint8_t face, text, heading, dim_text;
@@ -22,8 +19,7 @@ typedef struct {
     uint8_t title_inactive, title_inactive_text;
 } GuiTheme;
 
-extern const GuiTheme gui_classic;
-extern const GuiTheme gui_flat;
+extern const GuiTheme gui_theme;
 
 // Functions that take an `accent` color use it for the active title bar,
 // the selection and the progress; text on it is white.
@@ -56,8 +52,7 @@ void gui_window(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *title
                 uint8_t accent);
 GuiRect gui_close_box(GuiRect window);
 
-void gui_button(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *label, bool pressed,
-                uint8_t accent);
+void gui_button(Framebuffer *fb, const GuiTheme *t, GuiRect r, const char *label, bool pressed);
 void gui_checkbox(Framebuffer *fb, const GuiTheme *t, int x, int y, const char *label,
                   bool checked);
 void gui_radio(Framebuffer *fb, const GuiTheme *t, int x, int y, const char *label, bool on);

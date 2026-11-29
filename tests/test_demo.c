@@ -237,8 +237,7 @@ static void test_every_page(void)
             { &page_terrain, "demo_terrain" },
         },
         {
-            { &page_gui_classic, "demo_gui_classic" },
-            { &page_gui_flat, "demo_gui_flat" },
+            { &page_gui, "demo_gui" },
         },
     };
     start_card();
