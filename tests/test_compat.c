@@ -8,7 +8,8 @@
 // sequence leaked into the text.
 //
 // Version drift: the references hold what tmux 3.5a and Neovim 0.12 draw;
-// another version may draw differently (look at the .fail.png and run
+// tmux.conf pins what tmux 3.8 changed (PS1, current window style). Another
+// version may draw differently (look at the .fail.png and run
 // `make update-refs`). Skipped (exit 77) when tmux or nvim isn't installed.
 #define _GNU_SOURCE   // forkpty, clearenv, mkdtemp under -std=c2x
 
@@ -403,11 +404,13 @@ static const char tmux_conf[] =
     "set -g status-right ''\n"
     "set -g window-status-format '#I'\n"
     "set -g window-status-current-format '#I*'\n"
+    "set -g window-status-current-style default\n"   // tmux 3.8 underlines it by default
     "set -g mouse on\n"
     "set -g escape-time 10\n"
     "set -g assume-paste-time 0\n"   // keys typed this fast would count as a paste
     "set -g default-shell /bin/sh\n"
-    "set -g default-command /bin/sh\n";
+    // tmux 3.8 drops PS1 from the panes' environment, so the shell gets it here.
+    "set -g default-command \"env PS1='$ ' /bin/sh\"\n";
 
 static const char sample_c[] =
     "/* A sample file for the Neovim compatibility test. */\n"
