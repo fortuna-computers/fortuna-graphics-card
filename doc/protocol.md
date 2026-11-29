@@ -115,7 +115,7 @@ Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7
 ### Mouse pointer
 
 - The pointer is shown by default whenever a mouse is connected (it appears and disappears with hot-plug).
-- Special command 0xF2: show or hide the pointer (1 byte: 0 = hide, 1 = show). A hidden pointer stays hidden across hot-plug and mode switches until shown again. Position is updated automatically by the card, which reads the mouse directly; the image is fixed.
+- Special command 0xF2: show or hide the pointer (1 byte: 0 = hide, 1 = show). A hidden pointer stays hidden across hot-plug and switches between graphics modes until shown again; entering terminal mode shows it (it appears while a mouse is connected). Position is updated automatically by the card, which reads the mouse directly; the image is fixed.
 
 ### Special commands
 

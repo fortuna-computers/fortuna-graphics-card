@@ -8,6 +8,7 @@
 #include "comm_test.h"
 #include "fonts/fonts.h"
 #include "fortuna_client.h"
+#include "framebuffer/pointer.h"
 #include "input/input.h"
 #include "input/input_core.h"
 #include "output/output.h"
@@ -1074,12 +1075,18 @@ static void test_graphics_commands_skipped(void)
     hold(KEY_A, false);
     first_event_after_echo();
     input_keyboard_connected(false);
-    input_mouse_connected(false);
+    spi_send(b, fc_pointer(b, sizeof b, false));
+    CHECK(!fb_pointer_frame(&card).visible);
 
-    // And back: a clear terminal at 640x480 with its size report.
+    // And back: a clear terminal at 640x480 with its size report. The
+    // terminal shows the pointer the host hid, while a mouse is connected.
     uart_reply();
     spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_TERMINAL, FC_RESOLUTION_320X240));
     CHECK(info_mode() == 0x00);
+    CHECK(fb_pointer_frame(&card).visible);
+    input_mouse_connected(false);
+    run_vsyncs(1);
+    CHECK(!fb_pointer_frame(&card).visible);
     CHECK(card.width == 640 && card.height == 480);
     CHECK(strcmp(uart_reply(), "\033[8;34;91t") == 0);
     CHECK(count_in_cell(0, 0, LIME) == CELL_W * CELL_H);
