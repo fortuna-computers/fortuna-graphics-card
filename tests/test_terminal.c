@@ -509,6 +509,30 @@ static void test_cursor(void)
     CHECK(count_in_cell(0, 0, LIME) == 0);
     CHECK(count_in_cell(last_row, 0, LIME) == CELL_W * CELL_H);
 
+    // An editor's update a byte at a time, over several VSyncs: the cursor
+    // hidden, moved to draw elsewhere, then moved back and shown. It stays at
+    // its old place all along, and lands as soon as it is shown again.
+    uart_send("\033[6;11H");
+    cursor_back();
+    for (int frame = 0; frame <= CURSOR_MAX_WAIT_VSYNCS + 1; frame++) {
+        output_frame();
+        for (const char *b = frame == 0 ? "\033[?25l\033[10;5Hx" : "y"; *b != '\0'; b++)
+            uart_send((char[]){ *b, '\0' });
+        CHECK(count_in_cell(5, 10, LIME) == CELL_W * CELL_H);
+        CHECK(count_in_cell(9, 4 + frame, LIME) == 0 && count_in_cell(9, 5 + frame, LIME) == 0);
+    }
+    for (const char *b = "\033[3;1H\033[?25h"; *b != '\0'; b++)
+        uart_send((char[]){ *b, '\0' });
+    CHECK(count_in_cell(5, 10, LIME) == 0);
+    CHECK(count_in_cell(2, 0, LIME) == CELL_W * CELL_H);
+
+    // A short update, all inside one VSync: placed when shown, no wait.
+    cursor_back();
+    for (const char *b = "\033[?25l\033[10;5Hz\033[4;1H\033[?25h"; *b != '\0'; b++)
+        uart_send((char[]){ *b, '\0' });
+    CHECK(count_in_cell(2, 0, LIME) == 0);
+    CHECK(count_in_cell(3, 0, LIME) == CELL_W * CELL_H);
+
     // A scroll carries no copy of the cursor along.
     start_terminal();
     uart_send("\033[2;1H");

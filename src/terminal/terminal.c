@@ -4,12 +4,14 @@
 // chunk of input (VTERM_DAMAGE_SCROLL): scrolls of whole lines move pixel
 // rows, anything else redraws only the cells reported.
 //
-// The cursor moves on screen only in terminal_poll, after a VSync with no
-// input, or every CURSOR_MAX_WAIT_VSYNCS while input keeps coming: on the
+// The cursor moves on screen only at moments its place is settled: on the
 // UART a sequence arrives a byte at a time, and moving the cursor after each
 // byte would flash it at the places in between (the CR before an LF, a
-// program redrawing a line). Meanwhile it stays drawn where it was, until
-// libvterm redraws or moves that cell.
+// program redrawing a line). Those moments are: a program shows the cursor
+// again (Neovim and tmux hide it while they update the screen, and show it
+// when done), a VSync passes with no input, or, while input keeps coming with
+// the cursor visible, every CURSOR_MAX_WAIT_VSYNCS. Meanwhile it stays drawn
+// where it was, until libvterm redraws or moves that cell.
 #include "terminal.h"
 
 #include "cell.h"
@@ -50,6 +52,7 @@ typedef struct {
     bool cursor_drawn;         // the cursor is in the pixels now, at cursor_drawn_at
     VTermPos cursor_drawn_at;
     bool cursor_waiting;       // input arrived since the cursor was last placed
+    bool cursor_turned_on;     // the current input chunk showed the cursor (DECTCEM)
     uint32_t wait_start;       // VSync count when the waiting began
     uint32_t input_vsync;      // VSync count when input last arrived
 
@@ -321,6 +324,7 @@ static void invert_screen(void)
 }
 
 static void draw_menu(void);
+static void place_cursor(void);
 
 // libvterm has just queued a whole-screen damage for the change (nothing
 // else is pending: terminal_receive flushed before the sequence). It is
@@ -343,6 +347,8 @@ static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
     (void)user;
     switch (prop) {
     case VTERM_PROP_CURSORVISIBLE:
+        if (val->boolean && !term.cursor_visible)
+            term.cursor_turned_on = true;
         term.cursor_visible = val->boolean;
         break;
     case VTERM_PROP_CURSORBLINK:
@@ -519,6 +525,7 @@ void terminal_receive(const uint8_t *data, size_t n)
 {
     if (term.vt == nullptr || n == 0)
         return;
+    term.cursor_turned_on = false;
     size_t start = 0;
     for (size_t i = 1; i < n; i++) {
         if (data[i] == 0x1B && reverse_video_ahead(data, i, n)) {
@@ -534,19 +541,29 @@ void terminal_receive(const uint8_t *data, size_t n)
         term.wait_start = now;
     term.cursor_waiting = true;
     term.input_vsync = now;
+    if (term.cursor_turned_on && term.cursor_visible)
+        place_cursor();   // a program finished updating the screen
 }
 
-// Puts the cursor in its new place once a VSync has passed since the last
-// input, or once it has waited long enough while input keeps coming.
-static void place_waiting_cursor(void)
+static void place_cursor(void)
 {
-    uint32_t now = output_vsync_count();
-    if (!term.cursor_waiting
-        || (now == term.input_vsync && now - term.wait_start < CURSOR_MAX_WAIT_VSYNCS))
-        return;
     term.cursor_waiting = false;
     hide_cursor();
     show_cursor();
+}
+
+// Puts the cursor in its new place once a VSync has passed since the last
+// input, or, while input keeps coming, once it has waited long enough and is
+// visible (a hidden one means a program is in the middle of an update).
+static void place_waiting_cursor(void)
+{
+    uint32_t now = output_vsync_count();
+    if (!term.cursor_waiting)
+        return;
+    bool quiet = now != term.input_vsync;
+    bool waited = now - term.wait_start >= CURSOR_MAX_WAIT_VSYNCS && term.cursor_visible;
+    if (quiet || waited)
+        place_cursor();
 }
 
 // Pointer pixels to the cell under them; the margins around the cells
