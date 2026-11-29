@@ -7,6 +7,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 ## Project-specific rules
 
 - Project docs live in `doc/` (not `docs/`): the agreement's `docs/STATUS.md`, `docs/DECISIONS.md` and `docs/OPEN_QUESTIONS.md` are `doc/STATUS.md`, `doc/DECISIONS.md` and `doc/OPEN_QUESTIONS.md` here.
+- `doc/CORNER_CASES.md`: situations for about 1% of uses or fewer, with the accepted behavior and the fix if one ever matters. When a provisional behavior is that rare, propose it for this file instead of `OPEN_QUESTIONS.md`.
 - Tasks are referred to by number (e.g. "task 6.4"), see `doc/tasks.md`. Numbers are stable: append new tasks, never renumber. Tick the box when a task is done.
 - Git: commit straight to `master` for now (may move to branch-per-task later).
 - Andre decides the development order: work on the task he names; don't pick the next task yourself.

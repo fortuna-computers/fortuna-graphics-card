@@ -39,8 +39,7 @@ enum {
 #define COMM_SDL_DEFAULT_SPI_HZ 1200000u   // the card's advertised maximum
 
 // Call before comm_init. timing: run at the Pico's speed (on by default):
-// each SPI message takes as long as spi_hz would, UART bytes arrive at
-// uart_baud (8N1), and drawing takes as long as the Pico would (a cost per
+// each SPI message takes as long as spi_hz would, UART bytes arrive at the
+// terminal's UART speed (comm_uart_set_baud; 8N1), and drawing takes as long as the Pico would (a cost per
 // pixel). Off: everything at PC speed.
-void comm_sdl_configure(uint16_t port, bool timing, uint32_t spi_hz, uint16_t uart_port,
-                        uint32_t uart_baud);
+void comm_sdl_configure(uint16_t port, bool timing, uint32_t spi_hz, uint16_t uart_port);

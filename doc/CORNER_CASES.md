@@ -1,0 +1,15 @@
+# Corner cases
+
+Situations that should come up in about 1% of uses or fewer. The card handles each in a known, simple way. If one ever bites, the fix is noted, so nobody has to dig it out again. These aren't open questions (`OPEN_QUESTIONS.md`): the current behavior is accepted, and changing it needs a real case first.
+
+Each entry: the situation, what the card does, the fix if it ever matters, and where it lives.
+
+## Input
+
+- **USB mouse with an unusual report layout.** Mice are put in report protocol and read with the boot layout (buttons, x, y, wheel as signed bytes), as fortuna-vga does. A mouse whose reports start with a report ID, or use 12/16-bit movement (some gaming mice, some wireless receivers), would move erratically or report wrong buttons. Fix: parse the mouse's report descriptor. Lives in: `src/input/pico2/input_pico2.c`.
+- **More than 6 keys held at once.** Keyboards are switched to the boot protocol (6-key rollover); reports with the rollover error code are skipped, so a 7th key held at the same time is ignored. If the switch fails, the reports are read as boot reports anyway. Fix: read the keyboard's report protocol (descriptor parsing, as for the mouse). Lives in: `src/input/pico2/input_pico2.c`.
+- **German AltGr + `<>` (dead_belowmacron).** It has no combining mark in our list, so that key level gives no character (XKB would put a macron under the next letter: ḇ). Fix: add the mark to `dead_marks` and regenerate the layouts. Lives in: `tools/xkb-convert/xkb_layout.c` (`dead_marks`).
+
+## Memory
+
+- **Something mallocs more than 16 KB in graphics mode (Pico).** The slot memory arena takes the rest of the heap and leaves 16 KB (`FORTUNA_HEAP_RESERVE`) for other mallocs at run time. Nothing needs more today; terminal mode releases the arena for libvterm (~110 KB). Fix: raise the reserve. The sign to look for is an out-of-memory log in graphics mode. Lives in: `cmake/fortuna.cmake`, `src/framebuffer/slot_memory.c`.

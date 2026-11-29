@@ -155,11 +155,10 @@ static uint8_t mosi[MAX_PAYLOAD];
 static uint8_t miso[HEADER_SIZE + MAX_PAYLOAD];
 
 void comm_sdl_configure(uint16_t new_port, bool new_timing, uint32_t new_spi_hz,
-                        uint16_t new_uart_port, uint32_t new_uart_baud)
+                        uint16_t new_uart_port)
 {
     port = new_port;
     uart_port = new_uart_port;
-    uart_baud = new_uart_baud;
     timing = new_timing;
     spi_hz = new_spi_hz;
 }

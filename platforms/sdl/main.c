@@ -3,7 +3,8 @@
 //
 // Starts in terminal mode, like the card at power-up: the UART is TCP port
 // --uart-port (default 5551; fortuna-term --tcp localhost:5551 puts a shell
-// on it), paced at --baud (default 115200). Waits for an SPI host (e.g.
+// on it), paced at the setup menu's UART speed; --baud sets that speed at
+// start (one of the menu's, shown there and saved with it). Waits for an SPI host (e.g.
 // fortuna-host --tcp) on --port. Prints every command it runs unless --quiet. Runs at about the Pico's
 // speed: SPI at --spi-hz (default 1.2 MHz, the advertised maximum) and drawing time
 // per pixel; --no-spi-limit runs everything at PC speed. --bell rings the
@@ -26,6 +27,8 @@
 #include "input/input.h"
 #include "output/output.h"
 #include "output_sdl.h"
+#include "terminal/setup.h"
+#include "terminal/terminal.h"
 
 #include <SDL3/SDL.h>
 
@@ -36,14 +39,19 @@
 static SDL_AtomicInt quit;
 static bool bell_at_start;
 static bool demo_at_start;
+static uint32_t baud_at_start;   // --baud, 0 = the saved setting
 
 static int core0_main(void *unused)
 {
     (void)unused;
     // As the card at power-up. On this thread: the mode switch waits for the
     // main thread's next frame.
-    if (!demo_at_start)
-        comm_start_terminal();
+    if (!demo_at_start && comm_start_terminal() && baud_at_start != 0) {
+        // After the saved settings load, so the setup menu shows this speed.
+        TerminalSettings s = *terminal_settings();
+        s.baud = baud_at_start;
+        terminal_set_settings(&s);
+    }
     while (!SDL_GetAtomicInt(&quit))
         comm_poll();
     return 0;
@@ -65,7 +73,6 @@ static bool parse_args(int argc, char **argv)
 {
     uint16_t port = COMM_TCP_DEFAULT_PORT;
     uint16_t uart_port = COMM_UART_DEFAULT_PORT;
-    uint32_t baud = COMM_UART_DEFAULT_BAUD;
     bool timing = true;
     uint32_t spi_hz = COMM_SDL_DEFAULT_SPI_HZ;
     bool trace = true;
@@ -110,11 +117,12 @@ static bool parse_args(int argc, char **argv)
         } else if (strcmp(argv[i], "--baud") == 0 && i + 1 < argc) {
             char *end;
             unsigned long n = strtoul(argv[++i], &end, 10);
-            if (*end != '\0' || n < 300 || n > 10000000) {
-                fprintf(stderr, "fortuna: bad baud rate '%s' (300..10000000)\n", argv[i]);
+            if (*end != '\0' || n > UINT32_MAX || !setup_baud_ok((uint32_t)n)) {
+                fprintf(stderr, "fortuna: bad baud rate '%s' (one of the setup menu's: 9600, 19200, "
+                                "38400, 57600, 115200, 230400, 460800, 921600)\n", argv[i]);
                 return false;
             }
-            baud = (uint32_t)n;
+            baud_at_start = (uint32_t)n;
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ]\n"
                             "                   [--no-spi-limit] [--quiet] [--bell] [--scale S]\n"
@@ -122,7 +130,7 @@ static bool parse_args(int argc, char **argv)
             return false;
         }
     }
-    comm_sdl_configure(port, timing, spi_hz, uart_port, baud);
+    comm_sdl_configure(port, timing, spi_hz, uart_port);
     output_sdl_configure(scale, screenshot_dir);
     dispatch_set_trace(trace);
     return true;
