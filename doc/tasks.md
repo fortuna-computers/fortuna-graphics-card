@@ -35,10 +35,11 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 ## 13. Other, bugs
 
 - [ ] 13.1 All tools should have the defaults for card and not the emulator (no TCP by default)
-- [ ] 13.2 Add documentation for pinout
-- [ ] 13.3 Erratic cursor movement
-- [ ] 13.4 Neither bold option is good
+- [x] 13.2 Add documentation for pinout
+- [x] 13.3 Erratic cursor movement
+- [x] 13.4 Neither bold option is good
 - [ ] 13.5 Organize Pico main (read pins at init, etc)
+- [ ] 13.6 Create main page, add user documentation
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
 
