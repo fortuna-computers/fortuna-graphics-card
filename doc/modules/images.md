@@ -1,6 +1,6 @@
 # Images module (final)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 8.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 8.
 
 - Separate module that uses the framebuffer.
 - The card accepts only the FVB format (uncompressed or RLE, 4 bpp).

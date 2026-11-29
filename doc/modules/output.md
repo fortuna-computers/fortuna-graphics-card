@@ -1,6 +1,6 @@
 # Output module (video, virtual)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 3.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 3, [tasks](../tasks.md) section 14.
 
 - Implementation chosen when building the firmware: VGA on Pico 2, DVI on Pico 2, SDL window on PC, or a custom output for another microcontroller, following a common interface.
 - Reads from the framebuffer and draws.

@@ -1,6 +1,6 @@
 # Configuration and storage module (virtual)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 4.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 4.
 
 - Saves settings to flash (to a file in the emulator).
 - Saved settings: terminal font, keyboard layout, UART speed, resolution, cursor shape and blinking, bold style, italic style, bell type (visual or audible), default terminal colors (text and background, card colors; default white on black), and the card color gray shows as.

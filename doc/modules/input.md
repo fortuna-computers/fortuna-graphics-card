@@ -1,6 +1,6 @@
 # Input module (virtual)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 2.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 2.
 
 - USB keyboard and mouse on the card (TinyUSB in host mode on the native USB port, with a hub for keyboard and mouse).
 - In the emulator, SDL3.

@@ -1,6 +1,6 @@
 # Framebuffer module (core, final)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 6.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 6.
 
 - Binary data array that receives drawing commands.
 - Version 1: 4 bits per pixel (16 colors). Future: 8 bits per pixel.

@@ -1,6 +1,6 @@
 # System information module (virtual)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 5.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 5.
 
 - Provides the platform-dependent data for the info query, such as total and available memory.
 

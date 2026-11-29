@@ -1,6 +1,6 @@
 # Communication module (SPI and UART, virtual)
 
-Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks](../tasks.md) section 1.
+Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](../tasks-done.md) section 1.
 
 - SPI for graphics mode (commands); UART for terminal mode.
 - Includes the card's responses. Flow control via the busy pin.
