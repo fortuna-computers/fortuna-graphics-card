@@ -36,6 +36,12 @@ void terminal_receive(const uint8_t *data, size_t n);
 // repeats while held (terminal_poll). Mouse events go to libvterm as the cell
 // under the pointer (task 9.6): it reports them only while the remote program
 // has turned xterm mouse reporting on, in the encoding it asked for.
+// Otherwise, or with Shift held, the card uses the left and middle buttons
+// for copy and paste (task 9.12): a left drag selects (double click: words,
+// triple click: lines), shown inverted, and copies on release to the card's
+// clipboard; a middle click types the clipboard out (bracketed paste when
+// the remote program asked for it). The highlight goes when a key is typed,
+// a new selection starts, or the text under it changes.
 // Ctrl+F12 opens the setup menu; while it is open the keys drive it, the
 // mouse is ignored, and bytes from the UART still reach libvterm, drawn when
 // the menu closes.

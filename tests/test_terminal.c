@@ -741,8 +741,10 @@ static void test_mouse_sgr_buttons_and_wheel(void)
     CHECK(strcmp(mouse_buttons_now(0, -2), "\033[<65;5;3M\033[<65;5;3M") == 0);
 
     // Modifiers: Shift 4, Alt 8, Ctrl 16 (Super has no encoding).
+    // Shift: the card keeps the left and middle buttons (copy and paste),
+    // the wheel still goes out.
     input_key(KEY_LSHIFT, true);
-    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<4;5;3M\033[<4;5;3m") == 0);
+    CHECK(strcmp(mouse_buttons_now(0, 1), "\033[<68;5;3M") == 0);
     input_key(KEY_LSHIFT, false);
     input_key(KEY_LCTRL, true);
     CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<16;5;3M\033[<16;5;3m") == 0);
@@ -784,6 +786,181 @@ static void test_mouse_motion(void)
 
     uart_send("\033[?1003h");
     CHECK(strcmp(mouse_to(mid_x(8), mid_y(4)), "\033[<35;9;5M") == 0);
+}
+
+// ---- copy and paste (task 9.12) -------------------------------------------
+
+enum { WHITE = 15, MULTI_CLICK_VSYNCS = 30 };
+
+// Selected cells are drawn inverted: white on black becomes black on white,
+// so the cell's top-left pixel (never part of a glyph) shows it.
+static bool highlighted(int row, int col)
+{
+    return fb_get_pixel(&card, (int16_t)cell_x(col), (int16_t)cell_y(row)) == WHITE;
+}
+
+static int highlighted_cells(void)
+{
+    int n = 0;
+    for (int row = 0; row < ROWS; row++)
+        for (int col = 0; col < COLS; col++)
+            n += highlighted(row, col);
+    return n;
+}
+
+// Left button down on one cell, dragged to another, up there; returns what
+// the card sent. Waits first, so it never counts as a double click.
+static const char *drag(int row0, int col0, int row1, int col1)
+{
+    static char sent[512];
+    run_vsyncs(MULTI_CLICK_VSYNCS + 1);
+    mouse_to(mid_x(col0), mid_y(row0));
+    strcpy(sent, mouse_buttons_now(1 << INPUT_BUTTON_LEFT, 0));
+    strcat(sent, mouse_to(mid_x(col1), mid_y(row1)));
+    strcat(sent, mouse_buttons_now(0, 0));
+    return sent;
+}
+
+// n left clicks in a row on one cell.
+static const char *clicks(int row, int col, int n)
+{
+    static char sent[512];
+    run_vsyncs(MULTI_CLICK_VSYNCS + 1);
+    mouse_to(mid_x(col), mid_y(row));
+    sent[0] = '\0';
+    for (int i = 0; i < n; i++)
+        strcat(sent, click(INPUT_BUTTON_LEFT));
+    return sent;
+}
+
+static const char *paste_click(void)
+{
+    return click(INPUT_BUTTON_MIDDLE);
+}
+
+static void start_copy_terminal(const char *text)
+{
+    start_mouse_terminal();
+    uart_send(text);
+    uart_reply();
+}
+
+static void test_drag_copies_and_middle_pastes(void)
+{
+    start_copy_terminal("hello world\r\nsecond line   \r\nthird");
+    CHECK(strcmp(drag(0, 6, 0, 10), "") == 0);   // nothing goes to the remote side
+    CHECK(highlighted(0, 6) && highlighted(0, 10));
+    CHECK(!highlighted(0, 5) && !highlighted(0, 11));
+    CHECK(highlighted_cells() == 5);
+    CHECK(strcmp(paste_click(), "world") == 0);
+    CHECK(strcmp(paste_click(), "world") == 0);   // the clipboard stays
+
+    // Backwards over three lines: blanks at a line's end go, lines end in
+    // CR, the last one has none.
+    CHECK(strcmp(drag(2, 2, 0, 6), "") == 0);
+    CHECK(highlighted(1, 0) && highlighted(1, COLS - 1) && highlighted(2, 2) && !highlighted(2, 3));
+    CHECK(strcmp(paste_click(), "world\rsecond line\rthi") == 0);
+
+    // Past the end of a line: the empty cells add nothing.
+    drag(0, 0, 0, 40);
+    CHECK(strcmp(paste_click(), "hello world") == 0);
+}
+
+static void test_click_without_drag(void)
+{
+    start_copy_terminal("hello world");
+    drag(0, 0, 0, 4);
+    CHECK(highlighted_cells() == 5);
+    CHECK(strcmp(clicks(0, 8, 1), "") == 0);
+    CHECK(highlighted_cells() == 0);               // the highlight goes
+    CHECK(strcmp(paste_click(), "hello") == 0);    // the clipboard stays
+}
+
+static void test_double_and_triple_click(void)
+{
+    start_copy_terminal("ls -l ~/src/main.c:12 (ok)\r\nnext");
+    clicks(0, 12, 2);
+    CHECK(strcmp(paste_click(), "~/src/main.c:12") == 0);
+    clicks(0, 23, 2);
+    CHECK(strcmp(paste_click(), "ok") == 0);
+    clicks(0, 4, 3);
+    CHECK(highlighted(0, 0) && highlighted(0, COLS - 1) && !highlighted(1, 0));
+    CHECK(strcmp(paste_click(), "ls -l ~/src/main.c:12 (ok)") == 0);
+    clicks(0, 4, 4);   // a fourth click starts over
+    CHECK(highlighted_cells() == 0);
+
+    // A drag after a double click grows by words.
+    run_vsyncs(MULTI_CLICK_VSYNCS + 1);
+    mouse_to(mid_x(1), mid_y(0));
+    click(INPUT_BUTTON_LEFT);
+    mouse_buttons_now(1 << INPUT_BUTTON_LEFT, 0);
+    mouse_to(mid_x(7), mid_y(0));
+    mouse_buttons_now(0, 0);
+    CHECK(strcmp(paste_click(), "ls -l ~/src/main.c:12") == 0);
+}
+
+// A line the remote side wrote longer than the screen comes back as one.
+static void test_wrapped_line_copies_whole(void)
+{
+    char line[COLS + 20];
+    memset(line, 'x', sizeof line - 1);
+    line[sizeof line - 1] = '\0';
+    start_copy_terminal(line);
+    drag(0, 0, 1, 18);
+    CHECK(strcmp(paste_click(), line) == 0);
+}
+
+static void test_bracketed_paste(void)
+{
+    start_copy_terminal("abc");
+    drag(0, 0, 0, 2);
+    uart_send("\033[?2004h");
+    CHECK(strcmp(paste_click(), "\033[200~abc\033[201~") == 0);
+    uart_send("\033[?2004l");
+    CHECK(strcmp(paste_click(), "abc") == 0);
+}
+
+// While the remote program reports the mouse, it gets the buttons; with
+// Shift held the card keeps them, release included.
+static void test_shift_overrides_mouse_reporting(void)
+{
+    start_copy_terminal("abc def");
+    uart_send("\033[?1002h\033[?1006h");
+    uart_reply();
+    CHECK(strcmp(drag(0, 0, 0, 2), "\033[<0;1;1M\033[<32;3;1M\033[<0;3;1m") == 0);
+    CHECK(highlighted_cells() == 0);
+
+    input_key(KEY_LSHIFT, true);
+    CHECK(strcmp(drag(0, 4, 0, 6), "") == 0);
+    CHECK(highlighted_cells() == 3);
+    CHECK(strcmp(paste_click(), "def") == 0);
+    input_key(KEY_LSHIFT, false);
+    CHECK(highlighted_cells() == 3);   // Shift alone doesn't take it off
+    CHECK(strcmp(paste_click(), "\033[<1;7;1M\033[<1;7;1m") == 0);
+    CHECK(strcmp(click(INPUT_BUTTON_RIGHT), "\033[<2;7;1M\033[<2;7;1m") == 0);
+}
+
+static void test_highlight_goes_when_text_changes(void)
+{
+    start_copy_terminal("one two three\r\nfour");
+    drag(0, 4, 0, 6);
+    uart_send(" five");   // elsewhere: it stays
+    CHECK(highlighted_cells() == 3);
+    uart_send("\033[1;6HX");   // inside it
+    CHECK(highlighted_cells() == 0);
+    CHECK(strcmp(paste_click(), "two") == 0);
+
+    // A scroll moves the text: the highlight goes, and doesn't move along.
+    drag(1, 0, 1, 3);
+    CHECK(highlighted_cells() == 4);
+    uart_send("\033[34;1H\r\n");
+    CHECK(highlighted_cells() == 0);
+
+    // A key typed takes it off; the key still goes out.
+    drag(0, 0, 0, 2);
+    CHECK(highlighted_cells() == 3);
+    CHECK(strcmp(press(KEY_A), "a") == 0);
+    CHECK(highlighted_cells() == 0);
 }
 
 // ---- setup menu (task 9.10) and resize (task 9.9) -------------------------
@@ -1118,6 +1295,13 @@ int main(void)
     test_mouse_sgr_buttons_and_wheel();
     test_mouse_cells_and_margins();
     test_mouse_motion();
+    test_drag_copies_and_middle_pastes();
+    test_click_without_drag();
+    test_double_and_triple_click();
+    test_wrapped_line_copies_whole();
+    test_bracketed_paste();
+    test_shift_overrides_mouse_reporting();
+    test_highlight_goes_when_text_changes();
     test_setup_menu_box();
     test_setup_live_changes();
     test_setup_resize();

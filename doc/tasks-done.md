@@ -75,6 +75,21 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 8.4 Advanced image: flips, rotations, sub-region
 - [x] 8.5 Raw pixels
 
+### 9. Terminal — [requirements](modules/terminal.md)
+
+- [x] 9.1 libvterm integration with damage-based redraw
+- [x] 9.2 16 ANSI colors, xterm-16color
+- [x] 9.3 Cursor: green, block, blinking, shape changes
+- [x] 9.4 Attributes: inverse, underline, blink, bold, italic, strikethrough
+- [x] 9.5 Special keys via libvterm
+- [x] 9.6 Mouse reporting via libvterm
+- [x] 9.7 Wide characters as replacement character
+- [x] 9.8 Bell: visual or audible
+- [x] 9.9 Resize: size reports and size queries (at start, on ESC [ 18 t, and on a font or resolution change)
+- [x] 9.10 Setup menu (Ctrl+F12); also: which card color gray (ANSI 8) shows as ("Gray as", Andre, 2026-11-28)
+- [x] 9.11 tmux and Neovim compatibility tests
+- [x] 9.12 Support for copy & paste in naked terminal using the mouse
+
 ## Other deliverables
 
 ### 10. Build and test infrastructure — [overview](overview.md#implementation)

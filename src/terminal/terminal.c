@@ -12,6 +12,7 @@
 #include "fonts/fonts.h"
 #include "fonts/utf8.h"
 #include "keys.h"
+#include "selection.h"
 #include "setup.h"
 #include "comm/comm.h"
 #include "config/config.h"
@@ -27,6 +28,7 @@ enum {
     REPEAT_DELAY_VSYNCS = 30,  // key repeat starts after half a second
     REPEAT_VSYNCS = 2,         // then about 30 per second
     FLASH_VSYNCS = 6,          // visual bell: the screen inverted for 100 ms
+    MULTI_CLICK_VSYNCS = 30,   // a second click within half a second: a double click
 };
 
 typedef struct {
@@ -73,6 +75,19 @@ typedef struct {
     bool menu_open;
     TerminalSettings menu_settings;
     int menu_row, menu_col;    // the box's top-left cell: cells under it aren't drawn
+
+    // Copy and paste (task 9.12): the card's own use of the mouse, while the
+    // remote program doesn't ask for mouse reports or Shift is held. Left
+    // drag selects and copies, middle click pastes.
+    int mouse_mode;            // VTERM_PROP_MOUSE_*: what the remote program asked for
+    Selection selection;       // shown inverted
+    bool selecting;            // the left button is held on a selection
+    VTermPos drag_cell;        // the cell the drag last reached
+    bool selection_stale;      // text under it changed: cleared after the input chunk
+    uint8_t card_buttons;      // buttons whose press the card took, so their release too
+    int clicks;                // 1, 2 or 3: the left clicks in a row on one cell
+    VTermPos click_cell;
+    uint32_t click_at;         // VSync count of the last left press
 } Terminal;
 
 const TerminalSettings terminal_default_settings = {
@@ -153,6 +168,8 @@ static void draw_cell(int row, int col, bool with_cursor)
         vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col - 1 }, &c);
     if (term.screen_reverse)
         c.attrs.reverse = !c.attrs.reverse;   // libvterm flipped it; the pixels are inverted instead
+    if (selection_contains(&term.selection, row, col))
+        c.attrs.reverse = !c.attrs.reverse;
     bool bright = c.attrs.bold && settings.bold == TERMINAL_BOLD_BRIGHT;
     CellLook look = {
         .fg = card_color(c.fg, bright),
@@ -255,16 +272,23 @@ static int on_damage(VTermRect rect, void *user)
         term.drop_reverse_damage = false;
         return 1;
     }
+    if (selection_touches(&term.selection, rect))
+        term.selection_stale = true;
     draw_rect(rect);
     return 1;
 }
 
 // Whole lines move as pixel rows (the usual scroll). Anything narrower is
-// left to libvterm, which reports it as damage instead. Like fb_scroll,
+// left to libvterm, which reports it as damage instead; so is a move of the
+// selection's cells, whose highlight would move along. Like fb_scroll,
 // moved pixels don't count in the emulator's timing model.
 static int on_moverect(VTermRect dest, VTermRect src, void *user)
 {
     (void)user;
+    if (selection_touches(&term.selection, src) || selection_touches(&term.selection, dest)) {
+        term.selection_stale = true;
+        return 0;
+    }
     if (term.menu_open || src.start_col != 0 || src.end_col != term.cols)
         return 0;   // reported as damage instead
     int h = term.font->height;
@@ -326,8 +350,11 @@ static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
     case VTERM_PROP_REVERSE:
         set_screen_reverse(val->boolean);
         break;
+    case VTERM_PROP_MOUSE:
+        term.mouse_mode = val->number;
+        break;
     default:
-        break;   // title, icon name, mouse mode...: nothing to show
+        break;   // title, icon name...: nothing to show
     }
     return 1;
 }
@@ -499,6 +526,8 @@ static bool reverse_video_ahead(const uint8_t *data, size_t i, size_t n)
     return memcmp(&data[i], seq, len) == 0;
 }
 
+static void unselect(void);
+
 // Damage is drawn before each ESC [ ? 5 (DECSCNM), so the whole-screen
 // damage reverse video queues holds nothing else (set_screen_reverse).
 void terminal_receive(const uint8_t *data, size_t n)
@@ -516,6 +545,8 @@ void terminal_receive(const uint8_t *data, size_t n)
     }
     vterm_input_write(term.vt, (const char *)&data[start], n - start);
     vterm_screen_flush_damage(term.screen);
+    if (term.selection_stale)
+        unselect();
     show_cursor();
 }
 
@@ -536,17 +567,144 @@ static const int xterm_button[] = {
     [INPUT_BUTTON_WHEEL_DOWN] = 5,
 };
 
+static VTermPos cell_under(const InputEvent *ev)
+{
+    return (VTermPos){ .row = clamp((ev->y - term.y0) / term.font->height, 0, term.rows - 1),
+                       .col = clamp((ev->x - term.x0) / term.font->width, 0, term.cols - 1) };
+}
+
 // libvterm keeps the mouse's cell and the buttons held, sends nothing while
 // reporting is off, and skips moves within the same cell. A button acts at
 // the last cell moved to, so the move comes first.
 static void send_mouse(const InputEvent *ev)
 {
-    int row = clamp((ev->y - term.y0) / term.font->height, 0, term.rows - 1);
-    int col = clamp((ev->x - term.x0) / term.font->width, 0, term.cols - 1);
+    VTermPos at = cell_under(ev);
     VTermModifier mod = keys_modifiers(ev->modifiers);
-    vterm_mouse_move(term.vt, row, col, mod);
+    vterm_mouse_move(term.vt, at.row, at.col, mod);
     if (ev->type == INPUT_MOUSE_BUTTON && ev->button < sizeof xterm_button / sizeof xterm_button[0])
         vterm_mouse_button(term.vt, xterm_button[ev->button], ev->pressed, mod);
+}
+
+// ---- copy and paste (task 9.12) ------------------------------------------------
+
+static bool same_cell(VTermPos a, VTermPos b)
+{
+    return a.row == b.row && a.col == b.col;
+}
+
+// Redraws the cells whose highlight differs between the old selection and
+// the current one. The caller takes the cursor off first.
+static void redraw_selection_change(const Selection *old)
+{
+    const Selection *now = &term.selection;
+    int first = term.rows, last = -1;
+    if (old->shown) {
+        first = old->start.row;
+        last = old->end.row;
+    }
+    if (now->shown) {
+        first = now->start.row < first ? now->start.row : first;
+        last = now->end.row > last ? now->end.row : last;
+    }
+    for (int row = first; row <= last; row++)
+        for (int col = 0; col < term.cols; col++)
+            if (selection_contains(old, row, col) != selection_contains(now, row, col))
+                draw_cell(row, col, false);
+}
+
+// Takes the highlight off; the clipboard keeps what was copied.
+static void unselect(void)
+{
+    Selection old = term.selection;
+    term.selection.shown = false;
+    term.selection_stale = false;
+    redraw_selection_change(&old);
+}
+
+// A left press: 1, 2 or 3 clicks in a row on one cell select from the cell,
+// by word or by line.
+static void start_selection(VTermPos at)
+{
+    uint32_t now = output_vsync_count();
+    bool again = same_cell(at, term.click_cell) && now - term.click_at <= MULTI_CLICK_VSYNCS;
+    term.clicks = again ? term.clicks % 3 + 1 : 1;
+    term.click_cell = at;
+    term.click_at = now;
+    static const SelectionUnit units[] = { SELECTION_CHARS, SELECTION_WORDS, SELECTION_LINES };
+    Selection old = term.selection;
+    selection_begin(&term.selection, term.vt, at, units[term.clicks - 1]);
+    hide_cursor();
+    redraw_selection_change(&old);
+    show_cursor();
+    term.selecting = true;
+    term.drag_cell = at;
+}
+
+static void drag_selection(VTermPos to)
+{
+    if (same_cell(to, term.drag_cell))
+        return;
+    term.drag_cell = to;
+    Selection old = term.selection;
+    selection_extend(&term.selection, term.vt, to);
+    hide_cursor();
+    redraw_selection_change(&old);
+    show_cursor();
+}
+
+// The left button comes up: what is selected goes to the clipboard.
+static void end_selection(VTermPos at)
+{
+    drag_selection(at);
+    term.selecting = false;
+    selection_copy(&term.selection, term.vt);
+}
+
+// The clipboard goes to the remote computer as if typed, between
+// bracketed-paste marks when the remote program asked for them (libvterm
+// sends them only then).
+static void paste(void)
+{
+    size_t len;
+    const char *text = clipboard_text(&len);
+    if (len == 0)
+        return;
+    vterm_keyboard_start_paste(term.vt);
+    term.write((const uint8_t *)text, len);
+    vterm_keyboard_end_paste(term.vt);
+}
+
+// The card takes the left and middle buttons while the remote program
+// doesn't ask for mouse reports, or Shift is held (as in xterm); the rest
+// goes to libvterm. A button the card took keeps its release too.
+static void mouse_input(const InputEvent *ev)
+{
+    VTermPos at = cell_under(ev);
+    if (ev->type == INPUT_MOUSE_MOTION) {
+        if (term.selecting)
+            drag_selection(at);
+        else
+            send_mouse(ev);
+        return;
+    }
+    uint8_t bit = (uint8_t)(1u << ev->button);
+    bool card_button = ev->button == INPUT_BUTTON_LEFT || ev->button == INPUT_BUTTON_MIDDLE;
+    if (!ev->pressed && (term.card_buttons & bit)) {
+        term.card_buttons &= (uint8_t)~bit;
+        if (ev->button == INPUT_BUTTON_LEFT && term.selecting)
+            end_selection(at);
+        return;
+    }
+    bool card_takes = term.mouse_mode == VTERM_PROP_MOUSE_NONE || (ev->modifiers & INPUT_MOD_SHIFT);
+    if (!ev->pressed || !card_button || !card_takes) {
+        send_mouse(ev);
+        return;
+    }
+    term.card_buttons |= bit;
+    if (ev->button == INPUT_BUTTON_LEFT)
+        start_selection(at);
+    else
+        paste();
 }
 
 // ---- settings ----------------------------------------------------------------
@@ -658,6 +816,8 @@ static void open_menu(void)
     end_flash(true);
     hide_cursor();
     term.repeating = false;
+    term.selecting = false;   // the highlight stays; the menu ignores the mouse
+    term.card_buttons = 0;
     term.menu_open = true;
     term.menu_settings = settings;
     term.menu_row = (term.rows - SETUP_ROWS) / 2;
@@ -723,8 +883,13 @@ void terminal_input(const InputEvent *ev)
         return;
     }
     if (ev->type != INPUT_KEY) {
-        send_mouse(ev);
+        mouse_input(ev);
         return;
+    }
+    if (ev->pressed && keys_repeats(ev->hid) && term.selection.shown) {
+        hide_cursor();   // typing takes the highlight off (modifiers don't)
+        unselect();
+        show_cursor();
     }
     if (ev->pressed) {
         term.repeating = keys_repeats(ev->hid);   // a modifier pressed: no repeat of a stale character

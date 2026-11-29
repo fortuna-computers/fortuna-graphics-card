@@ -13,3 +13,7 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 ## Memory
 
 - **Something mallocs more than 16 KB in graphics mode (Pico).** The slot memory arena takes the rest of the heap and leaves 16 KB (`FORTUNA_HEAP_RESERVE`) for other mallocs at run time. Nothing needs more today; terminal mode releases the arena for libvterm (~110 KB). Fix: raise the reserve. The sign to look for is an out-of-memory log in graphics mode. Lives in: `cmake/fortuna.cmake`, `src/framebuffer/slot_memory.c`.
+
+## Terminal
+
+- **Pasting a whole screen on the Pico.** A paste goes out with the UART's blocking write, so Core 0 waits until it is sent: about 0.3 s for a full 91x34 screen at 115200 baud (UART input keeps arriving in the RX interrupt's queue meanwhile; SPI isn't used in terminal mode). Fix: a TX queue drained by an interrupt. Lives in: `src/comm/pico2/comm_pico2.c` (`comm_uart_write`), `src/terminal/terminal.c` (`paste`).
