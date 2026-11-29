@@ -95,7 +95,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 9.3 Cursor: green, block, blinking, shape changes
 - [x] 9.4 Attributes: inverse, underline, blink, bold, italic, strikethrough
 - [x] 9.5 Special keys via libvterm
-- [ ] 9.6 Mouse reporting via libvterm
+- [x] 9.6 Mouse reporting via libvterm
 - [ ] 9.7 Wide characters as replacement character
 - [ ] 9.8 Bell: visual or audible
 - [ ] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)

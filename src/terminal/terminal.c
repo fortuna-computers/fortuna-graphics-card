@@ -317,10 +317,44 @@ void terminal_receive(const uint8_t *data, size_t n)
     show_cursor();
 }
 
+// Pointer pixels to the cell under them; the margins around the cells
+// count as the nearest cell.
+static int clamp(int v, int lo, int hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+// Our button numbers to xterm's (libvterm's): 1 left, 2 middle, 3 right,
+// 4 and 5 the wheel.
+static const int xterm_button[] = {
+    [INPUT_BUTTON_LEFT] = 1,
+    [INPUT_BUTTON_RIGHT] = 3,
+    [INPUT_BUTTON_MIDDLE] = 2,
+    [INPUT_BUTTON_WHEEL_UP] = 4,
+    [INPUT_BUTTON_WHEEL_DOWN] = 5,
+};
+
+// libvterm keeps the mouse's cell and the buttons held, sends nothing while
+// reporting is off, and skips moves within the same cell. A button acts at
+// the last cell moved to, so the move comes first.
+static void send_mouse(const InputEvent *ev)
+{
+    int row = clamp((ev->y - term.y0) / term.font->height, 0, term.rows - 1);
+    int col = clamp((ev->x - term.x0) / term.font->width, 0, term.cols - 1);
+    VTermModifier mod = keys_modifiers(ev->modifiers);
+    vterm_mouse_move(term.vt, row, col, mod);
+    if (ev->type == INPUT_MOUSE_BUTTON && ev->button < sizeof xterm_button / sizeof xterm_button[0])
+        vterm_mouse_button(term.vt, xterm_button[ev->button], ev->pressed, mod);
+}
+
 void terminal_input(const InputEvent *ev)
 {
     if (term.vt == nullptr)
         return;
+    if (ev->type != INPUT_KEY) {
+        send_mouse(ev);
+        return;
+    }
     if (ev->type == INPUT_KEY && ev->pressed) {
         term.repeating = keys_repeats(ev->hid);   // a modifier pressed: no repeat of a stale character
         term.repeat_key = *ev;

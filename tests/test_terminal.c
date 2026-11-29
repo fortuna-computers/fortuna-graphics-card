@@ -544,6 +544,137 @@ static void test_no_key_repeat_in_graphics(void)
 
 // ---- modes -----------------------------------------------------------------
 
+// ---- mouse (task 9.6) ----------------------------------------------------
+
+static uint8_t mouse_buttons;   // held, as the last report gave them
+
+// Moves the pointer to pixel (x, y) and runs the card; returns what it sent.
+static const char *mouse_to(int x, int y)
+{
+    input_mouse_report((int16_t)(x - card.pointer.x), (int16_t)(y - card.pointer.y), 0,
+                       mouse_buttons);
+    comm_test_uart_send(nullptr, 0);
+    return uart_reply();
+}
+
+static const char *mouse_buttons_now(uint8_t buttons, int8_t wheel)
+{
+    mouse_buttons = buttons;
+    input_mouse_report(0, 0, wheel, buttons);
+    comm_test_uart_send(nullptr, 0);
+    return uart_reply();
+}
+
+static const char *click(int button)
+{
+    static char both[512];
+    strcpy(both, mouse_buttons_now((uint8_t)(1 << button), 0));
+    strcat(both, mouse_buttons_now(0, 0));
+    return both;
+}
+
+// The middle pixel of a cell.
+static int mid_x(int col)
+{
+    return cell_x(col) + CELL_W / 2;
+}
+
+static int mid_y(int row)
+{
+    return cell_y(row) + CELL_H / 2;
+}
+
+static void start_mouse_terminal(void)
+{
+    start_terminal();
+    input_mouse_connected(true);
+    input_keyboard_connected(true);
+    mouse_buttons = 0;
+    uart_reply();
+}
+
+static void test_mouse_reporting_off(void)
+{
+    start_mouse_terminal();
+    CHECK(strcmp(mouse_to(mid_x(4), mid_y(2)), "") == 0);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "") == 0);
+    CHECK(strcmp(mouse_buttons_now(0, 1), "") == 0);
+
+    // Turned on, then off again.
+    uart_send("\033[?1000h\033[?1006h");
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;5;3M\033[<0;5;3m") == 0);
+    uart_send("\033[?1000l");
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "") == 0);
+}
+
+// Mode 1000 in the default (X10) encoding: CSI M, then button, column and
+// row, each plus 32 (cells counted from 1); a release is button 3.
+static void test_mouse_x10_encoding(void)
+{
+    start_mouse_terminal();
+    uart_send("\033[?1000h");
+    mouse_to(mid_x(4), mid_y(2));
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[M %#\033[M#%#") == 0);
+    CHECK(strcmp(mouse_to(mid_x(10), mid_y(5)), "") == 0);   // no motion in mode 1000
+}
+
+static void test_mouse_sgr_buttons_and_wheel(void)
+{
+    start_mouse_terminal();
+    uart_send("\033[?1000h\033[?1006h");
+    mouse_to(mid_x(4), mid_y(2));
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;5;3M\033[<0;5;3m") == 0);
+    CHECK(strcmp(click(INPUT_BUTTON_MIDDLE), "\033[<1;5;3M\033[<1;5;3m") == 0);
+    CHECK(strcmp(click(INPUT_BUTTON_RIGHT), "\033[<2;5;3M\033[<2;5;3m") == 0);
+    CHECK(strcmp(mouse_buttons_now(0, 1), "\033[<64;5;3M") == 0);
+    CHECK(strcmp(mouse_buttons_now(0, -2), "\033[<65;5;3M\033[<65;5;3M") == 0);
+
+    // Modifiers: Shift 4, Alt 8, Ctrl 16 (Super has no encoding).
+    input_key(KEY_LSHIFT, true);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<4;5;3M\033[<4;5;3m") == 0);
+    input_key(KEY_LSHIFT, false);
+    input_key(KEY_LCTRL, true);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<16;5;3M\033[<16;5;3m") == 0);
+    input_key(KEY_LCTRL, false);
+    input_key(KEY_LSUPER, true);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;5;3M\033[<0;5;3m") == 0);
+    input_key(KEY_LSUPER, false);
+}
+
+// The cell under the pointer: any pixel of a cell gives that cell; the
+// margins around the cells (1 pixel left, 2 right, 2 top and bottom) give
+// the nearest one.
+static void test_mouse_cells_and_margins(void)
+{
+    start_mouse_terminal();
+    uart_send("\033[?1000h\033[?1006h");
+    mouse_to(cell_x(7), cell_y(3));
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;8;4M\033[<0;8;4m") == 0);
+    mouse_to(cell_x(7) + CELL_W - 1, cell_y(3) + CELL_H - 1);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;8;4M\033[<0;8;4m") == 0);
+    mouse_to(0, 0);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;1;1M\033[<0;1;1m") == 0);
+    mouse_to(card.width - 1, card.height - 1);
+    CHECK(strcmp(click(INPUT_BUTTON_LEFT), "\033[<0;91;34M\033[<0;91;34m") == 0);
+}
+
+// Mode 1002 reports moves while a button is held, 1003 every move; moves
+// within one cell send nothing.
+static void test_mouse_motion(void)
+{
+    start_mouse_terminal();
+    uart_send("\033[?1002h\033[?1006h");
+    mouse_to(mid_x(4), mid_y(2));
+    CHECK(strcmp(mouse_to(mid_x(5), mid_y(2)), "") == 0);   // no button held
+    CHECK(strcmp(mouse_buttons_now(1 << INPUT_BUTTON_LEFT, 0), "\033[<0;6;3M") == 0);
+    CHECK(strcmp(mouse_to(mid_x(6), mid_y(4)), "\033[<32;7;5M") == 0);
+    CHECK(strcmp(mouse_to(mid_x(6) + 1, mid_y(4) + 1), "") == 0);   // same cell
+    CHECK(strcmp(mouse_buttons_now(0, 0), "\033[<0;7;5m") == 0);
+
+    uart_send("\033[?1003h");
+    CHECK(strcmp(mouse_to(mid_x(8), mid_y(4)), "\033[<35;9;5M") == 0);
+}
+
 static void test_graphics_commands_skipped(void)
 {
     start_terminal();
@@ -594,6 +725,11 @@ int main(void)
     test_key_repeat();
     test_no_key_repeat_in_graphics();
     test_graphics_commands_skipped();
+    test_mouse_reporting_off();
+    test_mouse_x10_encoding();
+    test_mouse_sgr_buttons_and_wheel();
+    test_mouse_cells_and_margins();
+    test_mouse_motion();
     fb_free(&card);
     return check_exit_code();
 }

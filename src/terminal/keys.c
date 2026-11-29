@@ -65,7 +65,7 @@ static const KeyMap special[256] = {
     [0x73] = { .key = VTERM_KEY_FUNCTION(24) },
 };
 
-static VTermModifier vterm_modifiers(uint8_t mods)
+VTermModifier keys_modifiers(uint8_t mods)
 {
     unsigned m = VTERM_MOD_NONE;
     if (mods & INPUT_MOD_SHIFT)
@@ -87,7 +87,7 @@ void keys_press(VTerm *vt, const InputEvent *ev)
 {
     if (ev->type != INPUT_KEY || !ev->pressed)
         return;
-    VTermModifier mod = vterm_modifiers(ev->modifiers);
+    VTermModifier mod = keys_modifiers(ev->modifiers);
     const KeyMap *map = &special[ev->hid];
     VTermKey key = map->key;
     if (map->numpad && !numlock_char(ev->ch))

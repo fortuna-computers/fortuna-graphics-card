@@ -32,8 +32,10 @@ bool terminal_running(void);
 void terminal_receive(const uint8_t *data, size_t n);
 
 // A keyboard or mouse event from the input module. Key presses become bytes
-// for the remote computer; releases and (until task 9.6) mouse events are
-// ignored. The last key pressed repeats while held (terminal_poll).
+// for the remote computer; key releases are ignored. The last key pressed
+// repeats while held (terminal_poll). Mouse events go to libvterm as the cell
+// under the pointer (task 9.6): it reports them only while the remote program
+// has turned xterm mouse reporting on, in the encoding it asked for.
 void terminal_input(const InputEvent *ev);
 
 // Call every loop: repeats the key held (after 30 VSyncs, then every 2) and

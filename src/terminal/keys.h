@@ -16,3 +16,6 @@ void keys_press(VTerm *vt, const InputEvent *ev);
 // Whether holding the key repeats it: everything but the modifiers and the
 // lock keys (Caps, Num, Scroll).
 bool keys_repeats(uint8_t hid);
+
+// The event's modifiers as libvterm's (Super has no xterm encoding: dropped).
+VTermModifier keys_modifiers(uint8_t mods);
