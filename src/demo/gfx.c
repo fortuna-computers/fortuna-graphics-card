@@ -110,13 +110,20 @@ int gfx_sin(int a)
     return table[a & 255];
 }
 
+enum { RANDOM_SEED = 0x2545F491 };
+static uint32_t random_state = RANDOM_SEED;
+
 int gfx_random(int lo, int hi)
 {
-    static uint32_t state = 0x2545F491;
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    return lo + (int)(state % (uint32_t)(hi - lo + 1));
+    random_state ^= random_state << 13;
+    random_state ^= random_state >> 17;
+    random_state ^= random_state << 5;
+    return lo + (int)(random_state % (uint32_t)(hi - lo + 1));
+}
+
+void gfx_random_restart(void)
+{
+    random_state = RANDOM_SEED;
 }
 
 int gfx_hex_lines(const uint8_t *bytes, int len, int per_line, char lines[][64], int max_lines)

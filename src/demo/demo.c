@@ -258,7 +258,7 @@ static void handle_input(void)
     }
 }
 
-// Sets up the page's mode.
+// Sets up the page's mode and restarts the random numbers.
 static void enter_page(void)
 {
     const DemoPage *p = current_page();
@@ -268,6 +268,7 @@ static void enter_page(void)
             fprintf(stderr, "demo: cannot switch to the mode of page '%s'\n", p->title);
     }
     printf("demo: page '%s'\n", p->title);
+    gfx_random_restart();
     demo.entered = true;
     demo.frame = 0;
 }

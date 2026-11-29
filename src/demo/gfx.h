@@ -72,6 +72,11 @@ static inline int gfx_cos(int a)
 // Small deterministic random numbers (xorshift): lo..hi inclusive.
 int gfx_random(int lo, int hi);
 
+// Starts the sequence over. Called when a page is entered, so each page draws
+// the same numbers whatever ran before it: how many the menu's starfield uses
+// depends on float results that differ between the PC and the Pi.
+void gfx_random_restart(void);
+
 // Scratch memory for the page on screen (only one page draws at a time):
 // at least `size` bytes, whose contents the next page may overwrite; null,
 // logged, when size is beyond GFX_SCRATCH_SIZE. Static, so the demo's tables
