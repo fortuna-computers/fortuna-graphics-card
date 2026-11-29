@@ -30,7 +30,9 @@
 # Bench Pi: host program over real SPI (build/host, no SDL3 needed)
 #   make host         build the client library and fortuna-host
 #   make spi          build, then send the skeleton picture to the Pico over
-#                     SPI (HOST_SPI_ARGS="/dev/spidev0.0 --speed 1000000")
+#                     SPI (HOST_SPI_ARGS="/dev/spidev0.0 --speed 1000000");
+#                     fortuna-host and fortuna-term default to the real card
+#                     (SPI /dev/spidev0.0, UART /dev/serial0), --tcp = emulator
 #   make pico-shell   a shell on the Pico's terminal over the Pi's UART
 #                     (PICO_TERM_ARGS="--serial /dev/serial0 --baud 115200")
 #

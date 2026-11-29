@@ -8,8 +8,10 @@
 // report out of the stream and sets the pty's size, so the kernel sends
 // SIGWINCH to the running program, as in xterm.
 //
-//   fortuna-term (--tcp HOST:PORT | --serial DEVICE [--baud N]) [-- COMMAND ARGS...]
+//   fortuna-term [--serial DEVICE | --tcp HOST:PORT] [--baud N] [-- COMMAND ARGS...]
 //
+// With neither link given it talks to the real card: --serial /dev/serial0
+// (the bench Pi's UART) at 115200 baud.
 // The command defaults to $SHELL (or /bin/sh), started with
 // TERM=xterm-16color. The tool ends when the command does, or when the link
 // closes. POSIX only.
@@ -42,6 +44,7 @@ enum {
 };
 
 static const char SIZE_QUERY[] = "\033[18t";
+static const char DEFAULT_SERIAL_DEVICE[] = "/dev/serial0";   // the bench Pi's UART
 
 typedef struct {
     const char *tcp;      // HOST:PORT
@@ -52,8 +55,10 @@ typedef struct {
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: fortuna-term (--tcp HOST:PORT | --serial DEVICE [--baud N]) "
-                    "[-- COMMAND ARGS...]\n");
+    fprintf(stderr, "usage: fortuna-term [--serial DEVICE | --tcp HOST:PORT] [--baud N] "
+                    "[-- COMMAND ARGS...]\n"
+                    "       default: --serial %s --baud 115200 (the real card); "
+                    "the emulator is --tcp localhost:5551\n", DEFAULT_SERIAL_DEVICE);
 }
 
 static bool parse_args(int argc, char **argv, Options *opt)
@@ -80,10 +85,12 @@ static bool parse_args(int argc, char **argv, Options *opt)
             return false;
         }
     }
-    if ((opt->tcp == nullptr) == (opt->serial == nullptr)) {
+    if (opt->tcp != nullptr && opt->serial != nullptr) {
         usage();
         return false;
     }
+    if (opt->tcp == nullptr && opt->serial == nullptr)
+        opt->serial = DEFAULT_SERIAL_DEVICE;   // the real card on the bench Pi
     return true;
 }
 

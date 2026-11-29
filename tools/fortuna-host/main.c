@@ -1,8 +1,9 @@
 // fortuna-host: drives the card and runs the skeleton sequence (skeleton.c)
 // against it, over SPI on the bench Pi or over TCP to the visual emulator.
+// With neither link given it talks to the real card: --spi /dev/spidev0.0.
 //
-//   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
 //   fortuna-host --spi [DEVICE] [--speed HZ]  default /dev/spidev0.0, 1.2 MHz
+//   fortuna-host --tcp [HOST[:PORT]]          default localhost:5550
 //   either one with [--animate SECONDS]       default 10, 0 skips the animations
 //                   [--input SECONDS]         default 10, 0 skips the input step
 //                   [--demo]                  only start the demo (0xF0), no skeleton
@@ -14,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char DEFAULT_SPI_DEVICE[] = "/dev/spidev0.0";
+
 enum {
     DEFAULT_SPEED_HZ = 1200000,   // the card's advertised maximum (info query)
     DEFAULT_ANIMATE_SECONDS = 10,
@@ -23,11 +26,11 @@ enum {
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: fortuna-host --tcp [HOST[:PORT]]          (default localhost:5550)\n"
-            "       fortuna-host --spi [DEVICE] [--speed HZ]  (default /dev/spidev0.0, 1.2 MHz)\n"
-            "       either one with [--animate SECONDS]       (default 10, 0 skips the animations)\n"
-            "                       [--input SECONDS]         (default 10, 0 skips the input step)\n"
-            "                       [--demo]                  (only start the demo; reset the card to leave it)\n");
+            "usage: fortuna-host [--spi [DEVICE]] [--speed HZ] (the card: default /dev/spidev0.0, 1.2 MHz)\n"
+            "       fortuna-host --tcp [HOST[:PORT]]           (the emulator: default localhost:5550)\n"
+            "       either one with [--animate SECONDS]        (default 10, 0 skips the animations)\n"
+            "                       [--input SECONDS]          (default 10, 0 skips the input step)\n"
+            "                       [--demo]                   (only start the demo; reset the card to leave it)\n");
 }
 
 // Optional value after a switch: the next argument unless it is a switch.
@@ -50,7 +53,7 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--tcp") == 0) {
             tcp = optional(argc, argv, &i, "localhost:5550");
         } else if (strcmp(argv[i], "--spi") == 0) {
-            spi = optional(argc, argv, &i, "/dev/spidev0.0");
+            spi = optional(argc, argv, &i, DEFAULT_SPI_DEVICE);
         } else if (strcmp(argv[i], "--speed") == 0 && i + 1 < argc) {
             char *end;
             speed = strtoul(argv[++i], &end, 10);
@@ -79,10 +82,12 @@ int main(int argc, char **argv)
             return EXIT_FAILURE;
         }
     }
-    if ((tcp == nullptr) == (spi == nullptr)) {
+    if (tcp != nullptr && spi != nullptr) {
         usage();
         return EXIT_FAILURE;
     }
+    if (tcp == nullptr && spi == nullptr)
+        spi = DEFAULT_SPI_DEVICE;   // the real card on the bench Pi
 
     setvbuf(stdout, nullptr, _IOLBF, 0);
     Link link;

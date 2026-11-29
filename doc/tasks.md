@@ -38,7 +38,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 13.2 Add documentation for pinout
 - [x] 13.3 Erratic cursor movement
 - [x] 13.4 Neither bold option is good
-- [ ] 13.5 Organize Pico main (read pins at init, etc)
+- [x] 13.5 Organize Pico main (read pins at init, etc)
 - [ ] 13.6 Create main page, add user documentation
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
