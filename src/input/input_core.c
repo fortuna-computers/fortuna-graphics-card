@@ -35,6 +35,7 @@ static const KeyLayout *_Atomic layout;   // set by Core 0; null = layouts[0]
 static const KeyLayout *dead_layout;      // the layout `dead` was typed on
 static uint16_t dead;                     // dead key waiting for the next key (its mark), or 0
 static uint8_t keys_down[256 / 8];   // bit per HID code
+static uint16_t press_chars[256];    // per HID code: the character its press gave, for the release
 static uint8_t key_mods;             // LAYOUT_MOD_*: the modifier keys held
 static atomic_uchar locks;           // LAYOUT_LOCK_*
 static atomic_bool keyboard_connected;
@@ -49,6 +50,8 @@ void input_core_init(Framebuffer *fb)
     atomic_store(&mouse_connected, false);
     for (size_t i = 0; i < sizeof keys_down; i++)
         keys_down[i] = 0;
+    for (size_t i = 0; i < 256; i++)
+        press_chars[i] = 0;
     key_mods = 0;
     dead = 0;
     atomic_store(&locks, LAYOUT_LOCK_NUM);
@@ -182,13 +185,22 @@ void input_key(uint8_t hid, bool pressed)
         dead_layout = l;
         dead = 0;
     }
-    uint16_t ch = layout_char(l, hid, key_mods, input_keyboard_leds());
+    // A release gives what its press gave (Shift let go first: 'A' both
+    // times; composed: á both times), so the host can pair them.
+    uint16_t ch;
+    if (pressed) {
+        ch = press_char(hid, layout_char(l, hid, key_mods, input_keyboard_leds()));
+        press_chars[hid] = ch;
+    } else {
+        ch = press_chars[hid];
+        press_chars[hid] = 0;
+    }
     push((InputEvent){
         .type = INPUT_KEY,
         .pressed = pressed,
         .modifiers = modifiers(),
         .hid = hid,
-        .ch = pressed ? press_char(hid, ch) : layout_is_dead(ch) ? 0 : ch,
+        .ch = ch,
     });
 }
 

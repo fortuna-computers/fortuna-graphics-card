@@ -382,8 +382,11 @@ static void test_defragment(void)
     FcInfo split = info_now();
     CHECK(split.largest_free_block < split.available_memory);
 
+    // Busy goes up before the work and down after it (the next run).
     send(b, fc_defragment(b, sizeof b));
+    CHECK(comm_busy());
     FcInfo joined = info_now();
+    CHECK(!comm_busy());
     CHECK(joined.largest_free_block == joined.available_memory);
     CHECK(joined.available_memory >= split.available_memory);
     CHECK(still_in_sync());

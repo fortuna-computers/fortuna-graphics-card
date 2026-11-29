@@ -16,6 +16,7 @@
 #include "sysinfo/sysinfo.h"
 #include "terminal_mode.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 
 // Upper nibble of the mode byte (mode switch and info response).
@@ -105,12 +106,33 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 }
 
 // 0xF4: compacts the slot memory of images and fonts. They keep their slot
-// numbers; only their place in memory changes.
+// numbers; only their place in memory changes. Done on the next run, with
+// busy up (commands.h). Atomic: the Pico's SPI interrupt reads it for the pin.
+static atomic_bool defragment_waiting;
+
 static void cmd_defragment(Framebuffer *fb, const uint8_t *params)
 {
     (void)fb;
     (void)params;
+    atomic_store(&defragment_waiting, true);
+}
+
+bool commands_defragment_waiting(void)
+{
+    return atomic_load(&defragment_waiting);
+}
+
+void commands_run_defragment(void)
+{
+    if (!atomic_load(&defragment_waiting))
+        return;
     slot_defragment();
+    atomic_store(&defragment_waiting, false);
+}
+
+void commands_reset(void)
+{
+    atomic_store(&defragment_waiting, false);
 }
 
 // 0xF0: the demo takes over the card until reset; host bytes are ignored

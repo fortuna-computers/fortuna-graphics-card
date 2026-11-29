@@ -180,6 +180,8 @@ static void test_compose(void)
     CHECK(layout_compose(0x0301, ' ') == '\'');    // the en_US Compose file: ' + space = '
     CHECK(layout_compose(0x0301, 0x0301) == 0xB4);  // twice: ´
     CHECK(layout_compose(0x0303, ' ') == '~');
+    CHECK(layout_compose(0x0301, 'c') == 0xE7);     // ç, not the Compose file's ć (override)
+    CHECK(layout_compose(0x0301, 'C') == 0xC7);     // Ç
     CHECK(layout_compose(0x0301, 'x') == 0);
     CHECK(layout_compose(0x0301, 0) == 0);
     CHECK(layout_compose('a', 'a') == 0);
@@ -233,7 +235,7 @@ static void test_key_events(void)
     CHECK(is_key(&ev[0], KEY_LSHIFT, true, 0, INPUT_MOD_SHIFT));
     CHECK(is_key(&ev[1], KEY_1, true, '!', INPUT_MOD_SHIFT));
     CHECK(is_key(&ev[2], KEY_LSHIFT, false, 0, 0));
-    CHECK(is_key(&ev[3], KEY_1, false, '1', 0));
+    CHECK(is_key(&ev[3], KEY_1, false, '!', 0));   // the press's character
 
     // Ctrl+C carries 'c' and the Ctrl bit; both Shifts must go up to clear it.
     input_key(KEY_LCTRL, true);
@@ -265,7 +267,7 @@ static void test_dead_keys(void)
     InputEvent ev[16];
 
     // The dead key gives no character, press or release; the next press gives
-    // the composed one; its release the plain one.
+    // the composed one, and so does its release.
     input_key(ACUTE, true);
     input_key(ACUTE, false);
     input_key(KEY_A, true);
@@ -273,7 +275,7 @@ static void test_dead_keys(void)
     CHECK(drain(ev, 16) == 4);
     CHECK(is_key(&ev[0], ACUTE, true, 0, 0) && is_key(&ev[1], ACUTE, false, 0, 0));
     CHECK(is_key(&ev[2], KEY_A, true, 0xE1, 0));
-    CHECK(is_key(&ev[3], KEY_A, false, 'a', 0));
+    CHECK(is_key(&ev[3], KEY_A, false, 0xE1, 0));
 
     // Shift held between: still waiting, and the base is shifted (Ã).
     input_key(TILDE, true);

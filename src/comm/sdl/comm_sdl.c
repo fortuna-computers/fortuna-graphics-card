@@ -11,6 +11,7 @@
 #include "comm/comm.h"
 #include "comm/comm_core.h"
 #include "comm/comm_lock.h"
+#include "comm/commands.h"
 #include "comm_sdl.h"
 #include "comm/terminal_mode.h"
 #include "demo/demo.h"
@@ -380,7 +381,8 @@ static void service_uart(void)
 // keyboard, the cursor's blinking and paced UART bytes.
 static int poll_timeout_ms(void)
 {
-    if (fb_swap_pending(target) || demo_running() || uart_free_ns > SDL_GetTicksNS())
+    if (fb_swap_pending(target) || demo_running() || commands_defragment_waiting()
+        || uart_free_ns > SDL_GetTicksNS())
         return 1;
     if (client_socket != NO_SOCKET)
         return VSYNC_POLL_MS;

@@ -158,6 +158,9 @@ void dispatch_run(void)
         // After 0xF0 the rest belongs to the demo (comm_core_run drops it).
         if (demo_running())
             break;
+        // After 0xF4 the platform raises busy before the defragment runs.
+        if (commands_defragment_waiting())
+            break;
         if (rxq_count() == 0)
             break;
 

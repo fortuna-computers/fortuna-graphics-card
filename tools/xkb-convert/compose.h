@@ -1,6 +1,6 @@
 // The dead-key table: two-key sequences of the XKB Compose file (en_US.UTF-8)
 // that start with a dead key, kept only for the marks and base characters
-// the built-in layouts can type.
+// the built-in layouts can type, with a few overrides (compose.c).
 #pragma once
 
 #include "input/layout.h"

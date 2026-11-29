@@ -1,5 +1,6 @@
 #include "comm_core.h"
 
+#include "commands.h"
 #include "demo/demo.h"
 #include "dispatch.h"
 #include "events.h"
@@ -36,6 +37,7 @@ bool comm_core_init(Framebuffer *fb)
     events_reset();
     input_events_reset();
     dispatch_reset(fb);
+    commands_reset();
     demo_ignore_logged = false;
     images_delete_all();   // a card starts with empty slots
     fonts_delete_all();
@@ -68,7 +70,7 @@ bool comm_start_terminal(void)
 
 bool comm_busy(void)
 {
-    return rxq_busy();
+    return rxq_busy() || commands_defragment_waiting();
 }
 
 bool comm_irq(void)
@@ -126,6 +128,7 @@ static void run_terminal(void)
 void comm_core_run(void)
 {
     dispatch_resync();
+    commands_run_defragment();   // busy has been up since the last run
     if (demo_running()) {
         drop_uart_bytes();
         run_demo();

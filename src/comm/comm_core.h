@@ -28,8 +28,8 @@ void comm_resync(void);
 void comm_uart_received(const uint8_t *data, size_t n);
 
 // Pin levels, true = asserted (each platform maps them to its electrical
-// levels). busy: the receive queue is at least 75% full. irq: an event is
-// waiting to be sent.
+// levels). busy: the receive queue is at least 75% full, or a defragment
+// (0xF4) is waiting or running. irq: an event is waiting to be sent.
 bool comm_busy(void);
 bool comm_irq(void);
 

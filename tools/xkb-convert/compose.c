@@ -43,6 +43,22 @@ static uint16_t single_char(const char *utf8)
     return s[len] == 0 ? (uint16_t)c : 0;
 }
 
+// Where the card parts from the Compose file (Andre's choice, DECISIONS.md):
+// ´ then c gives ç, as Windows' US International and the pt_BR Compose file
+// do, instead of ć.
+static const LayoutCompose OVERRIDES[] = {
+    { 0x0301, 'c', 0x00E7 },
+    { 0x0301, 'C', 0x00C7 },
+};
+
+static uint16_t overridden(uint16_t mark, uint16_t base, uint16_t result)
+{
+    for (size_t i = 0; i < sizeof OVERRIDES / sizeof OVERRIDES[0]; i++)
+        if (OVERRIDES[i].mark == mark && OVERRIDES[i].base == base)
+            return OVERRIDES[i].result;
+    return result;
+}
+
 static int by_mark_then_base(const void *a, const void *b)
 {
     const LayoutCompose *x = a, *y = b;
@@ -82,7 +98,7 @@ bool compose_read(struct xkb_context *ctx, const KeyLayout *layouts, size_t n, C
             continue;
         if (out->count == cap)
             out->entries = realloc(out->entries, (cap *= 2) * sizeof *out->entries);
-        out->entries[out->count++] = (LayoutCompose){ mark, base, result };
+        out->entries[out->count++] = (LayoutCompose){ mark, base, overridden(mark, base, result) };
     }
     xkb_compose_table_iterator_free(it);
     xkb_compose_table_unref(table);

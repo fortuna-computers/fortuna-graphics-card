@@ -40,3 +40,10 @@ enum {
 
 // The command for an opcode, or null if it is not implemented.
 const Command *command_get(uint8_t opcode);
+
+// 0xF4 only marks the defragment as waiting; the dispatcher stops there, the
+// platform raises busy (comm_busy) and the next comm_core_run does the work,
+// so the host sees busy for as long as it takes.
+bool commands_defragment_waiting(void);
+void commands_run_defragment(void);   // does nothing unless one is waiting
+void commands_reset(void);

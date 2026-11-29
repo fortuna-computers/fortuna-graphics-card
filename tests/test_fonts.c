@@ -351,6 +351,7 @@ static void test_defragment_moves_font(void)
     uint8_t c[4];
     send(c, fc_delete_image(c, sizeof c, 0));
     send(c, fc_defragment(c, sizeof c));
+    comm_poll();   // the defragment runs on the card's next pass, busy up meanwhile
     const Font *f = fonts_get(9);
     CHECK(f != nullptr && f->glyphs != before);   // it moved
     text(5, 7, 9, 12, 3, "Ab", 2);
