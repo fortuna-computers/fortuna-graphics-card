@@ -6953,6 +6953,7 @@
 	(symbol
 		(lib_id "Diode:1N4148")
 		(at 60.96 111.76 90)
+		(mirror x)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -6960,10 +6961,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "3c528dd5-bc8b-4ffc-b46f-4ec7322e3904")
 		(property "Reference" "D1"
-			(at 63.5 110.4899 90)
+			(at 63.5 113.0301 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6974,7 +6974,7 @@
 			)
 		)
 		(property "Value" "1N4148"
-			(at 63.5 113.0299 90)
+			(at 63.5 110.4901 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
