@@ -82,9 +82,15 @@ static bool SDLCALL watch(void *unused, SDL_Event *event)
         break;
     }
     case SDL_EVENT_MOUSE_WHEEL: {
-        int notches = event->wheel.integer_y;
+        // Whole notches from the fractional scroll (touchpads): SDL 3.4's
+        // integer_y does the same, but 3.2 (Raspberry Pi OS) lacks it.
+        static float wheel_y;
+        float y = event->wheel.y;
         if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
-            notches = -notches;
+            y = -y;
+        wheel_y += y;
+        int notches = (int)wheel_y;   // toward zero: the remainder waits for more
+        wheel_y -= (float)notches;
         if (notches != 0)
             input_mouse_report(0, 0, (int8_t)SDL_clamp(notches, INT8_MIN, INT8_MAX), held);
         break;
