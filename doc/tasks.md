@@ -141,3 +141,5 @@ The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
 - [ ] 14.2 Read EDID (I²C address 0x50) and find the monitor's aspect ratio
 - [ ] 14.3 New 16:9 resolutions, native mode (16:9 signal, full width)
 - [ ] 14.4 New 16:9 resolutions, pillar mode (4:3 picture centered on a 16:9 signal, black bars on the sides)
+
+## 15 - Support for surfaces (subframebuffers)
