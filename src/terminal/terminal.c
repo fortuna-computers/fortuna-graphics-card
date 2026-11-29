@@ -726,11 +726,11 @@ void terminal_input(const InputEvent *ev)
         send_mouse(ev);
         return;
     }
-    if (ev->type == INPUT_KEY && ev->pressed) {
+    if (ev->pressed) {
         term.repeating = keys_repeats(ev->hid);   // a modifier pressed: no repeat of a stale character
         term.repeat_key = *ev;
         term.repeat_at = output_vsync_count() + REPEAT_DELAY_VSYNCS;
-    } else if (ev->type == INPUT_KEY && (ev->hid == term.repeat_key.hid || !keys_repeats(ev->hid))) {
+    } else if (ev->hid == term.repeat_key.hid || !keys_repeats(ev->hid)) {
         term.repeating = false;
     }
     keys_press(term.vt, ev);

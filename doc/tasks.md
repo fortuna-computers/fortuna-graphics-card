@@ -84,7 +84,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 ### 8. Images — [requirements](modules/images.md)
 
 - [x] 8.1 FVB loader, RLE decompressed on upload
-- [x] 8.2 Image slot table: replace, delete, empty-slot handling
+- [x] 8.2 Image slot table: delete, empty-slot handling (~~replace~~: an occupied slot is rejected, DECISIONS.md)
 - [x] 8.3 Draw image
 - [x] 8.4 Advanced image: flips, rotations, sub-region
 - [x] 8.5 Raw pixels
@@ -99,8 +99,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 9.6 Mouse reporting via libvterm
 - [x] 9.7 Wide characters as replacement character
 - [x] 9.8 Bell: visual or audible
-- [x] 9.9 Resize: size reports and size queries (report at start and on ESC [ 18 t done; resize on font/resolution change waits for 9.10)
-- [x] 9.10 Setup menu (Ctrl+F12); also: which card color light gray (ANSI 7) shows as (Andre, 2026-11-28)
+- [x] 9.9 Resize: size reports and size queries (at start, on ESC [ 18 t, and on a font or resolution change)
+- [x] 9.10 Setup menu (Ctrl+F12); also: which card color gray (ANSI 8) shows as ("Gray as", Andre, 2026-11-28)
 - [x] 9.11 tmux and Neovim compatibility tests
 - [ ] 9.12 Support for copy & paste in naked terminal using the mouse
 

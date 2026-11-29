@@ -42,7 +42,7 @@ enum {
     BAUD = 10 * 1000 * 1000,
     UART_TX_PIN = 0,
     UART_RX_PIN = 1,
-    UART_BAUD = 115200,   // the setup menu (task 9.10) will choose
+    UART_BAUD = 115200,   // at start; the setup menu's speed comes with comm_uart_set_baud
     PIN_INT = 6,
     PIN_RESYNC = 12,
     PIN_BUSY = 13,

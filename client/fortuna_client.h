@@ -3,9 +3,8 @@
 // sending and receiving over SPI (mode 3) is up to the caller.
 //
 // Command builders fill buf (at most max bytes) and return the number of
-// bytes written, or -1 if buf is too small (or a pointer is null).
-//
-// Commands are added as the card implements them.
+// bytes written, or -1 if buf is too small (or a pointer is null). There is
+// one builder for every command in protocol.md.
 #pragma once
 
 #include <stddef.h>

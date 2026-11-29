@@ -7,11 +7,6 @@
 
 #include <stdio.h>
 
-static uint32_t get_u32(const uint8_t *p)
-{
-    return (uint32_t)get_u16(p) | (uint32_t)get_u16(p + 2) << 16;
-}
-
 // ---- 0x11 upload, 0x13 delete -------------------------------------------------
 
 void cmd_upload_font(Framebuffer *fb, const uint8_t *params)

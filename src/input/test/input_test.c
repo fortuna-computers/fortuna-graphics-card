@@ -1,6 +1,6 @@
 // Input for the test emulator: there are no devices. The test plays the
-// mouse by calling the input core directly (input_mouse_connected,
-// input_mouse_report), so the shared code is what gets tested.
+// keyboard and mouse by calling the input core directly (input_key,
+// input_mouse_report...), so the shared code is what gets tested.
 #include "input/input.h"
 #include "input/input_core.h"
 

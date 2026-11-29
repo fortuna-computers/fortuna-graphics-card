@@ -1,4 +1,4 @@
-// Scroll (command 0x2E, and the terminal later): moves the contents of the
+// Scroll (command 0x2E, and the terminal's scrolls): moves the contents of the
 // buffer being drawn, then fills the exposed area through fb_hline.
 //
 // Vertical scrolling moves whole rows in one memmove. Horizontal scrolling

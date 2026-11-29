@@ -51,8 +51,7 @@ typedef struct {
 } InputEvent;
 
 // Empties the queue and forgets the mouse and keyboard (startup, tests);
-// the locks start with Num Lock on. The pointer of
-// fb is the one moved.
+// the locks start with Num Lock on. The pointer of fb is the one moved.
 void input_core_init(Framebuffer *fb);
 
 // ---- Core 1: platform code -> core --------------------------------------
@@ -78,10 +77,10 @@ void input_keyboard_connected(bool connected);
 // Super don't change it). Dead keys: a dead key's press gives no character;
 // the next key's press gives the composed one (dead key + Space or the dead
 // key twice: the accent itself), or just its own when the two don't compose.
-// Releases give the layout's character, never a composed one. Caps, Num and Scroll Lock toggle on press. A press
-// of a key already down, or a release of one that isn't, is ignored: no key
-// repeat here (the terminal does that). Codes 0-3 (no key, HID errors) are
-// ignored.
+// Releases give the layout's character, never a composed one. Caps, Num and
+// Scroll Lock toggle on press. A press of a key already down, or a release
+// of one that isn't, is ignored: no key repeat here (the terminal does
+// that). Codes 0-3 (no key, HID errors) are ignored.
 void input_key(uint8_t hid, bool pressed);
 
 // Lock state the keyboard LEDs should show (bit 0 Num, 1 Caps, 2 Scroll,

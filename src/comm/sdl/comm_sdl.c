@@ -1,6 +1,6 @@
 // SDL visual emulator transport: TCP socket, framed messages (see
-// comm_sdl.h). Runs on the emulator's Core 0 thread; the lock is a mutex
-// because the input module will push events from the main thread.
+// comm_sdl.h). Runs on the emulator's Core 0 thread; the event queue's lock
+// is a mutex.
 //
 // Sockets are POSIX on Linux/Mac and Winsock on Windows; the block below
 // hides the differences so the code after it is the same everywhere.
@@ -197,14 +197,14 @@ static Socket listen_on(uint16_t tcp_port)
 
 bool comm_init(Framebuffer *fb)
 {
-    if (!comm_core_init(fb))
-        return false;
-    target = fb;
-    mutex = SDL_CreateMutex();
+    mutex = SDL_CreateMutex();   // first: comm_core_init empties the event queue under it
     if (mutex == nullptr) {
         fprintf(stderr, "comm: cannot create mutex: %s\n", SDL_GetError());
         return false;
     }
+    if (!comm_core_init(fb))
+        return false;
+    target = fb;
 
     sockets_started = sockets_start();
     if (!sockets_started)

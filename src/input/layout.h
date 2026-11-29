@@ -76,6 +76,5 @@ uint16_t layout_compose(uint16_t mark, uint16_t base);
 // Character key `hid` gives with modifiers `mods` (LAYOUT_MOD_*) held and
 // locks `locks` (LAYOUT_LOCK_*) on, or 0. Ctrl, Alt and Super don't change it.
 // The kinds follow XKB's key types (FOUR_LEVEL_ALPHABETIC, _SEMIALPHABETIC,
-// KEYPAD); xkb-convert
-// reports every key where an XKB layout differs from it.
+// KEYPAD); xkb-convert reports every key where an XKB layout differs from it.
 uint16_t layout_char(const KeyLayout *l, uint8_t hid, uint8_t mods, uint8_t locks);

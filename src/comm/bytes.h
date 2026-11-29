@@ -14,6 +14,11 @@ static inline int16_t get_i16(const uint8_t *p)
     return (int16_t)get_u16(p);
 }
 
+static inline uint32_t get_u32(const uint8_t *p)
+{
+    return (uint32_t)get_u16(p) | (uint32_t)get_u16(p + 2) << 16;
+}
+
 static inline void put_u16(uint8_t *p, uint16_t v)
 {
     p[0] = (uint8_t)v;

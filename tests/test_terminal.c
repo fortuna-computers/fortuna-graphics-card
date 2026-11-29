@@ -53,6 +53,7 @@ enum {
     KEY_KP_ENTER = 0x58,
     KEY_KP_1 = 0x59,
     KEY_KP_5 = 0x5D,
+    KEY_KP_PERIOD = 0x63,
     KEY_LCTRL = 0xE0,
     KEY_LSHIFT = 0xE1,
     KEY_LALT = 0xE2,
@@ -887,6 +888,7 @@ static void test_setup_resize(void)
     CHECK(card.height == 480);                    // only when the menu closes
     CHECK(strcmp(press(KEY_ESCAPE), "\033[8;17;91t") == 0);
     CHECK(card.width == 640 && card.height == 240);
+    CHECK(info_mode() == 0x01);                       // terminal, 640x240
     CHECK(count_in_cell(0, 0, 15) == 0);              // cleared: "t" gone
     CHECK(count_in_cell(0, 1, 0) == CELL_W * CELL_H);
     uart_send("\033[18t");
@@ -969,6 +971,10 @@ static void test_setup_keyboard_layout(void)
     CHECK(terminal_settings()->layout == 2);
     CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
     CHECK(strcmp(press(ABNT2_C_CEDILLA), "\u00e7") == 0);
+    CHECK(strcmp(press(KEY_KP_PERIOD), ",") == 0);   // ABNT2's keypad decimal comma (Num Lock on)
+    press(KEY_NUM_LOCK);
+    CHECK(strcmp(press(KEY_KP_PERIOD), "\033[3~") == 0);   // Num Lock off: Delete
+    press(KEY_NUM_LOCK);
     CHECK(strcmp(press(ABNT2_ACUTE), "") == 0);
     CHECK(strcmp(press(KEY_A), "\u00e1") == 0);
     CHECK(strcmp(press_with(KEY_LSHIFT, ABNT2_ACUTE), "") == 0);   // ` dead grave
@@ -982,7 +988,7 @@ static void test_setup_keyboard_layout(void)
     CHECK(strcmp(press(ABNT2_C_CEDILLA), ";") == 0);   // back to US
 }
 
-// Settings from outside the menu (task 4 will load them) are checked.
+// Settings from outside the menu (saved ones included) are checked.
 static void test_settings_checked(void)
 {
     start_terminal();

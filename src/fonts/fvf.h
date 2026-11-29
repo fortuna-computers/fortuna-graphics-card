@@ -1,6 +1,6 @@
 // FVF (Fortuna VGA Font): the card's font format, see doc/modules/fonts.md.
 // Shared by the PC font converter (writing) and the card's fonts module
-// (parsing; loading and slicing arrive with task 7).
+// (parsing; fonts.c slices the sheet while it streams in).
 //
 // File layout: header, range table (range_count entries), then the character
 // sheet: 1 bit per pixel, leftmost pixel in bit 7, each pixel row of the sheet

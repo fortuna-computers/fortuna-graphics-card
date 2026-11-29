@@ -1,6 +1,6 @@
 // WebAssembly build: starts in terminal mode (the page's UART field); the browser calls frame()
-// on every animation frame. Each frame also forwards the mouse events the
-// page fed in (input_wasm.c) to the event stream. The page plays the host through
+// on every animation frame. Each frame also forwards the keyboard and mouse
+// events the page fed in (input_wasm.c) to the event stream. The page plays the host through
 // Module.fortunaTransfer (shell.html).
 #include "comm/comm.h"
 #include "framebuffer/framebuffer.h"

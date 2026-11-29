@@ -6,8 +6,8 @@
 #include "framebuffer/framebuffer.h"
 
 // Empties the image and font slots, gives their memory to the terminal and
-// starts it (640x480). On failure, logged, the card is left in graphics mode
-// at 640x480 with the slot memory back.
+// starts it (at the setup menu's resolution). On failure, logged, the card is
+// left in graphics mode at 640x480 with the slot memory back.
 bool terminal_mode_enter(Framebuffer *fb);
 
 // Stops the terminal; the caller sets up graphics (mode switch, demo).

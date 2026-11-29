@@ -77,8 +77,8 @@ VTermModifier keys_modifiers(uint8_t mods)
     return (VTermModifier)m;   // Super has no xterm encoding: dropped
 }
 
-// Keypad digits and period carry their character only with Num Lock on.
-static bool numlock_char(uint16_t ch)
+// The characters libvterm's keypad keys send in numeric keypad mode.
+static bool libvterm_keypad_char(uint16_t ch)
 {
     return (ch >= '0' && ch <= '9') || ch == '.';
 }
@@ -90,11 +90,13 @@ void keys_press(VTerm *vt, const InputEvent *ev)
     VTermModifier mod = keys_modifiers(ev->modifiers);
     const KeyMap *map = &special[ev->hid];
     VTermKey key = map->key;
-    if (map->numpad && !numlock_char(ev->ch))
-        key = map->nav;
+    if (map->numpad && ev->ch == 0)
+        key = map->nav;   // Num Lock off (or Shift): the layout gives no character
+    else if (map->numpad && !libvterm_keypad_char(ev->ch))
+        key = VTERM_KEY_NONE;   // e.g. the decimal comma of German or ABNT2: the layout's character
     if (key != VTERM_KEY_NONE)
         vterm_keyboard_key(vt, key, mod);
-    else if (ev->ch != 0 && !map->numpad)
+    else if (ev->ch != 0)
         vterm_keyboard_unichar(vt, ev->ch, mod);
 }
 

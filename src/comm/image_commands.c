@@ -6,11 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static uint32_t get_u32(const uint8_t *p)
-{
-    return (uint32_t)get_u16(p) | (uint32_t)get_u16(p + 2) << 16;
-}
-
 // ---- 0x10 upload, 0x12 delete -------------------------------------------------
 
 void cmd_upload_image(Framebuffer *fb, const uint8_t *params)

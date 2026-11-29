@@ -27,13 +27,14 @@ static const char *const resolution_names[FB_RES_COUNT] = {
     [FB_RES_320X240] = "320x240",
 };
 
-// The mode byte for the info response. An fb_init framebuffer of another
-// size (tests) reports 640x480.
+// The mode byte for the info response: in terminal mode too, the resolution
+// the screen has (the setup menu's). An fb_init framebuffer of another size
+// (tests) reports 640x480.
 static uint8_t current_mode(const Framebuffer *fb)
 {
-    if (terminal_mode_active())
-        return MODE_TERMINAL << 4 | FB_RES_640X480;
-    uint8_t mode = fb_is_double(fb) ? MODE_DOUBLE : MODE_SINGLE;
+    uint8_t mode = terminal_mode_active() ? MODE_TERMINAL
+                 : fb_is_double(fb)       ? MODE_DOUBLE
+                                          : MODE_SINGLE;
     uint8_t resolution = fb->resolution == FB_RES_CUSTOM ? FB_RES_640X480 : (uint8_t)fb->resolution;
     return (uint8_t)(mode << 4 | resolution);
 }
@@ -61,11 +62,11 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
 }
 
 // 0x01. A rejected switch keeps the mode the card had (contents cleared if
-// the framebuffer was already reallocated); the host sees it in the info
-// response. A switch that gets as far as the output empties every image and
-// uploaded font slot first (their memory may be needed). Terminal mode
-// ignores the resolution bits (protocol.md); switching to it again restarts
-// the terminal with a clear screen.
+// the framebuffer was already reallocated; a terminal starts over); the host
+// sees it in the info response. A switch that gets as far as the output
+// empties every image and uploaded font slot first (their memory may be
+// needed). Terminal mode ignores the resolution bits (protocol.md);
+// switching to it again restarts the terminal with a clear screen.
 static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 {
     unsigned mode = params[0] >> 4;
@@ -88,13 +89,18 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
         return;
     }
     bool double_buffer = mode == MODE_DOUBLE;
-    terminal_mode_leave();
+    bool was_terminal = terminal_mode_active();
+    terminal_mode_leave();   // frees libvterm's memory for the new framebuffer
     images_delete_all();
     fonts_delete_all();
     slot_memory_release();   // the new framebuffer may need its memory
-    if (output_set_mode((FbResolution)resolution, double_buffer))
+    if (output_set_mode((FbResolution)resolution, double_buffer)) {
         printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],
                double_buffer ? "double" : "single");
+    } else if (was_terminal) {
+        terminal_mode_enter(fb);   // claims what memory it can itself
+        return;
+    }
     slot_memory_claim();
 }
 
