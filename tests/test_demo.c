@@ -211,7 +211,9 @@ static void test_mouse_navigation(void)
 
 // Every page of every section, as reference images after 240 frames (the
 // text page has typed itself out by then), and in
-// the mode it asks for.
+// the mode it asks for. The bouncing balls are chaotic: after 240 frames a
+// last-bit float difference between compilers (PC vs bench Pi) moves every
+// ball, so they are checked after 10, before such differences reach a pixel.
 static void test_every_page(void)
 {
     static const struct {
@@ -243,7 +245,7 @@ static void test_every_page(void)
             const DemoPage *page = sections[s][p].page;
             if (p > 0)
                 key(KEY_PAGE_DOWN);
-            run_frames(240);
+            run_frames(page == &page_balls ? 10 : 240);
             CHECK(fb.resolution == page->resolution);
             CHECK(fb_is_double(&fb) == page->double_buffer);
             CHECK(shown_matches(sections[s][p].reference));
