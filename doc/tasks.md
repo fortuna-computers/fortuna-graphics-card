@@ -125,5 +125,6 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 ## 13. Other, bugs
 
-- [ ] All tools should have the defaults for card and not the emulator (no TCP by default)
-- [ ] Add documentation for pinout
+- [ ] 13.1 All tools should have the defaults for card and not the emulator (no TCP by default)
+- [ ] 13.2 Add documentation for pinout
+- [ ] 13.3 Erratic cursor movement
