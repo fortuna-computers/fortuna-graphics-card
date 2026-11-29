@@ -15,12 +15,12 @@ EM_JS(int, storage_get, (const char *key, char *out, int max), {
     if (text === null || text.length + 1 > max) return 0;
     stringToUTF8(text, out, max);
     return text.length;
-});
+})
 
 EM_JS(bool, storage_set, (const char *key, const char *text), {
     try { localStorage.setItem(UTF8ToString(key), UTF8ToString(text)); return true; }
     catch (e) { console.error("config: localStorage:", e); return false; }
-});
+})
 
 static int hex_digit(char c)
 {
