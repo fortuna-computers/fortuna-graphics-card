@@ -3,11 +3,8 @@
 // Drawing follows libvterm's damage reports, merged until the end of each
 // chunk of input (VTERM_DAMAGE_SCROLL): scrolls of whole lines move pixel
 // rows, anything else redraws only the cells reported. The cursor is never
-// in the pixels while libvterm works: it is taken off before a chunk of input,
-// so moved rows never carry it along, and put back only once the input has
-// paused for a frame (terminal_poll). A program redrawing with the cursor on
-// (tmux) moves it around many times in one update, and at 115200 baud the
-// update arrives in many chunks: each in-between place would flash.
+// in the pixels while libvterm works: it is taken off before a chunk of input
+// and put back after, so moved rows never carry it along.
 #include "terminal.h"
 
 #include "cell.h"
@@ -32,7 +29,6 @@ enum {
     REPEAT_VSYNCS = 2,         // then about 30 per second
     FLASH_VSYNCS = 6,          // visual bell: the screen inverted for 100 ms
     MULTI_CLICK_VSYNCS = 30,   // a second click within half a second: a double click
-    CURSOR_QUIET_VSYNCS = 2,   // the cursor comes back after a whole frame without input
 };
 
 typedef struct {
@@ -49,8 +45,6 @@ typedef struct {
     bool cursor_blink;
     int cursor_shape;          // VTERM_PROP_CURSORSHAPE_*
     bool cursor_drawn;         // the cursor is in the pixels now
-    bool cursor_held;          // input arrived lately: the cursor waits for a pause
-    uint32_t input_vsync;      // VSync count when the last input chunk arrived
 
     bool blink_on;             // phase shared by the cursor and blinking text
     uint32_t blink_start;      // VSync count the phase is measured from
@@ -233,7 +227,7 @@ static void hide_cursor(void)
 
 static void show_cursor(void)
 {
-    if (cursor_shows() && !term.menu_open && !term.cursor_held) {
+    if (cursor_shows() && !term.menu_open) {
         draw_cell(term.cursor.row, term.cursor.col, true);
         term.cursor_drawn = true;
     }
@@ -553,16 +547,6 @@ void terminal_receive(const uint8_t *data, size_t n)
     vterm_screen_flush_damage(term.screen);
     if (term.selection_stale)
         unselect();
-    term.cursor_held = true;
-    term.input_vsync = output_vsync_count();
-}
-
-// The input has paused: the cursor goes back.
-static void release_cursor(void)
-{
-    if (!term.cursor_held || output_vsync_count() - term.input_vsync < CURSOR_QUIET_VSYNCS)
-        return;
-    term.cursor_held = false;
     show_cursor();
 }
 
@@ -971,5 +955,4 @@ void terminal_poll(void)
     if (term.menu_open)
         return;
     set_blink_phase((output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0);
-    release_cursor();
 }

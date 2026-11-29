@@ -30,7 +30,6 @@ enum {
     BLINK_VSYNCS = 30,
     REPEAT_DELAY_VSYNCS = 30,
     REPEAT_VSYNCS = 2,
-    CURSOR_QUIET_VSYNCS = 2,
 };
 
 enum {
@@ -66,19 +65,9 @@ enum {
 static Framebuffer card;
 static uint32_t start_vsync;   // when the terminal started: blink phases count from here
 
-static void run_vsyncs(int n);
-
-// Bytes from the remote computer, without the pause that brings the cursor back.
-static void uart_send_burst(const char *text)
-{
-    comm_test_uart_send((const uint8_t *)text, strlen(text));
-}
-
-// Bytes from the remote computer, then the pause: the cursor shows again.
 static void uart_send(const char *text)
 {
-    uart_send_burst(text);
-    run_vsyncs(CURSOR_QUIET_VSYNCS);
+    comm_test_uart_send((const uint8_t *)text, strlen(text));
 }
 
 // What the card sent on the UART since the last call, as a C string.
@@ -194,30 +183,30 @@ static void test_size_query(void)
 static void test_text_and_colors(void)
 {
     start_terminal();
-    uart_send_burst("Fortuna terminal: \033[1mbold\033[m \033[3mitalic\033[m \033[4munderline\033[m "
-                    "\033[9mstrike\033[m \033[7minverse\033[m \033[5mblink\033[m "
-                    "\033[1;3;4mall three\033[m\r\n\r\n");
+    uart_send("Fortuna terminal: \033[1mbold\033[m \033[3mitalic\033[m \033[4munderline\033[m "
+              "\033[9mstrike\033[m \033[7minverse\033[m \033[5mblink\033[m "
+              "\033[1;3;4mall three\033[m\r\n\r\n");
     for (int i = 0; i < 8; i++) {
         char seq[64];
         snprintf(seq, sizeof seq, "\033[%dm color %d \033[%dm bright %d \033[m", 30 + i, i, 90 + i,
                  8 + i);
-        uart_send_burst(seq);
-        uart_send_burst("\r\n");
+        uart_send(seq);
+        uart_send("\r\n");
     }
     for (int i = 0; i < 8; i++) {
         char seq[64];
         snprintf(seq, sizeof seq, "\033[%d;30m bg %d \033[%d;30m bg %d \033[m ", 40 + i, i, 100 + i,
                  8 + i);
-        uart_send_burst(seq);
+        uart_send(seq);
     }
-    uart_send_burst("\r\n\r\n256 colors: ");
+    uart_send("\r\n\r\n256 colors: ");
     for (int i = 16; i < 256; i += 12) {
         char seq[32];
         snprintf(seq, sizeof seq, "\033[48;5;%dm  ", i);
-        uart_send_burst(seq);
+        uart_send(seq);
     }
-    uart_send_burst("\033[m\r\ntrue color: \033[38;2;255;128;0morange \033[38;2;0;0;255mblue "
-                    "\033[38;2;128;128;128mgray \033[38;2;20;20;20mblack\033[m\r\n");
+    uart_send("\033[m\r\ntrue color: \033[38;2;255;128;0morange \033[38;2;0;0;255mblue "
+              "\033[38;2;128;128;128mgray \033[38;2;20;20;20mblack\033[m\r\n");
     uart_send("box: \033(0lqqk\033(B \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x90 Latin-1: \xc3\xa3\xc3\xa7\xc3\xa9 "
               "missing: \xe2\x82\xbf\r\n$ ");
     CHECK(reference_match(&card, "terminal_text"));
@@ -380,7 +369,7 @@ static void test_visual_bell(void)
     // the screen exactly, text included.
     uart_send("!");
     run_vsyncs(3);
-    uart_send_burst("\a");   // a second bell restarts the 100 ms
+    uart_send("\a");   // a second bell restarts the 100 ms
     run_vsyncs(5);
     CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);    // still inverted
     run_vsyncs(1);
@@ -410,8 +399,8 @@ static void test_reverse_video(void)
     // Split across chunks, and the bell's flash on top: all comes back.
     uart_send("\a");               // flash: inverted twice = normal
     CHECK(count_in_cell(0, 20, 0) == CELL_W * CELL_H);
-    uart_send_burst("\033[?");
-    uart_send_burst("5l");
+    uart_send("\033[?");
+    uart_send("5l");
     CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);   // reverse off, flash still on
     uart_send("\033[D\033[K");    // erase the "!" again
     run_vsyncs(2 * BLINK_VSYNCS);   // the flash ends; same blink phase as before
@@ -475,26 +464,6 @@ static void test_cursor(void)
     uart_send("\033[?25h");
     run_to_blink_on();
     CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
-}
-
-// A redraw with the cursor on (tmux) moves it around in many chunks: it
-// shows only where it ends, once the input pauses for a whole frame.
-static void test_cursor_waits_for_pause(void)
-{
-    start_terminal();
-    run_to_blink_on();
-    uart_send_burst("\033[5;10Hx");
-    CHECK(count_in_cell(0, 0, LIME) == 0);   // taken off at once
-    CHECK(count_in_cell(4, 10, LIME) == 0);
-    run_vsyncs(1);
-    uart_send_burst("\033[8;3Hy\033[2;");
-    run_vsyncs(1);
-    uart_send_burst("20H");
-    run_vsyncs(CURSOR_QUIET_VSYNCS - 1);
-    CHECK(count_in_cell(7, 4, LIME) == 0);   // nothing in between
-    CHECK(count_in_cell(1, 19, LIME) == 0);  // not yet
-    run_vsyncs(1);
-    CHECK(count_in_cell(1, 19, LIME) == CELL_W * CELL_H);
 }
 
 static void test_blinking_text(void)
@@ -1335,7 +1304,6 @@ int main(void)
     test_audible_bell();
     test_reverse_video();
     test_cursor();
-    test_cursor_waits_for_pause();
     test_blinking_text();
     test_keys();
     test_key_repeat();
