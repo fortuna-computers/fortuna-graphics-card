@@ -13,7 +13,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 - Terminal type: xterm-16color (enables colors in programs like vim). On the connected computer, set TERM=xterm-16color for the serial console.
 - UART speeds offered in the setup menu: 9600, 19200, 38400, 57600, 115200 (default), 230400, 460800 and 921600 baud. The higher speeds depend on the FTDI cable or host supporting them.
 - Rendering: libvterm reports which cells changed (damage callbacks); the terminal redraws only those cells in the framebuffer, never the whole screen. Scrolling uses the framebuffer scroll method.
-- Cursor: green, solid block by default, blinking every half second; the remote program can switch it to underline or bar shapes, as xterm allows. The setup menu has options for the default cursor shape (block, underline or bar) and blinking (on or off).
+- Cursor: green, solid block by default, blinking every half second (each key press or repeat restarts the blink in its visible half, as xterm does); the remote program can switch it to underline or bar shapes, as xterm allows. The setup menu has options for the default cursor shape (block, underline or bar) and blinking (on or off).
 - Text attributes:
   - Inverse: swaps foreground and background colors before drawing.
   - Underline: a row of pixels near the bottom of the cell, in the foreground color.

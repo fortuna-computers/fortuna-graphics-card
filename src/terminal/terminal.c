@@ -869,6 +869,39 @@ static void menu_input(const InputEvent *ev)
     draw_menu();
 }
 
+// Redraws every blinking cell (only when one was drawn since the last pass
+// found none).
+static void redraw_blinking_text(void)
+{
+    if (!term.blink_text_seen)
+        return;
+    term.blink_text_seen = false;   // set again by draw_cell if one remains
+    VTermScreenCell c;
+    for (int row = 0; row < term.rows; row++)
+        for (int col = 0; col < term.cols; col++)
+            if (vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c)
+                && c.attrs.blink)
+                draw_cell(row, col, false);
+}
+
+static void set_blink_phase(bool on)
+{
+    if (on == term.blink_on)
+        return;
+    hide_cursor();
+    term.blink_on = on;
+    redraw_blinking_text();
+    show_cursor();
+}
+
+// Typing restarts the blink in its visible half, so the cursor never
+// disappears just as a key goes down (as xterm does).
+static void restart_blink(void)
+{
+    term.blink_start = output_vsync_count();
+    set_blink_phase(true);
+}
+
 void terminal_input(const InputEvent *ev)
 {
     if (term.vt == nullptr)
@@ -895,6 +928,7 @@ void terminal_input(const InputEvent *ev)
         term.repeating = keys_repeats(ev->hid);   // a modifier pressed: no repeat of a stale character
         term.repeat_key = *ev;
         term.repeat_at = output_vsync_count() + REPEAT_DELAY_VSYNCS;
+        restart_blink();
     } else if (ev->hid == term.repeat_key.hid || !keys_repeats(ev->hid)) {
         term.repeating = false;
     }
@@ -908,22 +942,8 @@ static void send_repeat(void)
     if (!term.repeating || (int32_t)(now - term.repeat_at) < 0)
         return;
     term.repeat_at = now + REPEAT_VSYNCS;
+    restart_blink();
     keys_press(term.vt, &term.repeat_key);
-}
-
-// Redraws every blinking cell (only when one was drawn since the last pass
-// found none).
-static void redraw_blinking_text(void)
-{
-    if (!term.blink_text_seen)
-        return;
-    term.blink_text_seen = false;   // set again by draw_cell if one remains
-    VTermScreenCell c;
-    for (int row = 0; row < term.rows; row++)
-        for (int col = 0; col < term.cols; col++)
-            if (vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c)
-                && c.attrs.blink)
-                draw_cell(row, col, false);
 }
 
 void terminal_poll(void)
@@ -934,11 +954,5 @@ void terminal_poll(void)
     end_flash(false);
     if (term.menu_open)
         return;
-    bool on = (output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0;
-    if (on == term.blink_on)
-        return;
-    hide_cursor();
-    term.blink_on = on;
-    redraw_blinking_text();
-    show_cursor();
+    set_blink_phase((output_vsync_count() - term.blink_start) / BLINK_VSYNCS % 2 == 0);
 }

@@ -552,6 +552,25 @@ static void hold(uint8_t hid, bool down)
     comm_test_uart_send(nullptr, 0);
 }
 
+// Typing restarts the blink: the cursor shows at once and stays for a full
+// half second.
+static void test_key_restarts_blink(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_send("ab");
+    run_vsyncs(BLINK_VSYNCS);
+    CHECK(count_in_cell(0, 2, LIME) == 0);   // hidden phase
+    hold(KEY_A, true);
+    hold(KEY_A, false);
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+    run_vsyncs(BLINK_VSYNCS - 1);
+    CHECK(count_in_cell(0, 2, LIME) == CELL_W * CELL_H);
+    run_vsyncs(1);
+    CHECK(count_in_cell(0, 2, LIME) == 0);
+    uart_reply();
+}
+
 // Task 2.5: the held key repeats after half a second, then about 30 per
 // second, only in terminal mode.
 static void test_key_repeat(void)
@@ -1288,6 +1307,7 @@ int main(void)
     test_blinking_text();
     test_keys();
     test_key_repeat();
+    test_key_restarts_blink();
     test_no_key_repeat_in_graphics();
     test_graphics_commands_skipped();
     test_mouse_reporting_off();
