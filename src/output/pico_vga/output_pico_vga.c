@@ -367,11 +367,6 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
-uint32_t output_time_us(void)
-{
-    return time_us_32();
-}
-
 // One pass of core 1's loop: the frame is already on screen (the DMA reads the framebuffer
 // directly), so just sleep until the next interrupt (about once per line) and carry out a mode
 // switch core 0 asked for. Returns quickly, so the loop can serve input as well.

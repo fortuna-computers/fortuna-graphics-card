@@ -360,8 +360,8 @@ static void check_no_leaks(const char *step)
     }
 }
 
-// The cursor comes back once the input pauses (the test clock moves only
-// with VSyncs); a whole blink cycle (60 VSyncs) keeps the blink phase.
+// The cursor comes back once the input pauses (2 VSyncs); a whole blink
+// cycle (60 VSyncs) brings it back in the same blink phase.
 static void show_cursor(void)
 {
     for (int i = 0; i < 60; i++) {

@@ -32,11 +32,6 @@ bool output_set_mode(FbResolution resolution, bool double_buffer);
 // VSyncs since output_start; any core may read it.
 uint32_t output_vsync_count(void);
 
-// A microsecond clock (wraps after ~71 minutes: compare differences); any
-// core may read it. The test emulator has no clock: its time moves only with
-// output_frame, 16667 us per call.
-uint32_t output_time_us(void);
-
 // One pass of Core 1's loop, which also polls the input: shows the current
 // frame and waits for the next one (~60 Hz). Returns false when the user
 // asked to quit. The test emulator has no clock: each call there is one
