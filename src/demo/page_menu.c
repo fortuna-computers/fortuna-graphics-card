@@ -8,8 +8,8 @@
 
 enum {
     N_STARS = 180,
-    LOGO_SX = 6,
-    LOGO_SY = 6,
+    LOGO_SX = 5,
+    LOGO_SY = 5,
     MENU_Y = 268,
     MENU_STEP = 28,
     MENU_X = 150,          // clickable from here to the right edge
@@ -42,7 +42,7 @@ static void draw_stars(Framebuffer *fb, int px, int py)
     int cx = 320 + (px - 320) / 2;
     int cy = 240 + (py - 240) / 2;
     for (int i = 0; i < N_STARS; i++) {
-        stars[i].z -= 0.008f;
+        stars[i].z -= 0.005f;
         if (stars[i].z <= 0.03f)
             star_respawn(i, false);
         int sx = cx + (int)(stars[i].x / stars[i].z * 160);
@@ -75,7 +75,7 @@ static void menu_logo(Framebuffer *fb, uint32_t frame, int cx, int y0, int sx, i
 
 static void draw_logo(Framebuffer *fb, uint32_t frame)
 {
-    menu_logo(fb, frame, fb->width / 2, 56, LOGO_SX, LOGO_SY, 14, true);
+    menu_logo(fb, frame, fb->width / 2, 40, LOGO_SX, LOGO_SY, 12, true);
 }
 
 static void draw_menu(Framebuffer *fb, uint32_t frame, const DemoSection *sections, int count,
@@ -109,12 +109,14 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
     draw_stars(fb, pointer_x, pointer_y);
     draw_logo(fb, frame);
     const Font *ibm = gfx_ibm();
-    gfx_text_center(fb, 172, ibm, C_WHITE, "A 16-color graphics card on the Raspberry Pi Pico 2");
+    gfx_text_center(fb, 146, ibm, C_WHITE, "Fortuna Graphics Card running on a Pi Pico 2");
+    gfx_text_center(fb, 166, gfx_fortuna(), C_SKY,
+                    "github.com/fortuna-computers/fortuna-graphics-card");
     gfx_text_center(fb, 202, ibm, C_CYAN,
                     "640x480 · 640x240 · 320x240   │   16 colors   │   "
                     "USB keyboard & mouse");
     gfx_text_center(fb, 222, ibm, C_SKY,
-                    "SPI commands · shapes · fonts · images · double buffering");
+                    "SPI/UART · shapes · fonts · images · double buffering");
     draw_menu(fb, frame, sections, count, selected);
     const Font *small = gfx_fortuna();
     int y = fb->height - small->height - 2;

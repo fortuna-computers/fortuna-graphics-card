@@ -13,7 +13,7 @@ enum {
     BYTE_W = 28,           // a byte's box
     BYTE_H = 18,
     BYTE_STEP = 32,
-    BYTE_ROW_H = 52,       // boxes and two staggered label rows
+    LABEL_ROWS = 3,
     MAX_LINES = 6,
     LEFT_X = 16,
     RIGHT_X = 336,
@@ -175,7 +175,9 @@ static int draw_explain(Framebuffer *fb, int x, int y, int w, const ApiFunc *f, 
 static int draw_params(Framebuffer *fb, int x, int y, int w, const ApiFunc *f, bool footnote)
 {
     const Font *small = gfx_fortuna();
-    gfx_text(fb, x, y, gfx_ibm(), C_YELLOW, "Parameters");
+    // An event's "signature" is the struct the parser fills: fields.
+    bool fields = strchr(f->signature, '(') == nullptr;
+    gfx_text(fb, x, y, gfx_ibm(), C_YELLOW, fields ? "Fields" : "Parameters");
     y += 19;
     int name_w = 0;
     for (int i = 0; i < API_MAX_PARAMS && f->params[i].name != nullptr; i++) {
@@ -184,7 +186,7 @@ static int draw_params(Framebuffer *fb, int x, int y, int w, const ApiFunc *f, b
     }
     name_w += 2 * small->width;
     if (f->params[0].name == nullptr) {
-        gfx_text(fb, x, y, small, C_WHITE, "none besides buf and max");
+        gfx_text(fb, x, y, small, C_WHITE, fields ? "none" : "none besides buf and max");
         y += LINE_H;
     }
     for (int i = 0; i < API_MAX_PARAMS && f->params[i].name != nullptr; i++) {
@@ -205,11 +207,16 @@ static const uint8_t field_colors[][2] = {   // box, label
     { C_DARK_ORANGE, C_ORANGE }, { C_MAGENTA, C_PINK }, { C_DARK_GREEN, C_LIME },
 };
 
-static void draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *ex, int max_rows)
+// The example's bytes as boxes, a color per field, each field's label under
+// its first byte row on the first of three label rows with room. Each byte
+// row is as tall as its labels need. Returns the y below the last row; on a
+// 0x0 framebuffer it only measures.
+static int draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *ex, int max_rows,
+                      bool event)
 {
     const Font *small = gfx_fortuna();
     char head[48];
-    snprintf(head, sizeof head, "SPI bytes: %d", ex->len);
+    snprintf(head, sizeof head, event ? "Bytes from the card: %d" : "SPI bytes: %d", ex->len);
     gfx_text(fb, x, y, gfx_ibm(), C_YELLOW, head);
     const char *note = "16-bit values: low byte first";
     if (w > 400)
@@ -217,13 +224,24 @@ static void draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *e
     y += 20;
     if (ex->len < 0) {
         gfx_text(fb, x, y, small, C_RED, "example too large");
-        return;
+        return y + LINE_H;
     }
     const int per_row = w / BYTE_STEP;
     int shown = ex->len;
     if (shown > per_row * max_rows)
         shown = per_row * max_rows - 1;
-    int at = 0;   // first byte of the field
+    int row_y[8] = { y };          // top of each byte row
+    int rows_used[8] = { 0 };      // label rows used under each byte row
+    int taken[LABEL_ROWS];         // label rows taken up to (x), current byte row
+    int taken_row = -1;
+    int at = 0;                    // the field's first byte
+    // Labels go on last, over every tick line.
+    struct {
+        int x, y;
+        uint8_t color;
+        const char *text;
+    } labels[API_MAX_FIELDS];
+    int label_count = 0;
     for (int k = 0; k <= ex->field_count && at < shown; k++) {
         bool labelled = k < ex->field_count;
         int len = labelled ? ex->fields[k].len : ex->len - at;
@@ -232,40 +250,65 @@ static void draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *e
         if (!labelled)
             colors = (const uint8_t[]){ C_NAVY, C_BLUE };
         int first_row = at / per_row;
-        int seg_start = at, seg_end = at;   // the field's part on its first row
-        for (int i = at; i < at + len && i < shown; i++) {
-            int bx = x + (i % per_row) * BYTE_STEP, by = y + (i / per_row) * BYTE_ROW_H;
-            fb_fill_rect(fb, (int16_t)bx, (int16_t)by, BYTE_W, BYTE_H, colors[0]);
-            char hex[4];
-            snprintf(hex, sizeof hex, "%02X", ex->bytes[i]);
-            gfx_text(fb, bx + 6, by + 1, gfx_ibm(), C_WHITE, hex);
-            if (i / per_row == first_row)
-                seg_end = i;
+        if (first_row > taken_row) {
+            for (int r = taken_row + 1; r <= first_row && r < 8; r++)
+                if (r > 0)
+                    row_y[r] = row_y[r - 1] + BYTE_H + 6 + rows_used[r - 1] * 14;
+            for (int r = 0; r < LABEL_ROWS; r++)
+                taken[r] = x - 8;
+            taken_row = first_row;
         }
+        int last = at + len - 1 < shown - 1 ? at + len - 1 : shown - 1;
+        int seg_end = last / per_row == first_row ? last : (first_row + 1) * per_row - 1;
+        int x0 = x + (at % per_row) * BYTE_STEP;
+        int x1 = x + (seg_end % per_row) * BYTE_STEP + BYTE_W;
+        // The label first: it decides how tall this byte row is.
         if (labelled) {
-            int x0 = x + (seg_start % per_row) * BYTE_STEP;
-            int x1 = x + (seg_end % per_row) * BYTE_STEP + BYTE_W;
-            int by = y + first_row * BYTE_ROW_H + BYTE_H + 1;
-            int ly = by + 2 + (k % 2) * 14;
-            fb_hline(fb, (int16_t)x0, (int16_t)by, (int16_t)(x1 - x0), colors[1]);
-            // The first byte is always the command's opcode.
-            const char *label = k == 0 ? "command" : ex->fields[k].label;
+            const char *label = k == 0 && !event ? "command" : ex->fields[k].label;
             int lw = gfx_text_width(small, label);
             int lx = (x0 + x1) / 2 - lw / 2;
             if (lx > x + w - lw)
                 lx = x + w - lw;
             if (lx < x)
                 lx = x;
+            int r = 0;
+            while (r < LABEL_ROWS - 1 && lx < taken[r] + 6)
+                r++;
+            taken[r] = lx + lw;
+            if (r + 1 > rows_used[first_row])
+                rows_used[first_row] = r + 1;
+            int by = row_y[first_row] + BYTE_H + 1;
+            int ly = by + 2 + r * 14;
+            fb_hline(fb, (int16_t)x0, (int16_t)by, (int16_t)(x1 - x0), colors[1]);
             fb_line(fb, (int16_t)((x0 + x1) / 2), (int16_t)by, (int16_t)((x0 + x1) / 2),
                     (int16_t)ly, colors[1]);
-            gfx_text_bg(fb, lx, ly, small, colors[1], C_BLACK, label);
+            labels[label_count++] = (typeof(labels[0])){ lx, ly, colors[1], label };
+        }
+        for (int i = at; i <= last; i++) {
+            int r = i / per_row;
+            if (r > taken_row) {   // a field running on into the next byte row
+                row_y[r] = row_y[r - 1] + BYTE_H + 6 + rows_used[r - 1] * 14;
+                for (int t = 0; t < LABEL_ROWS; t++)
+                    taken[t] = x - 8;
+                taken_row = r;
+            }
+            int bx = x + (i % per_row) * BYTE_STEP;
+            fb_fill_rect(fb, (int16_t)bx, (int16_t)row_y[r], BYTE_W, BYTE_H, colors[0]);
+            char hex[4];
+            snprintf(hex, sizeof hex, "%02X", ex->bytes[i]);
+            gfx_text(fb, bx + 6, row_y[r] + 1, gfx_ibm(), C_WHITE, hex);
         }
         at += len;
     }
+    for (int i = 0; i < label_count; i++)
+        gfx_text_bg(fb, labels[i].x, labels[i].y, small, labels[i].color, C_BLACK,
+                    labels[i].text);
+    int last_row = (shown - 1) / per_row;
     if (shown < ex->len) {
-        int bx = x + (shown % per_row) * BYTE_STEP, by = y + (shown / per_row) * BYTE_ROW_H;
-        gfx_text(fb, bx + 2, by + 1, small, C_WHITE, "...");
+        int bx = x + (shown % per_row) * BYTE_STEP;
+        gfx_text(fb, bx + 2, row_y[last_row] + 1, small, C_WHITE, "...");
     }
+    return row_y[last_row] + BYTE_H + 6 + rows_used[last_row] * 14;
 }
 
 // ---- The example ---------------------------------------------------------------
@@ -304,14 +347,17 @@ static void draw_full(Framebuffer *fb, const char *section, const ApiFunc *f)
     gfx_big_text(fb, x, 6, gfx_vga(), f->name, 2, 2, C_YELLOW);
     x += (int)strlen(f->name) * 16 + 16;
     char command[48];
-    snprintf(command, sizeof command, "0x%02X  %s", f->opcode, f->command);
+    if (f->event)
+        snprintf(command, sizeof command, "%s", f->command);
+    else
+        snprintf(command, sizeof command, "0x%02X  %s", f->opcode, f->command);
     gfx_text(fb, x, 6, gfx_ibm(), C_WHITE, command);
     gfx_text(fb, x, 24, gfx_fortuna(), C_SKY, section);
 
     int y = draw_signature(fb, LEFT_X, 48, PAGE_W, f) + 8;
     y = draw_explain(fb, LEFT_X, y, PAGE_W, f, API_MAX_EXPLAIN) + 10;
 
-    draw_params(fb, LEFT_X, y, COL_W + 16, f, true);
+    draw_params(fb, LEFT_X, y, COL_W + 16, f, !f->event);
     // The example runs first: it builds the call and bytes shown above it.
     // The bytes sit at the bottom (one or two rows), the picture above them.
     // The example runs first: it builds the call and bytes too.
@@ -319,14 +365,14 @@ static void draw_full(Framebuffer *fb, const char *section, const ApiFunc *f)
     // A dry run on a 0x0 framebuffer (everything clipped) gives the length.
     ApiExample probe = { .len = -1 };
     f->example(&probe, &(Framebuffer){ 0 }, 0, 0);
-    int rows = probe.len > PAGE_W / BYTE_STEP ? 2 : 1;
-    int bytes_y = 462 - 20 - rows * BYTE_ROW_H;
+    int bytes_h = draw_bytes(&(Framebuffer){ 0 }, LEFT_X, 0, PAGE_W, &probe, 2, f->event);
+    int bytes_y = 466 - bytes_h;
     int box_y = bytes_y - 10 - API_BOX_H;
     run_example(fb, f, &ex, RIGHT_X, box_y);
     int call_end = draw_call(fb, RIGHT_X, y, COL_W, &ex);
     if (f->picture && call_end > box_y)
         fprintf(stderr, "demo: %s: example call runs into the picture\n", f->name);
-    draw_bytes(fb, LEFT_X, bytes_y, PAGE_W, &ex, 2);
+    draw_bytes(fb, LEFT_X, bytes_y, PAGE_W, &ex, 2, f->event);
 }
 
 static void draw_half(Framebuffer *fb, int y0, const ApiFunc *f)
@@ -341,7 +387,7 @@ static void draw_half(Framebuffer *fb, int y0, const ApiFunc *f)
     ApiExample ex;
     run_example(fb, f, &ex, 0, 0);
     int cy = draw_call(fb, RIGHT_X, y, COL_W, &ex);
-    draw_bytes(fb, RIGHT_X, cy + 6, COL_W, &ex, 1);
+    draw_bytes(fb, RIGHT_X, cy + 6, COL_W, &ex, 1, f->event);
 }
 
 void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *a,

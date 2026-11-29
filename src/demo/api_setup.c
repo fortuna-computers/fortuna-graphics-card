@@ -29,7 +29,7 @@ const ApiFunc api_fc_info = {
       "20 bytes) in the bytes the card sends back: feed them to",
       "fc_parser_feed, which fills an FcInfo." },
     { },
-    info_example, true,
+    info_example, true, false,
 };
 
 static void mode_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -64,5 +64,5 @@ const ApiFunc api_fc_mode_switch = {
     { { "mode", "FC_MODE_SINGLE (draw on screen), FC_MODE_DOUBLE (draw, then fc_swap), "
                 "FC_MODE_TERMINAL" },
       { "resolution", "FC_RESOLUTION_640X480, _640X240 (tall pixels), _320X240" } },
-    mode_example, true,
+    mode_example, true, false,
 };

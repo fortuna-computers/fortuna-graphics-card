@@ -27,7 +27,7 @@ const ApiFunc api_fc_swap = {
     { "Double buffer: shows what was drawn at the next VSync, so there",
       "is no tearing; later commands wait for it. Single buffer: only waits." },
     { },
-    swap_example, false,
+    swap_example, false, false,
 };
 
 static void fps_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -45,7 +45,7 @@ const ApiFunc api_fc_show_fps = {
     { "\"60 FPS\" in the top-right corner: swaps in the last second, drawn",
       "over the picture without touching it. Off at start." },
     { { "on", "true shows it, false hides it" } },
-    fps_example, false,
+    fps_example, false, false,
 };
 
 static void scroll_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -82,5 +82,5 @@ const ApiFunc api_fc_scroll = {
       "an odd dx slower still." },
     { { "dx", "> 0 moves left, < 0 right" }, { "dy", "> 0 moves up, < 0 down" },
       { "color", "for the area that comes in" } },
-    scroll_example, true,
+    scroll_example, true, false,
 };

@@ -38,7 +38,7 @@ const ApiFunc api_fc_upload_image = {
       "image slot, for fc_image. A slot in use, a bad file or one that",
       "doesn't fit is rejected: the slot stays as it was." },
     { { "slot", "0-1023, empty" }, { "fvb, size", "the file's bytes" } },
-    upload_image_example, true,
+    upload_image_example, true, false,
 };
 
 static void upload_font_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -72,7 +72,7 @@ const ApiFunc api_fc_upload_font = {
     { "Stores an FVF font (from fvf-convert: a PNG character sheet in)",
       "in a font slot, for fc_text. Rejected like an image upload." },
     { { "slot", "8-15, empty (0-7 are built in)" }, { "fvf, size", "the file's bytes" } },
-    upload_font_example, true,
+    upload_font_example, true, false,
 };
 
 static void delete_image_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -90,7 +90,7 @@ const ApiFunc api_fc_delete_image = {
     { "Frees an image slot and its memory, ready for a new upload.",
       "A mode switch empties every slot." },
     { { "slot", "0-1023; an empty one stays empty" } },
-    delete_image_example, false,
+    delete_image_example, false, false,
 };
 
 static void delete_font_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -108,5 +108,5 @@ const ApiFunc api_fc_delete_font = {
     { "Frees an uploaded font's slot. The built-in fonts (0 Fortuna,",
       "1 Toshiba, 2 VGA, 3 IBM) stay." },
     { { "slot", "8-15" } },
-    delete_font_example, false,
+    delete_font_example, false, false,
 };

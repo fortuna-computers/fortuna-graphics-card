@@ -63,7 +63,7 @@ extern const DemoPage page_terrain;
 // ---- API reference (api_index.c) ---------------------------------------------
 
 // One page per function (two short ones share one), in index order.
-enum { API_PAGES = 22 };
+enum { API_PAGES = 28 };
 extern const DemoPage *const api_pages[API_PAGES];
 
 // The index: 640x480, double buffer, the whole page every frame.

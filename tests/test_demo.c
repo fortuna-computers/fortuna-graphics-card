@@ -164,13 +164,13 @@ static void test_keyboard_navigation(void)
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
     run_frames(2);
-    CHECK(shown_matches("demo_api_21"));
+    CHECK(shown_matches("demo_api_27"));
     key(KEY_ESCAPE);      // back to the index, on that function
     run_frames(2);
-    CHECK(shown_matches("demo_api_index_demo"));
-    key(KEY_UP);          // and up from it: fc_defragment's page
+    CHECK(shown_matches("demo_api_index_last"));
+    key(KEY_UP);          // and up from it: the info answer's page
     key(KEY_ENTER);
-    CHECK(shown_matches("demo_api_20"));
+    CHECK(shown_matches("demo_api_26"));
     key(KEY_ESCAPE);
     key(KEY_ESCAPE);      // the index, then the menu
     run_frames(2);
@@ -178,7 +178,7 @@ static void test_keyboard_navigation(void)
 
     key(KEY_4);           // number keys open a section directly; the index
     run_frames(2);        // still shows the last function seen
-    CHECK(shown_matches("demo_api_index_defragment"));
+    CHECK(shown_matches("demo_api_index_info"));
 }
 
 static void test_mouse_navigation(void)
@@ -193,14 +193,14 @@ static void test_mouse_navigation(void)
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
 
-    // fc_line, fifth in the Drawing column, at (240, 170).
-    input_mouse_report(-230, -192, 0, 0);
+    // fc_line, fifth in the Drawing column, at (240, 146).
+    input_mouse_report(-230, -216, 0, 0);
     click();
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_06"));
 
     // The middle of the footer goes back to the index, Esc to the menu.
-    input_mouse_report(80, 300, 0, 0);
+    input_mouse_report(80, 324, 0, 0);
     click();
     run_frames(2);
     CHECK(shown_matches("demo_api_index_line"));

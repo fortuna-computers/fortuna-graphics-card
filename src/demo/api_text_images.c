@@ -52,7 +52,7 @@ const ApiFunc api_fc_text = {
     { { "x, y", "top-left of the first character" }, { "font_slot", "0-15" },
       { "fg", "ink color" }, { "bg", "cell color, or 255 (FC_TRANSPARENT)" },
       { "utf8, len", "the text and its length in bytes" } },
-    text_example, true,
+    text_example, true, false,
 };
 
 // ---- Image --------------------------------------------------------------------
@@ -78,7 +78,7 @@ const ApiFunc api_fc_image = {
       "corner at (x, y). Its transparent color is skipped; an empty",
       "slot draws nothing." },
     { { "x, y", "top-left corner" }, { "slot", "image slot 0-1023" } },
-    image_example, true,
+    image_example, true, false,
 };
 
 // ---- Advanced image -----------------------------------------------------------
@@ -120,7 +120,7 @@ const ApiFunc api_fc_image_advanced = {
       "a region (options bit 4, then its x, y, width, height)." },
     { { "x, y", "top-left of the result" }, { "slot", "image slot" },
       { "opt", "flip_h, flip_v, rotation (FC_ROTATE_0/90/180/270), region, rx, ry, rw, rh" } },
-    advanced_example, true,
+    advanced_example, true, false,
 };
 
 // ---- Raw pixels ---------------------------------------------------------------
@@ -169,5 +169,5 @@ const ApiFunc api_fc_raw_pixels = {
       "each row starts on a new byte." },
     { { "x, y", "top-left corner" }, { "width, height", "in pixels" },
       { "pixels", "(width + 1) / 2 * height bytes" } },
-    raw_example, true,
+    raw_example, true, false,
 };

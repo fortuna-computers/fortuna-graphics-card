@@ -38,7 +38,7 @@ const ApiFunc api_fc_clear = {
     "int fc_clear(uint8_t *buf, size_t max, uint8_t color);",
     { "Fills the whole screen (the buffer being drawn, with double", "buffering) with one color." },
     { { "color", "palette index 0-15" } },
-    clear_example, true,
+    clear_example, true, false,
 };
 
 // ---- Pixel --------------------------------------------------------------------
@@ -73,7 +73,7 @@ const ApiFunc api_fc_pixel = {
     "int fc_pixel(uint8_t *buf, size_t max, int16_t x, int16_t y, uint8_t color);",
     { "Sets one pixel. (0, 0) is the top-left corner; a pixel", "off the screen is skipped." },
     { { "x, y", "the pixel" }, { "color", "palette index 0-15" } },
-    pixel_example, true,
+    pixel_example, true, false,
 };
 
 // ---- Pixels, one color --------------------------------------------------------
@@ -110,7 +110,7 @@ const ApiFunc api_fc_pixels = {
     { "Sets many pixels of one color in one command: 4 bytes per", "pixel instead of 6." },
     { { "points", "array of {x, y}" }, { "count", "how many" },
       { "color", "palette index 0-15" } },
-    pixels_example, true,
+    pixels_example, true, false,
 };
 
 // ---- Pixels, each its color ---------------------------------------------------
@@ -145,7 +145,7 @@ const ApiFunc api_fc_pixels_colored = {
     "int fc_pixels_colored(uint8_t *buf, size_t max, const FcPixel *pixels, uint16_t count);",
     { "Sets many pixels, each with its own color: 5 bytes per pixel." },
     { { "pixels", "array of {x, y, color}" }, { "count", "how many" } },
-    colored_example, true,
+    colored_example, true, false,
 };
 
 // ---- Line ---------------------------------------------------------------------
@@ -174,7 +174,7 @@ const ApiFunc api_fc_line = {
     { "A straight line from (x0, y0) to (x1, y1), both ends drawn.",
       "Ends may be off the screen: the card clips." },
     { { "x0, y0", "start" }, { "x1, y1", "end" }, { "color", "palette index 0-15" } },
-    line_example, true,
+    line_example, true, false,
 };
 
 // ---- Polyline / polygon -------------------------------------------------------
@@ -220,7 +220,7 @@ const ApiFunc api_fc_polyline = {
       "automatically, inside by the even-odd rule (at most 256 points)." },
     { { "points", "array of {x, y}" }, { "count", "how many" },
       { "color", "palette index 0-15" }, { "filled", "false: outline only" } },
-    polygon_example, true,
+    polygon_example, true, false,
 };
 
 // ---- Circle -------------------------------------------------------------------
@@ -252,7 +252,7 @@ const ApiFunc api_fc_circle = {
       "pixels are twice as tall as wide, so it looks like an ellipse." },
     { { "x, y", "center" }, { "radius", "in pixels" }, { "color", "palette index 0-15" },
       { "filled", "false: outline only" } },
-    circle_example, true,
+    circle_example, true, false,
 };
 
 // ---- Rectangle ----------------------------------------------------------------
@@ -285,5 +285,5 @@ const ApiFunc api_fc_rect = {
     { "A rectangle with its top-left corner at (x, y). Width or height", "0 draws nothing." },
     { { "x, y", "top-left corner" }, { "width", "in pixels" }, { "height", "in pixels" },
       { "color", "palette index 0-15" }, { "filled", "false: outline only" } },
-    rect_example, true,
+    rect_example, true, false,
 };

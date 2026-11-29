@@ -34,7 +34,7 @@ typedef struct {
 
 typedef struct {
     const char *name;       // "fc_line"
-    uint8_t opcode;
+    uint8_t opcode;         // commands only
     const char *command;    // the command's name in protocol.md, "Line"
     const char *signature;  // the C prototype; wrapped after commas
     const char *explain[API_MAX_EXPLAIN];   // a few short lines
@@ -43,6 +43,10 @@ typedef struct {
     // example with its marks in the box whose top-left corner is (ox, oy).
     void (*example)(ApiExample *ex, Framebuffer *fb, int ox, int oy);
     bool picture;
+    // An event the card sends (or the parser), not a command: `command` is
+    // shown instead of an opcode, `signature` holds the C struct the parser
+    // fills, and the bytes come from the card.
+    bool event;
 } ApiFunc;
 
 // Appends a field of len bytes to the example's byte layout.

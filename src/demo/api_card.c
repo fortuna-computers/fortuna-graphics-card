@@ -22,7 +22,7 @@ const ApiFunc api_fc_motion_events = {
     { "Sends an event on every mouse move: position, movement and the",
       "buttons held. Off at start; button events are always sent." },
     { { "on", "true sends them, false stops" } },
-    motion_example, false,
+    motion_example, false, false,
 };
 
 static void pointer_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -40,7 +40,7 @@ const ApiFunc api_fc_pointer = {
     { "Shows or hides the mouse pointer, which the card moves by itself",
       "and draws over the picture. Shown whenever a mouse is connected." },
     { { "show", "false hides it, also across mode switches" } },
-    pointer_example, false,
+    pointer_example, false, false,
 };
 
 static void defragment_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -76,7 +76,7 @@ const ApiFunc api_fc_defragment = {
       "becomes one block; slots keep their numbers. Worth it when an",
       "upload doesn't fit in the largest free block (see fc_info)." },
     { },
-    defragment_example, true,
+    defragment_example, true, false,
 };
 
 static void demo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -93,5 +93,5 @@ const ApiFunc api_fc_demo = {
     { "Starts this demo, until the card is reset. The card then ignores",
       "the host and sends no events. GPIO10 low at power-on does it too." },
     { },
-    demo_example, false,
+    demo_example, false, false,
 };

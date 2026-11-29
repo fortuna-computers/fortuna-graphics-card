@@ -17,3 +17,6 @@ extern const ApiFunc api_fc_upload_image, api_fc_upload_font, api_fc_delete_imag
 extern const ApiFunc api_fc_swap, api_fc_show_fps, api_fc_scroll;
 // Card (api_card.c)
 extern const ApiFunc api_fc_motion_events, api_fc_pointer, api_fc_defragment, api_fc_demo;
+// Events (api_events.c)
+extern const ApiFunc api_fc_parser_feed, api_ev_keyboard, api_ev_mouse_button,
+    api_ev_mouse_motion, api_ev_info, api_ev_echo;

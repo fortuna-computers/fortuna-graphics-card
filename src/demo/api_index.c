@@ -7,6 +7,7 @@
 #include "pages.h"
 
 #include <stdio.h>
+#include <string.h>
 
 enum {
     KEY_ENTER = 0x28,
@@ -17,27 +18,33 @@ enum {
     KEY_UP = 0x52,
     KEY_KP_ENTER = 0x58,
     COL_W = 200,
-    ITEM_H = 18,
-    HEADER_H = 22,
+    ITEM_H = 17,
+    HEADER_H = 21,
+    TOP_Y = 50,
+    SECTION_GAP = 6,
 };
 
 typedef struct {
     const char *name;
-    int x, y;
+    int column;           // sections stack down their column
     const ApiFunc *funcs[8];
 } IndexSection;
 
+// In reading order, column by column.
 static const IndexSection index_sections[] = {
-    { "Setup", 16, 62, { &api_fc_info, &api_fc_mode_switch } },
-    { "Drawing", 224, 62,
+    { "Setup", 0, { &api_fc_info, &api_fc_mode_switch } },
+    { "Uploads", 0,
+      { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
+    { "Events", 0,
+      { &api_fc_parser_feed, &api_ev_keyboard, &api_ev_mouse_button, &api_ev_mouse_motion,
+        &api_ev_info, &api_ev_echo } },
+    { "Drawing", 1,
       { &api_fc_clear, &api_fc_pixel, &api_fc_pixels, &api_fc_pixels_colored, &api_fc_line,
         &api_fc_polyline, &api_fc_circle, &api_fc_rect } },
-    { "Text & images", 432, 62,
+    { "Screen", 1, { &api_fc_swap, &api_fc_show_fps, &api_fc_scroll } },
+    { "Text & images", 2,
       { &api_fc_text, &api_fc_image, &api_fc_image_advanced, &api_fc_raw_pixels } },
-    { "Uploads", 16, 252,
-      { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
-    { "Screen", 224, 252, { &api_fc_swap, &api_fc_show_fps, &api_fc_scroll } },
-    { "Card", 432, 252,
+    { "Card", 2,
       { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_demo } },
 };
 enum { SECTIONS = sizeof index_sections / sizeof index_sections[0] };
@@ -72,6 +79,12 @@ static const PageDef page_defs[API_PAGES] = {
     { "Card", &api_fc_motion_events, &api_fc_pointer },
     { "Card", &api_fc_defragment, nullptr },
     { "Card", &api_fc_demo, nullptr },
+    { "Events", &api_fc_parser_feed, nullptr },
+    { "Events", &api_ev_keyboard, nullptr },
+    { "Events", &api_ev_mouse_button, nullptr },
+    { "Events", &api_ev_mouse_motion, nullptr },
+    { "Events", &api_ev_info, nullptr },
+    { "Events", &api_ev_echo, nullptr },
 };
 
 static void draw_page(Framebuffer *fb, int page, bool full)
@@ -92,12 +105,14 @@ static void draw_page(Framebuffer *fb, int page, bool full)
 PAGE_DRAW(0) PAGE_DRAW(1) PAGE_DRAW(2) PAGE_DRAW(3) PAGE_DRAW(4) PAGE_DRAW(5)
 PAGE_DRAW(6) PAGE_DRAW(7) PAGE_DRAW(8) PAGE_DRAW(9) PAGE_DRAW(10) PAGE_DRAW(11)
 PAGE_DRAW(12) PAGE_DRAW(13) PAGE_DRAW(14) PAGE_DRAW(15) PAGE_DRAW(16) PAGE_DRAW(17)
-PAGE_DRAW(18) PAGE_DRAW(19) PAGE_DRAW(20) PAGE_DRAW(21)
+PAGE_DRAW(18) PAGE_DRAW(19) PAGE_DRAW(20) PAGE_DRAW(21) PAGE_DRAW(22) PAGE_DRAW(23)
+PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27)
 
 const DemoPage *const api_pages[API_PAGES] = {
     &page_0, &page_1, &page_2, &page_3, &page_4, &page_5, &page_6, &page_7,
     &page_8, &page_9, &page_10, &page_11, &page_12, &page_13, &page_14, &page_15,
-    &page_16, &page_17, &page_18, &page_19, &page_20, &page_21,
+    &page_16, &page_17, &page_18, &page_19, &page_20, &page_21, &page_22, &page_23,
+    &page_24, &page_25, &page_26, &page_27,
 };
 
 // ---- The index ------------------------------------------------------------------
@@ -139,10 +154,21 @@ void api_index_show_page(int page)
                 selected = (Pick){ s, i };
 }
 
+// Top-left of a section: below the sections before it in its column.
+static void section_pos(int s, int *x, int *y)
+{
+    int col = index_sections[s].column;
+    *x = 16 + col * 208;
+    *y = TOP_Y;
+    for (int k = 0; k < s; k++)
+        if (index_sections[k].column == col)
+            *y += HEADER_H + item_count(k) * ITEM_H + SECTION_GAP;
+}
+
 static void item_rect(int s, int i, int *x, int *y)
 {
-    *x = index_sections[s].x;
-    *y = index_sections[s].y + HEADER_H + i * ITEM_H;
+    section_pos(s, x, y);
+    *y += HEADER_H + i * ITEM_H;
 }
 
 void api_index_draw(Framebuffer *fb, uint32_t frame)
@@ -154,8 +180,10 @@ void api_index_draw(Framebuffer *fb, uint32_t frame)
     const Font *small = gfx_fortuna();
     for (int s = 0; s < SECTIONS; s++) {
         const IndexSection *sec = &index_sections[s];
-        gfx_text(fb, sec->x, sec->y, gfx_vga(), C_YELLOW, sec->name);
-        fb_hline(fb, (int16_t)sec->x, (int16_t)(sec->y + 17), COL_W - 8, C_BLUE);
+        int sx, sy;
+        section_pos(s, &sx, &sy);
+        gfx_text(fb, sx, sy, gfx_vga(), C_YELLOW, sec->name);
+        fb_hline(fb, (int16_t)sx, (int16_t)(sy + 17), COL_W - 8, C_BLUE);
         for (int i = 0; i < item_count(s); i++) {
             int x, y;
             item_rect(s, i, &x, &y);
@@ -165,13 +193,22 @@ void api_index_draw(Framebuffer *fb, uint32_t frame)
             gfx_text(fb, x, y, ibm, on ? C_YELLOW : C_WHITE, sec->funcs[i]->name);
             char op[8];
             snprintf(op, sizeof op, "%02X", sec->funcs[i]->opcode);
+            if (sec->funcs[i]->event) {   // events: their type number, if any
+                const char *prefix = "event type ";
+                const char *cmd = sec->funcs[i]->command;
+                bool typed = strncmp(cmd, prefix, strlen(prefix)) == 0;
+                snprintf(op, sizeof op, "%s", typed ? cmd + strlen(prefix) : "");
+            }
             gfx_text(fb, x + COL_W - 26, y + 1, small, on ? C_YELLOW : C_BLUE, op);
         }
     }
     // What the selected one does.
     const ApiFunc *f = func_at(selected);
     char line[96];
-    snprintf(line, sizeof line, "0x%02X  %s", f->opcode, f->command);
+    if (f->event)
+        snprintf(line, sizeof line, "%s  %s", f->name, f->command);
+    else
+        snprintf(line, sizeof line, "0x%02X  %s", f->opcode, f->command);
     gfx_text(fb, 16, 372, ibm, C_YELLOW, line);
     for (int i = 0; i < 3 && f->explain[i] != nullptr; i++)
         gfx_text(fb, 16, 392 + i * 15, small, C_CYAN, f->explain[i]);
