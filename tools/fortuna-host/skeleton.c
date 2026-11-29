@@ -18,10 +18,10 @@ enum {
 };
 
 static const double MODE_SHOW_SECONDS = 2.0;
-// The double-buffered animation sends one frame per tick. Nothing tells the
-// host when the card's VSync comes yet (task 1.10), and the card holds
-// everything after a swap until that VSync, so a faster host would fill its
-// queue. 59 Hz stays just under the VGA's 59.5 Hz and the emulator's 60 Hz.
+// Frame loops send one frame per VSync: the card holds everything after a
+// swap until then, so a faster host would fill its queue. Over TCP the
+// emulator reports each VSync; over SPI the Pi doesn't read the VSync pin
+// yet, so the host ticks at 59 Hz, just under the VGA's 59.5 Hz.
 static const double BUFFERED_FRAME_SECONDS = 1.0 / 59.0;
 
 static void print_bytes(const char *label, const uint8_t *bytes, size_t n)
@@ -222,6 +222,29 @@ static void pause_seconds(double seconds)
     nanosleep(&t, nullptr);
 }
 
+static double now_seconds(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+// Paces a frame loop (see BUFFERED_FRAME_SECONDS): waits for the card's
+// VSync where the link sees it, otherwise for the next tick of the clock
+// (*next: when it is due).
+static bool wait_frame(const Link *link, double *next)
+{
+    if (link->wait_vsync != nullptr)
+        return link->wait_vsync();
+    *next += BUFFERED_FRAME_SECONDS;
+    double wait = *next - now_seconds();
+    if (wait > 0)
+        pause_seconds(wait);
+    else
+        *next = now_seconds();   // fell behind: don't try to catch up
+    return true;
+}
+
 // Sends commands that have no reply; events coming back meanwhile are skipped.
 static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
 {
@@ -234,6 +257,34 @@ static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
         return false;
     skip_events(rx, len);
     return true;
+}
+
+// Resync pin: half a line command (0x24 takes 9 parameter bytes) leaves the
+// card waiting for the rest, so an echo now would be eaten as parameters. A
+// resync pulse drops the half command; the echo then comes back.
+static bool step_resync(const Link *link)
+{
+    printf("\n== resync pin\n");
+    if (link->resync == nullptr) {
+        printf("  skipped: this link has no resync pin\n");
+        return true;
+    }
+    uint8_t half[16];
+    int len = fc_line(half, sizeof half, 0, 0, 639, 479, 15);
+    len = len / 2;
+    print_bytes("send (half a line):", half, (size_t)len);
+    if (!send_commands(link, half, (size_t)len))
+        return false;
+    printf("  resync pulse\n");
+    if (!link->resync())
+        return false;
+    uint8_t cmd[4];
+    len = fc_echo(cmd, sizeof cmd, 0xA5);
+    FcEvent ev;
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+        return false;
+    printf("  sent 0xA5, got 0x%02X back: %s\n", ev.echo, ev.echo == 0xA5 ? "ok" : "WRONG");
+    return ev.echo == 0xA5;
 }
 
 // Fragments slot memory on purpose: three images in spare slots, the middle
@@ -376,20 +427,12 @@ static bool step_scroll(const Link *link)
         len += fc_swap(cmd + len, sizeof cmd - (size_t)len);
         printf("  %s, %d times\n", moves[m].name, STEPS);
         print_bytes("send:", cmd, (size_t)len);
-        for (int i = 0; i < STEPS; i++) {
-            if (!send_commands(link, cmd, (size_t)len))
+        double next = now_seconds();
+        for (int i = 0; i < STEPS; i++)
+            if (!send_commands(link, cmd, (size_t)len) || !wait_frame(link, &next))
                 return false;
-            pause_seconds(BUFFERED_FRAME_SECONDS);   // don't run ahead of the VSync
-        }
     }
     return true;
-}
-
-static double now_seconds(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
 static void print_rate(const char *label, long frames, long bytes, double seconds)
@@ -448,9 +491,9 @@ static bool step_buffered_animation(const Link *link, int seconds)
     printf("\n== mode switch (0x01): 640x480, double buffer\n");
     if (!switch_mode(link, FC_MODE_DOUBLE, FC_RESOLUTION_640X480))
         return false;
-    printf("\n== double-buffered animation (%d s, clear + shapes + swap 0x2C, %.0f frames/s, "
+    printf("\n== double-buffered animation (%d s, clear + shapes + swap 0x2C, %s, "
            "FPS overlay 0x2D)\n",
-           seconds, 1.0 / BUFFERED_FRAME_SECONDS);
+           seconds, link->wait_vsync != nullptr ? "one frame per VSync" : "59 frames/s");
     uint8_t fps[2];
     if (!send_commands(link, fps, (size_t)fc_show_fps(fps, sizeof fps, true)))
         return false;
@@ -470,12 +513,8 @@ static bool step_buffered_animation(const Link *link, int seconds)
             return false;
         frames++;
         bytes += len;
-        next += BUFFERED_FRAME_SECONDS;
-        double wait = next - now_seconds();
-        if (wait > 0)
-            pause_seconds(wait);
-        else
-            next = now_seconds();   // fell behind: don't try to catch up
+        if (!wait_frame(link, &next))
+            return false;
     }
     print_rate("total", frames, bytes, now_seconds() - begin);
     return send_commands(link, fps, (size_t)fc_show_fps(fps, sizeof fps, false));
@@ -553,8 +592,8 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    if (!step_picture(link) || !step_info(link) || !step_echo(link) || !step_defragment(link) ||
-        !step_scroll(link))
+    if (!step_picture(link) || !step_info(link) || !step_echo(link) || !step_resync(link) ||
+        !step_defragment(link) || !step_scroll(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;

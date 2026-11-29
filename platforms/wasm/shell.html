@@ -44,6 +44,13 @@
     <p>Bytes: <code id="bytes"></code></p>
     <p><code id="call"></code></p>
     <button id="send" disabled>Send</button>
+    <label><input type="checkbox" id="half"> Send only the first half (to try Resync)</label>
+  </section>
+  <section>
+    <h2>Pins</h2>
+    <p class="doc">Busy: the card's receive queue is 75% full, the host must pause. Interrupt: events are waiting (the page then clocks 0xFF bytes to read them). Both are shown asserted or not, whatever the wire level. Resync pulses the resync pin: the card drops every byte it hasn't run yet, including a command cut off halfway, and waits for a new opcode.</p>
+    <p>Busy: <code id="pin-busy">-</code> &nbsp; Interrupt: <code id="pin-irq">-</code> &nbsp; Bytes waiting: <code id="pin-queued">-</code></p>
+    <button id="resync" disabled>Resync</button>
   </section>
   <section>
     <h2>Card</h2>
@@ -204,11 +211,24 @@
     Module._free(out);
   }
 
+  function showPins() {
+    $("pin-busy").textContent = Module._comm_wasm_busy() ? "on" : "off";
+    $("pin-irq").textContent = Module._comm_wasm_irq() ? "on" : "off";
+    $("pin-queued").textContent = Module._comm_wasm_queued();
+  }
+
   // Clocks idle bytes while the card has events queued (its interrupt line).
   function readEvents() {
     const idle = new Uint8Array(IDLE_CHUNK).fill(0xFF);
     while (Module._comm_wasm_irq())
       feedEvents(Module.fortunaTransfer(idle));
+    showPins();
+  }
+
+  function resync() {
+    Module._comm_wasm_resync();
+    log("resync pulse");
+    readEvents();
   }
 
   function selected() {
@@ -368,10 +388,14 @@
   }
 
   function send() {
-    const bytes = build();
+    let bytes = build();
     if (!bytes)
       return;
-    log("sent " + selected().name + ": " + (bytes.length <= SHOW_MAX ? hex(bytes)
+    const half = $("half").checked;
+    if (half)
+      bytes = bytes.subarray(0, Math.ceil(bytes.length / 2));
+    log("sent " + (half ? "the first half of " : "") + selected().name + ": "
+      + (bytes.length <= SHOW_MAX ? hex(bytes)
       : hex(bytes.subarray(0, SHOW_MAX)) + " ... (" + bytes.length + " bytes)"));
     feedEvents(Module.fortunaTransfer(bytes));
     readEvents();
@@ -511,6 +535,8 @@
     $("send").disabled = false;
     $("bell").addEventListener("click", () => Module._output_bell());
     $("bell").disabled = false;
+    $("resync").addEventListener("click", resync);
+    $("resync").disabled = false;
     $("reset").addEventListener("click", () => { location.search = "?nodemo"; });
     startMouse();
     startKeyboard();

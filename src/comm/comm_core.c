@@ -50,6 +50,11 @@ uint8_t comm_spi_exchange(uint8_t mosi)
     return event_stream_next();
 }
 
+void comm_resync(void)
+{
+    rxq_resync();
+}
+
 void comm_uart_received(const uint8_t *data, size_t n)
 {
     for (size_t i = 0; i < n; i++)
@@ -119,6 +124,7 @@ static void run_terminal(void)
 
 void comm_core_run(void)
 {
+    dispatch_resync();
     if (demo_running()) {
         drop_uart_bytes();
         run_demo();

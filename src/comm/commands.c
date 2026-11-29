@@ -146,16 +146,17 @@ static void cmd_echo(Framebuffer *fb, const uint8_t *params)
     event_push(e, sizeof e);
 }
 
-// Indexed by opcode; a null run means not implemented.
+// Indexed by opcode; a null run means not implemented. An upload cut off by
+// a resync is ended early, which fails it and frees its slot.
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info, .terminal = true },
     [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch, .terminal = true },
     [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
                .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
-               .end = cmd_upload_image_end },
+               .end = cmd_upload_image_end, .abort = cmd_upload_image_end },
     [0x11] = { .name = "upload font", .param_len = 6, .run = cmd_upload_font,
                .stream_len = cmd_upload_font_len, .stream = cmd_upload_font_data,
-               .end = cmd_upload_font_end },
+               .end = cmd_upload_font_end, .abort = cmd_upload_font_end },
     [0x12] = { .name = "delete image", .param_len = 2, .run = cmd_delete_image },
     [0x13] = { .name = "delete font", .param_len = 2, .run = cmd_delete_font },
     [0x20] = { .name = "clear", .param_len = 1, .run = cmd_clear },

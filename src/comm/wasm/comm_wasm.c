@@ -3,6 +3,7 @@
 // Single thread; the base is comm/direct/comm_direct.c.
 #include "comm/comm.h"
 #include "comm/comm_core.h"
+#include "comm/rx_queue.h"
 
 #include <emscripten.h>
 #include <stdint.h>
@@ -25,6 +26,19 @@ EMSCRIPTEN_KEEPALIVE int comm_wasm_busy(void)
 EMSCRIPTEN_KEEPALIVE int comm_wasm_irq(void)
 {
     return comm_irq();
+}
+
+// The page's Resync button: a pulse on the resync pin.
+EMSCRIPTEN_KEEPALIVE void comm_wasm_resync(void)
+{
+    comm_resync();
+    comm_core_run();
+}
+
+// Bytes received but not run yet (a command waiting for the rest).
+EMSCRIPTEN_KEEPALIVE int comm_wasm_queued(void)
+{
+    return (int)rxq_count();
 }
 
 // UART: the page's text field sends bytes to the card...

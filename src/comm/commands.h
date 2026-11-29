@@ -27,6 +27,9 @@ typedef struct {
     uint32_t (*stream_len)(const uint8_t *params);
     void (*stream)(Framebuffer *fb, const uint8_t *data, size_t n);
     void (*end)(Framebuffer *fb);   // after the last item or byte; may be null
+    // A resync cut the list or stream off: undo what run started (an upload
+    // frees its slot). Null when there is nothing to undo; end is not called.
+    void (*abort)(Framebuffer *fb);
     bool terminal;   // also runs in terminal mode; others are skipped there (bytes read, logged)
 } Command;
 

@@ -8,8 +8,14 @@
 
 typedef struct {
     const char *name;
-    // Sends n bytes and receives the n bytes the card sent back.
+    // Sends n bytes and receives the n bytes the card sent back. Waits while
+    // the card is busy, where the link sees the busy pin.
     bool (*transfer)(const uint8_t *tx, uint8_t *rx, size_t n);
+    // Pulses the resync pin. Null when the link has no resync pin.
+    bool (*resync)(void);
+    // Waits for the start of the next vertical blanking. Null when the link
+    // has no VSync pin.
+    bool (*wait_vsync)(void);
     void (*close)(void);
 } Link;
 

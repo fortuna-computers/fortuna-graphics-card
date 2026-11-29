@@ -1,6 +1,12 @@
 // Pico 2 transport: SPI0 in peripheral mode, mode 3 (see doc/DECISIONS.md for
 // why not mode 0), on GP2 SCK, GP3 TX (host MISO), GP4 RX (host MOSI), GP5
-// CSn. The busy, interrupt, resync and VSync pins are not assigned yet.
+// CSn. Host pins: GP13 busy (high = busy, high from comm_init until the first
+// comm_poll), GP6 interrupt (low while events are pending), GP12 resync
+// (input with pull-up; a falling edge resyncs). VSync is the VGA VSYNC pin
+// (GP17), driven by the output.
+//
+// The busy and interrupt pins follow comm_busy/comm_irq: the SPI interrupt
+// updates them after each burst of bytes, comm_poll after running commands.
 //
 // The UART (terminal mode) is UART0 on GP0 TX and GP1 RX, 115200 8N1, no
 // flow control (communication.md); its receive interrupt queues the bytes for
@@ -17,6 +23,7 @@
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
 #include <hardware/spi.h>
+#include <hardware/sync.h>
 #include <hardware/uart.h>
 #include <pico/critical_section.h>
 
@@ -36,6 +43,9 @@ enum {
     UART_TX_PIN = 0,
     UART_RX_PIN = 1,
     UART_BAUD = 115200,   // the setup menu (task 9.10) will choose
+    PIN_INT = 6,
+    PIN_RESYNC = 12,
+    PIN_BUSY = 13,
 };
 
 #define COMM_UART uart0
@@ -55,7 +65,15 @@ void comm_unlock(void)
     critical_section_exit(&lock);
 }
 
-static void spi_irq_handler(void)
+// Called with interrupts off on core 0 (in an interrupt, or comm_poll turns
+// them off), so the SPI interrupt can't write a newer level in between.
+static void update_pins(void)
+{
+    gpio_put(PIN_BUSY, comm_busy());
+    gpio_put(PIN_INT, !comm_irq());   // active low
+}
+
+static void read_spi_fifo(void)
 {
     spi_hw_t *hw = spi_get_hw(COMM_SPI);
     while (spi_is_readable(COMM_SPI)) {
@@ -68,6 +86,41 @@ static void spi_irq_handler(void)
     if (hw->ris & SPI_SSPRIS_RORRIS_BITS)
         atomic_fetch_add_explicit(&rx_overruns, 1, memory_order_relaxed);
     hw->icr = SPI_SSPICR_RTIC_BITS | SPI_SSPICR_RORIC_BITS;
+}
+
+static void spi_irq_handler(void)
+{
+    read_spi_fifo();
+    update_pins();
+}
+
+// Bytes still in the RX FIFO came before the pulse: queue them first, so the
+// resync drops them too.
+static void resync_irq_handler(uint gpio, uint32_t events)
+{
+    (void)gpio;
+    (void)events;
+    read_spi_fifo();
+    comm_resync();
+    update_pins();
+}
+
+static void output_pin(uint pin, bool level)
+{
+    gpio_init(pin);
+    gpio_put(pin, level);
+    gpio_set_dir(pin, GPIO_OUT);
+}
+
+static void pins_start(void)
+{
+    output_pin(PIN_BUSY, true);   // busy until the first comm_poll
+    output_pin(PIN_INT, true);    // no events
+    gpio_init(PIN_RESYNC);
+    gpio_set_dir(PIN_RESYNC, GPIO_IN);
+    gpio_pull_up(PIN_RESYNC);     // unconnected = never fires
+    gpio_set_irq_enabled_with_callback(PIN_RESYNC, GPIO_IRQ_EDGE_FALL, true, resync_irq_handler);
+    printf("comm: GP13 busy (high), GP6 interrupt (low), GP12 resync (falling edge)\n");
 }
 
 static void uart_irq_handler(void)
@@ -108,6 +161,7 @@ static void uart_start(void)
 bool comm_init(Framebuffer *fb)
 {
     critical_section_init(&lock);
+    pins_start();
     if (!comm_core_init(fb))
         return false;
 
@@ -141,12 +195,16 @@ static void report_overruns(atomic_uint_least32_t *counter, const char *what)
 void comm_poll(void)
 {
     comm_core_run();
+    uint32_t saved = save_and_disable_interrupts();   // not comm_lock: comm_irq takes it
+    update_pins();
+    restore_interrupts(saved);
     report_overruns(&tx_overruns, "TX FIFO full, event bytes lost");
     report_overruns(&rx_overruns, "RX FIFO overflowed, host bytes lost");
 }
 
 void comm_stop(void)
 {
+    gpio_set_irq_enabled(PIN_RESYNC, GPIO_IRQ_EDGE_FALL, false);
     irq_set_enabled(SPI0_IRQ, false);
     irq_set_enabled(UART0_IRQ, false);
     uart_deinit(COMM_UART);

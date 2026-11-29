@@ -18,6 +18,12 @@ void dispatch_reset(Framebuffer *fb);
 // commands wait in the queue.
 void dispatch_run(void);
 
+// Acts on a resync pulse (rxq_resync), if one came: drops the bytes received
+// before it and abandons a list or stream command cut off by it (logged).
+// dispatch_run does this itself between commands; comm_core_run calls it
+// when the dispatcher doesn't run (demo).
+void dispatch_resync(void);
+
 // Trace: print every command run (opcode, name, parameter bytes) to stdout,
 // so you can see what the host sends. No-ops and list items are not printed.
 // Off by default.

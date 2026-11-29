@@ -14,6 +14,7 @@
 #include "comm_sdl.h"
 #include "comm/terminal_mode.h"
 #include "demo/demo.h"
+#include "output/output.h"
 
 #include <SDL3/SDL.h>
 
@@ -102,6 +103,11 @@ static void set_receive_timeout(Socket s, int ms)
 enum {
     POLL_TIMEOUT_MS = 100,
     TERMINAL_POLL_MS = 10,
+    // With a host connected, VSYNC messages go out within this time.
+    VSYNC_POLL_MS = 1,
+    // VSyncs missed while Core 0 was held up are sent at most this many at
+    // once; the host only needs to know frames went by.
+    MAX_VSYNC_BURST = 4,
     // A message that has started must finish within this time, or a stalled
     // host would block Core 0 (and quitting the emulator) forever.
     MESSAGE_TIMEOUT_MS = 2000,
@@ -142,6 +148,7 @@ static Socket uart_client = NO_SOCKET;
 static Uint64 uart_free_ns;
 static int sent_irq = -1;    // last level sent to the host; -1 = not yet
 static int sent_busy = -1;
+static uint32_t sent_vsyncs;   // output_vsync_count() as last reported
 
 static uint8_t mosi[MAX_PAYLOAD];
 static uint8_t miso[HEADER_SIZE + MAX_PAYLOAD];
@@ -272,6 +279,25 @@ static bool send_pin_changes(void)
     return true;
 }
 
+static bool send_vsyncs(void)
+{
+    uint32_t now = output_vsync_count();
+    uint32_t n = now - sent_vsyncs;
+    if (n > MAX_VSYNC_BURST)
+        n = MAX_VSYNC_BURST;
+    sent_vsyncs = now;
+    for (uint32_t i = 0; i < n; i++)
+        if (!send_message(COMM_TCP_VSYNC, nullptr, 0))
+            return false;
+    return true;
+}
+
+// Pins and VSyncs, after anything that may have changed them.
+static bool send_signals(void)
+{
+    return send_pin_changes() && send_vsyncs();
+}
+
 // Waits until s is readable, or until the UART has something to do (its
 // bytes are taken by service_uart), or the timeout.
 static bool wait_readable(Socket s, int timeout_ms)
@@ -356,6 +382,8 @@ static int poll_timeout_ms(void)
 {
     if (fb_swap_pending(target) || demo_running() || uart_free_ns > SDL_GetTicksNS())
         return 1;
+    if (client_socket != NO_SOCKET)
+        return VSYNC_POLL_MS;
     return terminal_mode_active() ? TERMINAL_POLL_MS : POLL_TIMEOUT_MS;
 }
 
@@ -378,6 +406,7 @@ static void accept_host(void)
     printf("comm: host connected from %s\n", address);
     sent_irq = -1;
     sent_busy = -1;
+    sent_vsyncs = output_vsync_count();
     if (!send_pin_changes())
         disconnect("write failed");
 }
@@ -418,6 +447,8 @@ static void serve_host(void)
     // Held commands run within a millisecond of the VSync that frees them.
     if (!wait_readable(client_socket, poll_timeout_ms())) {
         run_commands();   // commands held for a swap, if no more bytes came
+        if (!send_signals())
+            disconnect("write failed");
         return;
     }
 
@@ -429,6 +460,13 @@ static void serve_host(void)
     size_t len = header[1] | (size_t)header[2] << 8;
     if (!read_all(mosi, len)) {
         disconnect("connection closed or timed out mid-message");
+        return;
+    }
+    if (header[0] == COMM_TCP_RESYNC) {
+        comm_resync();
+        run_commands();
+        if (!send_signals())
+            disconnect("write failed");
         return;
     }
     if (header[0] != COMM_TCP_SPI) {
@@ -451,12 +489,12 @@ static void serve_host(void)
         wait_until(spi_end > core0_free_ns ? spi_end : core0_free_ns);
     }
     // Busy may have risen while the bytes came in; report it before the reply.
-    if (!send_pin_changes() || !send_message(COMM_TCP_SPI, miso, len)) {
+    if (!send_signals() || !send_message(COMM_TCP_SPI, miso, len)) {
         disconnect("write failed");
         return;
     }
     run_commands();
-    if (!send_pin_changes())
+    if (!send_signals())
         disconnect("write failed");
 }
 

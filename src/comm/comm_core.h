@@ -16,11 +16,19 @@ bool comm_core_init(Framebuffer *fb);
 // byte to send back (MISO): the next event-stream byte, or 0xFF when idle.
 uint8_t comm_spi_exchange(uint8_t mosi);
 
+// Resync pulse (the pin's interrupt, a TCP message, a call): every byte
+// received before it that hasn't run yet is dropped, including a command cut
+// off halfway (an upload in progress fails and frees its slot); bytes after
+// it are kept. Only marks the queue, so it is safe wherever
+// comm_spi_exchange is; the next comm_core_run acts on it.
+void comm_resync(void);
+
 // Bytes from the UART (any thread or interrupt that is the UART's only
 // producer). Queued for the terminal; dropped (and logged) in graphics mode.
 void comm_uart_received(const uint8_t *data, size_t n);
 
-// Pin levels. busy: the receive queue is at least 75% full. irq: an event is
+// Pin levels, true = asserted (each platform maps them to its electrical
+// levels). busy: the receive queue is at least 75% full. irq: an event is
 // waiting to be sent.
 bool comm_busy(void);
 bool comm_irq(void);

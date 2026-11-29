@@ -7,6 +7,7 @@
 #include "check.h"
 
 #include "comm/comm.h"
+#include "comm/comm_core.h"
 #include "comm_test.h"
 #include "fortuna_client.h"
 #include "framebuffer/framebuffer.h"
@@ -626,6 +627,21 @@ static void test_raw_pixels(void)
     CHECK(same());
 }
 
+// A resync in the middle of an upload fails it: the slot stays empty, and
+// the commands after the pulse run.
+static void test_upload_cut_by_resync(void)
+{
+    reset();
+    uint8_t fvb[64];
+    size_t size = make_fvb(fvb, &picture[0][0], IW, IH, FVB_NO_TRANSPARENCY, FVB_RAW);
+    uint8_t b[80];
+    int len = fc_upload_image(b, sizeof b, 3, fvb, (uint32_t)size);
+    send(b, len - 2);   // the header and most pixels, not the last two bytes
+    comm_resync();
+    CHECK(slot_draws_nothing(3));
+    CHECK(still_in_sync());
+}
+
 int main(void)
 {
     CHECK(fb_set_mode(&card, FB_RES_640X480, false));
@@ -650,6 +666,7 @@ int main(void)
     test_advanced_region_clipped_to_image();
     test_advanced_reserved_bits();
     test_raw_pixels();
+    test_upload_cut_by_resync();
 
     comm_stop();
     output_stop();

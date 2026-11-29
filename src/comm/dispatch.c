@@ -49,6 +49,24 @@ static void print_command(uint8_t opcode, const Command *cmd, const uint8_t *par
     printf("\n");
 }
 
+void dispatch_resync(void)
+{
+    size_t dropped;
+    if (!rxq_take_resync(&dropped))
+        return;
+    const Command *cut = list != nullptr ? list : stream;
+    if (cut != nullptr && cut->abort != nullptr && !skipping)
+        cut->abort(target);
+    fprintf(stderr, "comm: resync: %zu unrun byte%s dropped%s%s\n", dropped,
+            dropped == 1 ? "" : "s", cut != nullptr ? ", cut off: " : "",
+            cut != nullptr ? cut->name : "");
+    list = nullptr;
+    items_left = 0;
+    stream = nullptr;
+    stream_left = 0;
+    skipping = false;
+}
+
 // Unknown bytes come in bursts (wrong SPI mode, lost sync), so a run of them
 // is logged once, not byte by byte: printing every byte would slow Core 0
 // down and push the queue towards busy.
@@ -128,6 +146,7 @@ void dispatch_run(void)
     size_t skipped = 0;
     uint8_t first_skipped = 0;
     for (;;) {
+        dispatch_resync();
         if (list != nullptr && !run_list_items())
             break;
         if (stream != nullptr && !run_stream())

@@ -19,7 +19,7 @@
 // Core 1 owns the video: output_start runs there (platforms/pico2/main.c),
 // so the DMA interrupt is installed there and drawing on core 0 never delays
 // a line; mode switches run there between frames (output_frame). The bell
-// (GP11, active low) is driven from core 0's timer.
+// (GP11, active high) is driven from core 0's timer.
 #include "output/output.h"
 
 #include "framebuffer/fps.h"
@@ -267,14 +267,14 @@ static void switch_mode(void)
     mode_pending = false;
 }
 
-// Bell: the buzzer circuit sounds while GP11 is low. When quiet the pin is
-// disconnected (input, no pulls) rather than driven high. The output latch
-// stays at 0, so switching the direction alone turns it on and off. An alarm
-// on the default pool (core 0's timer interrupt) ends the beep.
+// Bell: the buzzer circuit sounds while GP11 is high; it is driven low when
+// quiet. An alarm on the default pool (core 0's timer interrupt) ends the
+// beep.
 static void start_bell(void)
 {
-    gpio_init(BELL_PIN);              // input, output latch 0
-    gpio_disable_pulls(BELL_PIN);
+    gpio_init(BELL_PIN);
+    gpio_put(BELL_PIN, false);
+    gpio_set_dir(BELL_PIN, GPIO_OUT);
 }
 
 static volatile alarm_id_t bell_alarm;   // 0 when quiet
@@ -283,7 +283,7 @@ static int64_t bell_off(alarm_id_t id, void *unused)
 {
     (void)id;
     (void)unused;
-    gpio_set_dir(BELL_PIN, GPIO_IN);
+    gpio_put(BELL_PIN, false);
     bell_alarm = 0;
     return 0;                         // don't repeat
 }
@@ -292,10 +292,10 @@ void output_bell(void)
 {
     if (bell_alarm > 0)
         cancel_alarm(bell_alarm);     // a beep in progress starts over
-    gpio_set_dir(BELL_PIN, GPIO_OUT); // low: sounding
+    gpio_put(BELL_PIN, true);         // sounding
     alarm_id_t alarm = add_alarm_in_ms(BELL_MS, bell_off, nullptr, true);
     if (alarm <= 0) {
-        gpio_set_dir(BELL_PIN, GPIO_IN);
+        gpio_put(BELL_PIN, false);
         fprintf(stderr, "output: bell dropped, no free alarm\n");
         alarm = 0;
     }
@@ -364,7 +364,7 @@ void output_stop(void)
     pio_set_sm_mask_enabled(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM) | (1u << RGB_SM), false);
     if (bell_alarm > 0)
         cancel_alarm(bell_alarm);
-    gpio_set_dir(BELL_PIN, GPIO_IN);
+    gpio_put(BELL_PIN, false);
     bell_alarm = 0;
     fb = nullptr;
 }

@@ -17,7 +17,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 1.7 Bytecode dispatcher for all opcodes
 - [x] 1.8 Asynchronous event stream with 0xFF idle bytes
 - [x] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
-- [ ] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
+- [x] 1.10 Visual emulator transport: TCP socket, SPI rate limit, interrupt and VSync as messages
 - [x] 1.11 Test emulator transport: in-process calls
 - [x] 1.12 WebAssembly transport: calls from the page's JavaScript
 - [x] 1.13 Skeleton program that runs on a Raspberry Pi, and sends commands via SPI to the Pico

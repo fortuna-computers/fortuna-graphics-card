@@ -1,5 +1,6 @@
-// SPI link: Linux spidev, mode 3. The busy and interrupt pins are not wired
-// yet, so they are not read.
+// SPI link: Linux spidev, mode 3. The card's busy, interrupt, resync and
+// VSync pins are not read or driven from the Pi yet, so the link has no
+// resync or wait_vsync, and the host must not outrun the card.
 
 // ioctl and friends are outside strict C23.
 #define _DEFAULT_SOURCE

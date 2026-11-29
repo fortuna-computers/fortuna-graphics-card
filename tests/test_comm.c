@@ -1,6 +1,6 @@
 // Communication module through the test emulator, with the test as host:
 // info query round trip via the client library, event stream, event queue
-// overflow, busy threshold, unknown opcodes, and the client parser.
+// overflow, busy threshold, unknown opcodes, resync, and the client parser.
 #include "check.h"
 
 #include "comm/comm.h"
@@ -278,6 +278,61 @@ static void test_echo(void)
     CHECK(ev[1].type == FC_EV_ECHO && ev[1].echo == 0xFF);
 }
 
+// The host lost sync halfway through a line (0x24 takes 9 parameter bytes):
+// after the pulse the next command must start fresh, not be eaten as the
+// line's parameters.
+static void test_resync_drops_partial_command(void)
+{
+    reset_card();
+    uint8_t partial[4] = { 0x24, 0x10, 0x00, 0x20 };
+    comm_test_transfer(partial, nullptr, sizeof partial);
+    CHECK(rxq_count() == sizeof partial);   // waiting for the rest
+    comm_resync();
+    uint8_t cmd[2];
+    comm_test_transfer(cmd, nullptr, (size_t)fc_echo(cmd, sizeof cmd, 0x42));
+    CHECK(rxq_count() == 0);
+    FcEvent ev[2];
+    CHECK(read_events(20, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_ECHO && ev[0].echo == 0x42);
+}
+
+// Complete commands received before the pulse but not run yet are dropped
+// too; bytes after it are kept, out of the dispatcher's sight until the
+// resync is carried out.
+static void test_resync_keeps_only_later_bytes(void)
+{
+    reset_card();
+    comm_spi_exchange(0x00);   // info, not run yet
+    comm_spi_exchange(0x24);   // the start of a line
+    comm_resync();
+    comm_spi_exchange(0xF3);   // echo 0x17, after the pulse
+    comm_spi_exchange(0x17);
+    CHECK(rxq_count() == 2);   // only the bytes before the pulse show
+    comm_core_run();
+    CHECK(rxq_count() == 0);
+    FcEvent ev[2];
+    CHECK(read_events(20, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_ECHO && ev[0].echo == 0x17);
+}
+
+// A pulse with nothing queued changes nothing; two pulses before the card
+// looks act as one (at the later mark).
+static void test_resync_idle_and_twice(void)
+{
+    reset_card();
+    comm_resync();
+    comm_core_run();
+    comm_spi_exchange(0x24);
+    comm_resync();
+    comm_spi_exchange(0x24);
+    comm_resync();
+    comm_spi_exchange(0x00);   // info, after both pulses
+    comm_core_run();
+    FcEvent ev[2];
+    CHECK(read_events(40, ev, 2) == 1);
+    CHECK(ev[0].type == FC_EV_INFO);
+}
+
 static void test_init_without_framebuffer(void)
 {
     CHECK(!comm_init(nullptr));
@@ -298,6 +353,9 @@ int main(void)
     test_bad_events_rejected();
     test_busy_threshold();
     test_unknown_opcode_skipped();
+    test_resync_drops_partial_command();
+    test_resync_keeps_only_later_bytes();
+    test_resync_idle_and_twice();
     test_garbage_run_skipped();
     test_client_builders();
     test_parser();
