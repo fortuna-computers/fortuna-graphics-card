@@ -43,7 +43,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 3.6 Test emulator: PNG and hex-text capture
 - [x] 3.7 WebAssembly output
 - [x] 3.8 Buzzer driving for the audible bell
-- [ ] 3.9 Support for 16:9 monitor
+- [ ] ~~3.9 Support for 16:9 monitor~~ (moved to section 14)
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 
@@ -131,3 +131,12 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [ ] 13.2 Add documentation for pinout
 - [ ] 13.3 Erratic cursor movement
 - [ ] 13.4 Neither bold option is good
+
+## 14. Support for 16:9 — [requirements](modules/output.md)
+
+The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
+
+- [ ] 14.1 Connect to DDC: VGA pins 12 (SDA) and 15 (SCL) to an I²C pair on the Pico, pull-ups, +5 V on pin 9
+- [ ] 14.2 Read EDID (I²C address 0x50) and find the monitor's aspect ratio
+- [ ] 14.3 New 16:9 resolutions, native mode (16:9 signal, full width)
+- [ ] 14.4 New 16:9 resolutions, pillar mode (4:3 picture centered on a 16:9 signal, black bars on the sides)
