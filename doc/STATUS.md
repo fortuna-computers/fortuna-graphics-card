@@ -65,7 +65,7 @@
 
 ## Notes
 
-- Demo reference images (`tests/reference/demo_*.png`): the animated pages depend on the frame count; `gfx_random` restarts whenever a page is entered (2026-11-29), so test order doesn't change them. Regenerated on the PC that day: **not yet checked on the bench Pi** (the balls page is checked after 10 frames, so it should match). Regenerate with `make update-refs` and look at them.
+- Demo reference images (`tests/reference/demo_*.png`): the animated pages depend on the frame count; `gfx_random` restarts whenever a page is entered (2026-11-29), so test order doesn't change them. Regenerated on the PC that day. The bouncing balls have no reference image (still failed on the bench Pi; Andre: just a demo page). The GUI page's clock shows uptime, so its reference changes with the frames run before it. Regenerate with `make update-refs` and look at them.
 - The SDL emulator's Pico timing model counts pixels written only (35 ns each): work like polygon edge setup or software `sinf` doesn't show, so a page can be smooth in the emulator and slow on the Pico (the fly-over was).
 - `STATUS.md` lost its Next section in 3fe4679 (an editing slip); restored here.
 - Checking the wasm page without Playwright: serve `build/wasm/platforms/wasm`, load a same-origin helper page that iframes `fortuna.html`, drives it from JS, and run `chromium --headless --dump-dom` / `--screenshot` on it. Playwright's Chrome is not installed on the PC machine (`npx playwright install chrome`).
