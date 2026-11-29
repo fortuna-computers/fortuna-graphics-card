@@ -81,12 +81,12 @@ typedef struct {
     TerminalBold bold;
     TerminalItalic italic;
     TerminalBell bell;
-    uint8_t fg, bg;              // default text and background: ANSI colors 0-15
-    uint8_t light_gray;          // the card color ANSI 7 (light gray) shows as
+    uint8_t fg, bg;              // default text and background: card colors 0-15
+    uint8_t gray;                // the card color gray (ANSI 8, mid grays) shows as
 } TerminalSettings;
 
 // Fortuna 7x14, 640x480, 115200 baud, blinking block, bold shifted right,
-// italic in thirds, visual bell, light gray (shown white) on black.
+// italic in thirds, visual bell, white on black, gray shown sky blue.
 extern const TerminalSettings terminal_default_settings;
 
 const TerminalSettings *terminal_settings(void);

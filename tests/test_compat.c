@@ -494,6 +494,16 @@ static void test_nvim(void)
     remote_start(argv, 34, 91);
     check_step("compat_nvim_open");
 
+    // The visual bell (Esc in normal mode rings it): reverse video on and
+    // off; the screen must come back exactly.
+    type(":set belloff= visualbell\n");
+    settle();
+    static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(before, card.pixels, sizeof before);
+    tap(KEY_ESCAPE);
+    settle();
+    CHECK(memcmp(card.pixels, before, (size_t)card.stride * (size_t)card.height) == 0);
+
     // Split, then go to the end in the right window and add a line.
     type(":vsplit\n");
     settle();

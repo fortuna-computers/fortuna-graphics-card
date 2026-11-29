@@ -7,7 +7,7 @@
 #include <string.h>
 
 enum {
-    BOX_COLS = 33,
+    BOX_COLS = SETUP_COLS,
     LABEL_COLS = 13,
     VALUE_COLS = 14,
     BOX_FG = 15,         // white
@@ -30,12 +30,6 @@ static const uint32_t speeds[] = { 9600, 19200, 38400, 57600, 115200, 230400, 46
 static const char *const font_names[FONT_BUILTIN_SLOTS] = { "fortuna", "toshiba", "vga", "ibm" };
 
 static const char *const resolution_names[FB_RES_COUNT] = { "640x480", "640x240", "320x240" };
-
-static const char *const ansi_names[16] = {
-    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "light gray",
-    "dark gray", "bright red", "bright green", "bright yellow", "bright blue",
-    "bright magenta", "bright cyan", "bright white",
-};
 
 // The palette's names (framebuffer palette.c).
 static const char *const card_names[16] = {
@@ -116,7 +110,6 @@ NAMES(blink_name, blink_names)
 NAMES(bold_name, bold_names)
 NAMES(italic_name, italic_names)
 NAMES(bell_name, bell_names)
-NAMES(ansi_name, ansi_names)
 NAMES(card_name, card_names)
 
 #define FIELD(getter, setter, field, type)                                     \
@@ -131,7 +124,7 @@ FIELD(get_italic, set_italic, italic, TerminalItalic)
 FIELD(get_bell, set_bell, bell, TerminalBell)
 FIELD(get_fg, set_fg, fg, uint8_t)
 FIELD(get_bg, set_bg, bg, uint8_t)
-FIELD(get_light_gray, set_light_gray, light_gray, uint8_t)
+FIELD(get_gray, set_gray, gray, uint8_t)
 
 static int get_baud(const TerminalSettings *s)
 {
@@ -152,9 +145,9 @@ static const Item items[] = {
     { "Bold", 3, get_bold, set_bold, bold_name },
     { "Italic", 3, get_italic, set_italic, italic_name },
     { "Bell", 2, get_bell, set_bell, bell_name },
-    { "Text color", 16, get_fg, set_fg, ansi_name },
-    { "Background", 16, get_bg, set_bg, ansi_name },
-    { "Light gray as", 16, get_light_gray, set_light_gray, card_name },
+    { "Text color", 16, get_fg, set_fg, card_name },
+    { "Background", 16, get_bg, set_bg, card_name },
+    { "Gray as", 16, get_gray, set_gray, card_name },
 };
 
 enum { ITEM_COUNT = sizeof items / sizeof items[0] };
@@ -255,15 +248,11 @@ static void put_border(const Box *box, int row, const char *left, const char *ri
     put_row(box, row, line, BOX_FG, BOX_BG);
 }
 
-void setup_draw(Framebuffer *fb, const Font *font, const TerminalSettings *settings)
+void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalSettings *settings)
 {
     enum { ROWS = ITEM_COUNT + 4 };   // borders, a blank row and the help row
-    Box box = {
-        .fb = fb,
-        .font = font,
-        .x = (fb->width - BOX_COLS * font->width) / 2,
-        .y = (fb->height - ROWS * font->height) / 2,
-    };
+    static_assert((int)ROWS == (int)SETUP_ROWS);
+    Box box = { .fb = fb, .font = font, .x = x, .y = y };
     put_border(&box, 0, "┌", "┐", " Fortuna setup ");
     for (int i = 0; i < ITEM_COUNT; i++) {
         char buf[24], inner[BOX_COLS + 8];

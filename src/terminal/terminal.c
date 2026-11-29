@@ -60,11 +60,18 @@ typedef struct {
     bool flashing;
     uint32_t flash_end;        // VSync count the flash ends at
 
+    // Reverse video (DECSCNM, ESC [?5h): Neovim's visual bell sends it on and
+    // off 100 ms apart. Shown the same way as the flash, by inverting the
+    // pixels, instead of redrawing every cell twice (slow on the Pico).
+    bool screen_reverse;
+    bool drop_reverse_damage;  // the whole-screen damage libvterm queues for it
+
     // Setup menu: while open, libvterm still takes the UART's bytes but
     // nothing of the terminal is drawn (the box stays on top); closing it
     // redraws the screen. The menu edits a copy of the settings.
     bool menu_open;
     TerminalSettings menu_settings;
+    int menu_row, menu_col;    // the box's top-left cell: cells under it aren't drawn
 } Terminal;
 
 const TerminalSettings terminal_default_settings = {
@@ -76,9 +83,9 @@ const TerminalSettings terminal_default_settings = {
     .bold = TERMINAL_BOLD_SHIFT,
     .italic = TERMINAL_ITALIC_THIRDS,
     .bell = TERMINAL_BELL_VISUAL,
-    .fg = 7,
-    .bg = 0,
-    .light_gray = TERM_WHITE,
+    .fg = TERM_WHITE,
+    .bg = TERM_BLACK,
+    .gray = TERM_SKY_BLUE,
 };
 
 static Terminal term;
@@ -86,24 +93,24 @@ static TerminalSettings settings = terminal_default_settings;
 
 // ---- drawing --------------------------------------------------------------
 
-// ANSI color 0-15 to card color, light gray as the settings say.
+// ANSI color 0-15 to card color, gray as the settings say.
 static uint8_t ansi_color(uint8_t idx, bool bright)
 {
     if (bright && idx < 8)
         idx += 8;
-    return idx == 7 ? settings.light_gray : colors_ansi(idx);
+    return colors_ansi(idx, settings.gray);
 }
 
 static uint8_t card_color(VTermColor color, bool bright)
 {
     if (VTERM_COLOR_IS_DEFAULT_FG(&color))
-        return ansi_color(settings.fg, bright);
+        return settings.fg;
     if (VTERM_COLOR_IS_DEFAULT_BG(&color))
-        return ansi_color(settings.bg, false);
+        return settings.bg;
     if (VTERM_COLOR_IS_INDEXED(&color) && color.indexed.idx < 16)
         return ansi_color(color.indexed.idx, bright);
     vterm_screen_convert_color_to_rgb(term.screen, &color);   // 256 colors, true color
-    return colors_rgb(color.rgb.red, color.rgb.green, color.rgb.blue);
+    return colors_rgb(color.rgb.red, color.rgb.green, color.rgb.blue, settings.gray);
 }
 
 static bool cursor_shows(void)
@@ -117,8 +124,23 @@ static bool is_right_half(const VTermScreenCell *c)
     return c->chars[0] == (uint32_t)-1;
 }
 
+// The pixels are inverted (XOR 15) while exactly one of the visual bell's
+// flash and reverse video is on: cells are then drawn inverted too.
+static bool inverted(void)
+{
+    return term.flashing != term.screen_reverse;
+}
+
+static bool under_menu(int row, int col)
+{
+    return term.menu_open && row >= term.menu_row && row < term.menu_row + SETUP_ROWS
+           && col >= term.menu_col && col < term.menu_col + SETUP_COLS;
+}
+
 static void draw_cell(int row, int col, bool with_cursor)
 {
+    if (under_menu(row, col))
+        return;   // the box stays on top, drawn once
     VTermScreenCell c;
     if (!vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col }, &c))
         return;
@@ -127,6 +149,8 @@ static void draw_cell(int row, int col, bool with_cursor)
     bool right_half = is_right_half(&c);
     if (right_half && col > 0)
         vterm_screen_get_cell(term.screen, (VTermPos){ .row = row, .col = col - 1 }, &c);
+    if (term.screen_reverse)
+        c.attrs.reverse = !c.attrs.reverse;   // libvterm flipped it; the pixels are inverted instead
     bool bright = c.attrs.bold && settings.bold == TERMINAL_BOLD_BRIGHT;
     CellLook look = {
         .fg = card_color(c.fg, bright),
@@ -152,7 +176,7 @@ static void draw_cell(int row, int col, bool with_cursor)
         look.fg = look.bg;
         look.bg = cursor_color;
     }
-    if (term.flashing) {
+    if (inverted()) {
         look.fg ^= 15;
         look.bg ^= 15;
         cursor_color ^= 15;
@@ -201,7 +225,7 @@ static void draw_rect(VTermRect r)
 static void paint_margins(void)
 {
     Framebuffer *fb = term.fb;
-    uint8_t bg = ansi_color(settings.bg, false) ^ (term.flashing ? 15 : 0);
+    uint8_t bg = settings.bg ^ (inverted() ? 15 : 0);
     int right = term.x0 + term.cols * term.font->width;
     int bottom = term.y0 + term.rows * term.font->height;
     fb_fill_rect(fb, 0, 0, (uint16_t)fb->width, (uint16_t)term.y0, bg);
@@ -225,8 +249,11 @@ static void redraw_all(void)
 static int on_damage(VTermRect rect, void *user)
 {
     (void)user;
-    if (!term.menu_open)
-        draw_rect(rect);
+    if (term.drop_reverse_damage) {   // the pixels were inverted instead
+        term.drop_reverse_damage = false;
+        return 1;
+    }
+    draw_rect(rect);
     return 1;
 }
 
@@ -255,6 +282,32 @@ static int on_movecursor(VTermPos pos, VTermPos oldpos, int visible, void *user)
     return 1;
 }
 
+static void invert_screen(void)
+{
+    Framebuffer *fb = term.fb;
+    size_t bytes = (size_t)fb->stride * (size_t)fb->height;
+    for (size_t i = 0; i < bytes; i++)
+        fb->pixels[i] ^= 0xFF;   // both pixels of the byte
+}
+
+static void draw_menu(void);
+
+// libvterm has just queued a whole-screen damage for the change (nothing
+// else is pending: terminal_receive flushed before the sequence). It is
+// flushed and dropped here, and the pixels inverted instead.
+static void set_screen_reverse(bool on)
+{
+    term.drop_reverse_damage = true;   // also when it was on already: nothing to redraw
+    vterm_screen_flush_damage(term.screen);
+    term.drop_reverse_damage = false;
+    if (on == term.screen_reverse)
+        return;
+    term.screen_reverse = on;
+    invert_screen();
+    if (term.menu_open)
+        draw_menu();   // the box stays as it was
+}
+
 static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
 {
     (void)user;
@@ -268,18 +321,13 @@ static int on_settermprop(VTermProp prop, VTermValue *val, void *user)
     case VTERM_PROP_CURSORSHAPE:
         term.cursor_shape = val->number;
         break;
+    case VTERM_PROP_REVERSE:
+        set_screen_reverse(val->boolean);
+        break;
     default:
         break;   // title, icon name, mouse mode...: nothing to show
     }
     return 1;
-}
-
-static void invert_screen(void)
-{
-    Framebuffer *fb = term.fb;
-    size_t bytes = (size_t)fb->stride * (size_t)fb->height;
-    for (size_t i = 0; i < bytes; i++)
-        fb->pixels[i] ^= 0xFF;   // both pixels of the byte
 }
 
 // A bell during a flash makes it last longer, without a second inversion.
@@ -388,7 +436,7 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
         fprintf(stderr, "terminal: cannot start: resolution %d refused\n", (int)settings.resolution);
         return false;
     }
-    fb_clear(fb, ansi_color(settings.bg, false));
+    fb_clear(fb, settings.bg);
 
     int rows = fb->height / font->height;
     int cols = fb->width / font->width;
@@ -427,12 +475,30 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
     return true;
 }
 
+// Whether data[i..n) starts ESC [ ? 5, or is cut short inside it.
+static bool reverse_video_ahead(const uint8_t *data, size_t i, size_t n)
+{
+    static const char seq[] = "\033[?5";
+    size_t len = n - i < sizeof seq - 1 ? n - i : sizeof seq - 1;
+    return memcmp(&data[i], seq, len) == 0;
+}
+
+// Damage is drawn before each ESC [ ? 5 (DECSCNM), so the whole-screen
+// damage reverse video queues holds nothing else (set_screen_reverse).
 void terminal_receive(const uint8_t *data, size_t n)
 {
     if (term.vt == nullptr || n == 0)
         return;
     hide_cursor();
-    vterm_input_write(term.vt, (const char *)data, n);
+    size_t start = 0;
+    for (size_t i = 1; i < n; i++) {
+        if (data[i] == 0x1B && reverse_video_ahead(data, i, n)) {
+            vterm_input_write(term.vt, (const char *)&data[start], i - start);
+            vterm_screen_flush_damage(term.screen);
+            start = i;
+        }
+    }
+    vterm_input_write(term.vt, (const char *)&data[start], n - start);
     vterm_screen_flush_damage(term.screen);
     show_cursor();
 }
@@ -490,7 +556,7 @@ static TerminalSettings checked(const TerminalSettings *in)
     CHECK_FIELD(s.bell <= TERMINAL_BELL_AUDIBLE, bell)
     CHECK_FIELD(s.fg < 16, fg)
     CHECK_FIELD(s.bg < 16, bg)
-    CHECK_FIELD(s.light_gray < 16, light_gray)
+    CHECK_FIELD(s.gray < 16, gray)
 #undef CHECK_FIELD
     return s;
 }
@@ -500,17 +566,28 @@ const TerminalSettings *terminal_settings(void)
     return &settings;
 }
 
-// Takes settings that keep the terminal's size: a redraw shows them.
+// Takes settings that keep the terminal's size. Only what shows is redrawn:
+// the cells for a new look, the cursor for a new cursor, nothing for the
+// bell or the UART speed.
 static void use_in_place(const TerminalSettings *s)
 {
     bool new_cursor = s->cursor != settings.cursor || s->cursor_blink != settings.cursor_blink;
-    settings = *s;
-    if (term.vt == nullptr)
+    bool new_look = s->font != settings.font || s->fg != settings.fg || s->bg != settings.bg
+                    || s->gray != settings.gray || s->bold != settings.bold
+                    || s->italic != settings.italic;
+    if (term.vt == nullptr) {
+        settings = *s;
         return;
+    }
+    hide_cursor();
+    settings = *s;
     if (new_cursor)
         use_cursor_settings();
     term.font = fonts_get(settings.font);   // maybe another font of the same size
-    redraw_all();
+    if (new_look)
+        redraw_all();
+    else
+        show_cursor();
 }
 
 void terminal_set_settings(const TerminalSettings *in)
@@ -552,6 +629,12 @@ static bool is_menu_key(const InputEvent *ev)
            && (ev->modifiers & INPUT_MOD_CTRL);
 }
 
+static void draw_menu(void)
+{
+    setup_draw(term.fb, term.font, term.x0 + term.menu_col * term.font->width,
+               term.y0 + term.menu_row * term.font->height, &term.menu_settings);
+}
+
 static void open_menu(void)
 {
     end_flash(true);
@@ -559,8 +642,10 @@ static void open_menu(void)
     term.repeating = false;
     term.menu_open = true;
     term.menu_settings = settings;
+    term.menu_row = (term.rows - SETUP_ROWS) / 2;
+    term.menu_col = (term.cols - SETUP_COLS) / 2;
     setup_open();
-    setup_draw(term.fb, term.font, &term.menu_settings);
+    draw_menu();
 }
 
 // Font, resolution and UART speed wait for the menu to close (they restart
@@ -576,13 +661,22 @@ static void menu_changed(void)
 
 static void close_menu(void)
 {
+    VTerm *before = term.vt;
     term.menu_open = false;
     TerminalSettings chosen = term.menu_settings;
-    terminal_set_settings(&chosen);   // redraws the screen, or restarts on a new size
+    terminal_set_settings(&chosen);   // a new size restarts the terminal
+    if (term.vt != before)
+        return;
+    hide_cursor();
+    draw_rect((VTermRect){ .start_row = term.menu_row, .end_row = term.menu_row + SETUP_ROWS,
+                           .start_col = term.menu_col, .end_col = term.menu_col + SETUP_COLS });
+    show_cursor();
 }
 
 static void menu_input(const InputEvent *ev)
 {
+    if (!ev->pressed)
+        return;   // nothing to redraw
     switch (setup_key(ev, &term.menu_settings)) {
     case SETUP_CLOSED:
         close_menu();
@@ -593,7 +687,7 @@ static void menu_input(const InputEvent *ev)
     case SETUP_KEPT:
         break;
     }
-    setup_draw(term.fb, term.font, &term.menu_settings);
+    draw_menu();
 }
 
 void terminal_input(const InputEvent *ev)

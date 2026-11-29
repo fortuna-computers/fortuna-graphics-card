@@ -373,6 +373,37 @@ static void test_visual_bell(void)
     CHECK(same_pixels(card.pixels, expected));
 }
 
+// Reverse video (DECSCNM), Neovim's visual bell: inverted pixels, not a
+// redraw of every cell.
+static void test_reverse_video(void)
+{
+    start_terminal();
+    uart_send("\033[31mred\033[m text");
+    static uint8_t before[FB_MAX_STRIDE * FB_MAX_HEIGHT];
+    memcpy(before, card.pixels, sizeof before);
+
+    uint64_t drawn = card.pixels_drawn;
+    uart_send("\033[?25l\033[?5h\033[?25h");    // what nvim sends
+    CHECK(card.pixels_drawn - drawn < 4 * CELL_W * CELL_H);   // the cursor, not 3094 cells
+    CHECK(fb_get_pixel(&card, 0, 0) == 15);
+    CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);
+    CHECK(count_in_cell(0, 0, 8 ^ 15) > 0);
+
+    // Text in the same chunk as the switch, and after: drawn inverted.
+    uart_send("!\033[?5h");
+    CHECK(count_in_cell(0, 8, 0) > 0 && count_in_cell(0, 8, 15) > 0);
+
+    // Split across chunks, and the bell's flash on top: all comes back.
+    uart_send("\a");               // flash: inverted twice = normal
+    CHECK(count_in_cell(0, 20, 0) == CELL_W * CELL_H);
+    uart_send("\033[?");
+    uart_send("5l");
+    CHECK(count_in_cell(0, 20, 15) == CELL_W * CELL_H);   // reverse off, flash still on
+    uart_send("\033[D\033[K");    // erase the "!" again
+    run_vsyncs(2 * BLINK_VSYNCS);   // the flash ends; same blink phase as before
+    CHECK(same_pixels(card.pixels, before));
+}
+
 static void test_audible_bell(void)
 {
     start_terminal();
@@ -785,36 +816,63 @@ static void test_setup_menu_box(void)
     press(KEY_DOWN);                        // UART speed picked
     CHECK(reference_match(&card, "terminal_setup"));
 
-    // Keys drive the menu, nothing goes out; UART text isn't drawn over it.
+    // Keys drive the menu, nothing goes out. UART text shows around the box
+    // (rows 9-23, columns 29-61), not over it.
     static uint8_t with_box[FB_MAX_STRIDE * FB_MAX_HEIGHT];
     memcpy(with_box, card.pixels, sizeof with_box);
     CHECK(strcmp(press(KEY_A), "") == 0);
-    uart_send("\033[17;1Hhidden");
+    uart_send("\033[17;40Hhidden");
     run_vsyncs(2 * BLINK_VSYNCS);           // no blinking over the box either
     CHECK(same_pixels(card.pixels, with_box));
+    uart_send("\033[30;1Hshown");
+    CHECK(count_in_cell(29, 0, 15) > 0);
 
-    // Esc closes: the screen comes back with the text that arrived meanwhile.
+    // Esc closes: the cells under the box come back, with the text that
+    // arrived meanwhile.
     CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
-    CHECK(count_in_cell(16, 0, 15) > 0);    // "h" of "hidden", row 17
+    CHECK(count_in_cell(16, 39, 15) > 0);   // "h" of "hidden"
     CHECK(strcmp(press(KEY_A), "a") == 0);  // keys go to the remote side again
 }
 
 // Colors, bold, italic and cursor show behind the box at once.
 static void test_setup_live_changes(void)
 {
+    enum { BOX_PIXELS = 33 * 15 * CELL_W * CELL_H, SCREEN_PIXELS = 640 * 480 };
     start_terminal();
     input_keyboard_connected(true);
-    uart_send("text");
+    uart_send("text \033[90mgray\033[m");
     open_setup();
-    change_item(ITEM_BACKGROUND, KEY_RIGHT, 4);   // black -> blue (ANSI 4)
+
+    // Background, a card color: black -> navy -> dark green -> blue. The
+    // cells under the box aren't drawn (it doesn't blink), the rest and the
+    // margins are.
+    for (int i = 0; i < ITEM_BACKGROUND; i++)
+        press(KEY_DOWN);
+    uint64_t before = card.pixels_drawn;
+    press(KEY_RIGHT);
+    CHECK(card.pixels_drawn - before <= SCREEN_PIXELS + BOX_PIXELS / 2);   // not screen + 2 boxes
+    press(KEY_RIGHT);
+    press(KEY_RIGHT);
     CHECK(count_in_cell(0, 10, 3) == CELL_W * CELL_H);   // card blue behind the box
     CHECK(fb_get_pixel(&card, 0, 0) == 3);                // the margins too
+
+    // Gray (ANSI 8): sky blue -> green.
     press(KEY_DOWN);
-    change_item(0, KEY_LEFT, 1);                          // light gray as: white -> yellow
-    CHECK(count_in_cell(0, 0, 14) > 0);                   // default text is light gray
-    CHECK(strcmp(press(KEY_ENTER), "") == 0);              // no resize, no size report
-    CHECK(terminal_settings()->bg == 4 && terminal_settings()->light_gray == 14);
+    CHECK(count_in_cell(0, 5, 5) > 0);
+    press(KEY_LEFT);
+    CHECK(count_in_cell(0, 5, 4) > 0 && count_in_cell(0, 5, 5) == 0);
+
+    // A setting that doesn't show (the bell) draws only the box.
+    for (int i = ITEM_LIGHT_GRAY; i != ITEM_BELL; i = (i + 10) % 11)
+        press(KEY_UP);
+    before = card.pixels_drawn;
+    press(KEY_RIGHT);
+    CHECK(card.pixels_drawn - before <= BOX_PIXELS);
+
+    CHECK(strcmp(press(KEY_ENTER), "") == 0);   // no resize, no size report
+    CHECK(terminal_settings()->bg == 3 && terminal_settings()->gray == 4);
     CHECK(count_in_cell(0, 10, 3) == CELL_W * CELL_H);
+    CHECK(count_in_cell(0, 0, 15) > 0);         // default text: white
 }
 
 // A new resolution or font size restarts the terminal: cleared screen, new
@@ -913,7 +971,7 @@ static void test_settings_checked(void)
     terminal_set_settings(&s);
     const TerminalSettings *now = terminal_settings();
     CHECK(now->font == 0 && now->resolution == FB_RES_640X480 && now->baud == 115200);
-    CHECK(now->fg == 7 && now->bold == TERMINAL_BOLD_BRIGHT);
+    CHECK(now->fg == 15 && now->bold == TERMINAL_BOLD_BRIGHT);
     CHECK(strcmp(uart_reply(), "") == 0);
 }
 
@@ -964,6 +1022,7 @@ int main(void)
     test_wide_characters();
     test_visual_bell();
     test_audible_bell();
+    test_reverse_video();
     test_cursor();
     test_blinking_text();
     test_keys();

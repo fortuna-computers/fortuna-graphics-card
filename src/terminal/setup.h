@@ -21,9 +21,13 @@ void setup_open(void);
 // A key press while the menu is open (releases are SETUP_KEPT).
 SetupResult setup_key(const InputEvent *ev, TerminalSettings *settings);
 
-// The box, centred on the framebuffer, in the font given. It fits on every
-// resolution with every built-in font (33x15 cells).
-void setup_draw(Framebuffer *fb, const Font *font, const TerminalSettings *settings);
+// The box's size in cells of the font it is drawn in: it fits on every
+// resolution with every built-in font (the smallest terminal is 40x15).
+enum { SETUP_COLS = 33, SETUP_ROWS = 15 };
+
+// The box with its top-left corner at pixel (x, y). The terminal puts it on
+// its cell grid, so the cells under it can be left alone while it is open.
+void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalSettings *settings);
 
 // Whether a value is one the menu offers (task 4 will check loaded settings
 // against it, terminal_set_settings does now).
