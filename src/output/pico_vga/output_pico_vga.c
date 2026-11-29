@@ -10,6 +10,13 @@
 // read address from next_line_address and restarts it. The end-of-line
 // interrupt sets next_line_address to the line after the one being sent.
 //
+// The interrupt counts lines; nothing in the hardware tells it which line is
+// on screen. If it misses lines (core 1 paused with interrupts off while
+// core 0 writes flash, e.g. saving the settings), the count falls behind the
+// screen and the picture shows shifted down. So at each frame's end it checks
+// that vsync really is in blanking, and if not core 1 restarts the pixel
+// output in step with vsync (output_frame).
+//
 // Mouse pointer: for each screen line the pointer crosses, the interrupt
 // copies the framebuffer row into one of two line buffers (one is being sent
 // while the other is prepared), draws the pointer on the copy and sends that
@@ -68,6 +75,7 @@ static int current_line;                // screen line DMA channel 0 is sending
 static const uint8_t *frame_pixels;     // buffer the frame being sent comes from
 static bool flip_at_vsync;              // the frame being sent comes from the other buffer
 static volatile uint32_t vsyncs;        // bumped as vertical blanking starts
+static volatile bool out_of_step;       // the line count no longer matches the screen
 static FbPointerFrame frame_pointer;    // the pointer as the frame being sent shows it
 static uint32_t line_buffers[2][FB_MAX_STRIDE / 4];   // rows with the pointer drawn on
 static int line_buffer;                 // the one prepared last
@@ -77,6 +85,8 @@ static volatile bool mode_pending;
 static FbResolution mode_resolution;
 static bool mode_double;
 static bool mode_ok;
+
+static bool in_vblank(void);
 
 // The row for a screen line, or a copy of it with the FPS overlay and the pointer drawn on (about
 // 2 us of work in the interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
@@ -111,6 +121,8 @@ static void __not_in_flash_func(dma_handler)(void)
     current_line++;
     if (current_line >= SCREEN_LINES) {
         current_line = 0;
+        if (!in_vblank())   // the last line ended but the screen is elsewhere: lines were missed
+            out_of_step = true;
         if (flip_at_vsync)
             fb_vsync(fb);
         vsyncs++;
@@ -151,6 +163,7 @@ static void start_dma(void)
     dma_channel_configure(rgb_chan_1, &c1, &dma_hw->ch[rgb_chan_0].read_addr, &next_line_address, 1, false);
 
     current_line = 0;
+    out_of_step = false;
     next_line_address = line_address(frame_pixels, 1);
 
     dma_hw->ints0 = 1u << rgb_chan_0;
@@ -175,7 +188,7 @@ static void stop_dma(void)
 }
 
 // True while the vsync state machine is in the front porch, sync pulse or back porch.
-static bool in_vblank(void)
+static bool __not_in_flash_func(in_vblank)(void)
 {
     uint pc = pio_sm_get_pc(pio0, VSYNC_SM);
     return pc >= vsync_offset + vsync_offset_blanking && pc <= vsync_offset + vsync_wrap;
@@ -267,6 +280,15 @@ static void switch_mode(void)
     mode_pending = false;
 }
 
+// The line count fell behind the screen (see the top of the file): restart the
+// pixels at the next vertical blanking, which starts the count at line 0 again.
+static void resync(void)
+{
+    stop_pixels();
+    start_pixels();
+    printf("output: video was out of step (lines missed), restarted\n");
+}
+
 // Bell: the buzzer circuit sounds while GP11 is high; it is driven low when
 // quiet. An alarm on the default pool (core 0's timer interrupt) ends the
 // beep.
@@ -353,6 +375,8 @@ bool output_frame(void)
     __wfi();
     if (mode_pending)
         switch_mode();
+    if (out_of_step)
+        resync();
     return true;
 }
 
