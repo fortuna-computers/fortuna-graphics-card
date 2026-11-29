@@ -11,9 +11,9 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 1.1 UART backend: 115200 8N1 default, configurable speeds (setup menu, `comm_uart_set_baud`), FTDI header
 - [x] 1.2 SPI peripheral, mode 3, clock up to the reported maximum
 - [x] 1.3 SPI receive queue (8 KB default, CMake parameter)
-- [ ] 1.4 Busy pin at about 75% queue fill
-- [ ] 1.5 Resync pin: discard partial command
-- [ ] 1.6 Interrupt pin while events are pending
+- [x] 1.4 Busy pin at about 75% queue fill
+- [x] 1.5 Resync pin: discard partial command
+- [x] 1.6 Interrupt pin while events are pending
 - [x] 1.7 Bytecode dispatcher for all opcodes
 - [x] 1.8 Asynchronous event stream with 0xFF idle bytes
 - [x] 1.9 Event queue (64 default, CMake parameter, oldest dropped)
@@ -43,7 +43,6 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 3.6 Test emulator: PNG and hex-text capture
 - [x] 3.7 WebAssembly output
 - [x] 3.8 Buzzer driving for the audible bell
-- [ ] ~~3.9 Support for 16:9 monitor~~ (moved to section 14)
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 
@@ -115,7 +114,8 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 
 - [x] 11.1 Host client library: command builders and event parser
 - [x] 11.2 Demo (0xF0)
-- [ ] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
+- [x] 11.3 WebAssembly page: UART field, SPI command dropdown, byte view
+- [ ] 11.4 WebAssembly page: build on the PC (Emscripten) and check by hand: Pins section (busy, interrupt, bytes waiting), half a command then Resync, settings kept across a reload, Bell button, echo
 
 ### 12. PC tools — [overview](overview.md#support-tools-pc)
 
