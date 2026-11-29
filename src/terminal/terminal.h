@@ -28,7 +28,8 @@ void terminal_stop(void);
 bool terminal_running(void);
 
 // Bytes from the remote computer (UART RX), in any chunks: escape sequences
-// may be split anywhere. Draws what changed before returning.
+// may be split anywhere. Draws what changed before returning, except the
+// cursor: it is off until the input pauses for a frame (terminal_poll).
 void terminal_receive(const uint8_t *data, size_t n);
 
 // A keyboard or mouse event from the input module. Key presses become bytes
@@ -48,7 +49,8 @@ void terminal_receive(const uint8_t *data, size_t n);
 void terminal_input(const InputEvent *ev);
 
 // Call every loop: repeats the key held (after 30 VSyncs, then every 2) and
-// blinks the cursor and blinking text every half second (30 VSyncs).
+// blinks the cursor and blinking text every half second (30 VSyncs), and
+// puts the cursor back once no input has arrived for 2 VSyncs.
 void terminal_poll(void);
 
 // Setup menu options (doc/modules/terminal.md). Ctrl+F12 opens the menu over

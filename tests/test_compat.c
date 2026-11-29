@@ -208,7 +208,8 @@ static bool remote_to_card(void)
 
 // Moves bytes both ways until the program has been quiet for QUIET_MS.
 // VSyncs don't advance (output_frame is never called), so the cursor's
-// blink phase stays where it was and the pictures are repeatable.
+// blink phase stays where it was and the pictures are repeatable; the cursor
+// itself waits for show_cursor.
 static void settle(void)
 {
     long start = now_ms(), last = start;
@@ -359,9 +360,20 @@ static void check_no_leaks(const char *step)
     }
 }
 
+// The cursor comes back once the input pauses (2 VSyncs); a whole blink
+// cycle (60 VSyncs) brings it back in the same blink phase.
+static void show_cursor(void)
+{
+    for (int i = 0; i < 60; i++) {
+        output_frame();
+        comm_poll();
+    }
+}
+
 static void check_step(const char *reference)
 {
     settle();
+    show_cursor();
     check_no_leaks(reference);
     CHECK(reference_match(&card, reference));
 }
