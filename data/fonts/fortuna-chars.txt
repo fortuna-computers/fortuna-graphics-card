@@ -1,0 +1,26 @@
+fortuna.png character layout: 32 cells per row, 12 rows (generated from fortuna.txt).
+Row label = code of the first cell (cells 0x00-0xFF: CP437 order; 0x100-0x17F: extra-chars.md).
+Blank cells: 0x00 NUL, 0x20 space, 0xFF no-break space.
+
+      0 1 2 3 4 5 6 7 8 9 A B C D E F 0 1 2 3 4 5 6 7 8 9 A B C D E F
+000     ☺ ☻ ♥ ♦ ♣ ♠ • ◘ ○ ◙ ♂ ♀ ♪ ♫ ☼ ► ◄ ↕ ‼ ¶ § ▬ ↨ ↑ ↓ → ← ∟ ↔ ▲ ▼
+020     ! " # $ % & ' ( ) * + , - . / 0 1 2 3 4 5 6 7 8 9 : ; < = > ?
+040   @ A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \ ] ^ _
+060   ` a b c d e f g h i j k l m n o p q r s t u v w x y z { | } ~ ⌂
+080   Ç ü é â ä à å ç ê ë è ï î ì Ä Å É ã õ ô ö ò û ù ÿ Ö Ü ¢ £ ¥ Ã Õ
+0A0   á í ó ú ñ Ñ ª º ¿ ⌐ ¬ ½ ¼ ¡ « » ░ ▒ ▓ │ ┤ ╡ ╢ ╖ ╕ ╣ ║ ╗ ╝ ╜ ╛ ┐
+0C0   └ ┴ ┬ ├ ─ ┼ ╞ ╟ ╚ ╔ ╩ ╦ ╠ ═ ╬ ╧ ╨ ╤ ╥ ╙ ╘ ╒ ╓ ╫ ╪ ┘ ┌ █ ▄ ▌ ▐ ▀
+0E0   α ß Γ π Σ σ µ τ Φ Θ Ω δ ∞ φ ε ∩ ≡ ± ≥ ≤ ⌠ ⌡ ÷ ≈ ° ∙ · √ ⁿ ² ■  
+100   © ® À Á Â Æ È Ê Ë Ì Í Î Ï Ò Ó Ô × Ø Ù Ú Û æ ø λ ‐ – — ‘ ’ “ ” …
+120   ‹ › ‾ € ↪ ↲ ↵ ⇡ ⇣ − ∴ ≠ ⎿ ⏎ ⏵ ⏸ ⏺ ␣ ━ ┃ ┆ ┏ ┓ ┗ ┛ ┡ ┣ ┩ ┫ ┳ ┻ ╇
+140   ╋ ╭ ╮ ╯ ╰ ╱ ╸ ╺ ▁ ▂ ▃ ▅ ▆ ▇ ▉ ▊ ▋ ▍ ▎ ▏ ▔ ▕ ▖ ▗ ▘ ▙ ▚ ▛ ▜ ▝ ▞ ▟
+160   □ ▪ ▶ ▸ ▾ ◆ ◍ ● ◦ ◯ ★ ☐ ☒ ⚠ ✓ ✔ ✗ ✘ ✢ ✳ ✶ ✻ ✽ ❯ ➜ 1 2 3 4 5 6 7
+
+Row 160, digits 1-7 = Powerline private-use glyphs:
+  1  0x179  U+E0A0  branch
+  2  0x17A  U+E0B0  right-pointing solid triangle
+  3  0x17B  U+E0B1  right-pointing thin angle
+  4  0x17C  U+E0B2  left-pointing solid triangle
+  5  0x17D  U+E0B3  left-pointing thin angle
+  6  0x17E  U+E0B4  right half circle
+  7  0x17F  U+E0B6  left half circle
