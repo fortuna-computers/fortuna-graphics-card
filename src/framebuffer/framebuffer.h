@@ -73,6 +73,7 @@ typedef struct Framebuffer {
     atomic_bool swap_pending;
     FbPointer pointer;    // centred by fb_init / fb_set_mode; flags kept
     FbFps fps;            // kept by fb_init / fb_set_mode
+    atomic_bool edge_frame;   // corner_dots.h; kept by fb_init / fb_set_mode
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.

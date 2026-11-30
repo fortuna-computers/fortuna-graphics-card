@@ -42,6 +42,7 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 3.7 WebAssembly output
 - [x] 3.8 Buzzer driving for the audible bell
 - [x] 3.9 Corner dots for the monitor's AUTO adjustment: dark green on each corner pixel that would be black
+- [x] 3.10 Edge frame for monitors that miss the corner dots: white on the four screen edges while the setup menu's "Monitor AUTO" item is picked
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 

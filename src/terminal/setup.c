@@ -143,6 +143,25 @@ FIELD(get_layout, set_layout, layout, uint8_t)
 FIELD(get_inset_rows, set_inset_rows, inset_rows, uint8_t)
 FIELD(get_inset_cols, set_inset_cols, inset_cols, uint8_t)
 
+// Monitor AUTO: no setting; while it is picked the screen shows the edge
+// frame (framebuffer corner_dots.h) for the monitor's AUTO button.
+static int get_none(const TerminalSettings *s)
+{
+    (void)s;
+    return 0;
+}
+
+static void set_none(TerminalSettings *s, int i)
+{
+    (void)s, (void)i;
+}
+
+static const char *auto_name(int i, char *buf, size_t size)
+{
+    (void)i, (void)buf, (void)size;
+    return "press AUTO";
+}
+
 static int get_baud(const TerminalSettings *s)
 {
     return baud_index(s->baud);
@@ -168,9 +187,13 @@ static const Item items[] = {
     { "Gray as", 16, get_gray, set_gray, card_name },
     { "Inset rows", TERMINAL_INSET_ROWS_MAX + 1, get_inset_rows, set_inset_rows, number_name },
     { "Inset columns", TERMINAL_INSET_COLS_MAX + 1, get_inset_cols, set_inset_cols, number_name },
+    { "Monitor AUTO", 1, get_none, set_none, auto_name },
 };
 
-enum { ITEM_COUNT = sizeof items / sizeof items[0] };
+enum {
+    ITEM_COUNT = sizeof items / sizeof items[0],
+    MONITOR_AUTO_ITEM = ITEM_COUNT - 1,
+};
 
 static int picked;
 static int top;   // the first item shown
@@ -179,6 +202,11 @@ void setup_open(void)
 {
     picked = 0;
     top = 0;
+}
+
+bool setup_edge_frame_wanted(void)
+{
+    return picked == MONITOR_AUTO_ITEM;
 }
 
 // Picks another item, scrolling the list so it shows.

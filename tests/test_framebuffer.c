@@ -189,6 +189,48 @@ static void test_corner_dots(void)
     fb_free(&fb);
 }
 
+// The edge frame: every pixel on the four edges white, whatever its color;
+// the corner dots give way to it. Off again, the dots are back.
+static void test_edge_frame(void)
+{
+    for (int width = 4; width <= 5; width++) {
+        Framebuffer fb = { 0 }, screen;
+        CHECK(fb_init(&fb, width, 4));
+        fb_set_pixel(&fb, 1, 1, 7);
+        fb_set_pixel(&fb, 0, 2, 8);
+        uint8_t before[3 * 4];
+        memcpy(before, fb.pixels, (size_t)fb.stride * 4);
+        CHECK(!fb_edge_frame_shown(&fb));   // off at start
+        fb_edge_frame_show(&fb, true);
+        for (int y = 0; y < 4; y++)
+            CHECK(fb_corner_dots_on_row(&fb, y));
+        with_dots(&fb, &screen);
+        CHECK_ROW(&screen, 0, width == 4 ? "ffff" : "fffff");
+        CHECK_ROW(&screen, 1, width == 4 ? "f70f" : "f700f");
+        CHECK_ROW(&screen, 2, width == 4 ? "f00f" : "f000f");
+        CHECK_ROW(&screen, 3, width == 4 ? "ffff" : "fffff");
+        CHECK(memcmp(fb.pixels, before, (size_t)fb.stride * 4) == 0);   // never touched
+        fb_free(&screen);
+
+        fb_edge_frame_show(&fb, false);
+        CHECK(!fb_corner_dots_on_row(&fb, 1));
+        with_dots(&fb, &screen);
+        CHECK_ROW(&screen, 0, width == 4 ? "2002" : "20002");
+        CHECK_ROW(&screen, 2, width == 4 ? "8000" : "80000");
+        fb_free(&screen);
+        fb_free(&fb);
+    }
+
+    // It survives a mode switch, like the FPS overlay.
+    Framebuffer fb = { 0 };
+    CHECK(fb_init(&fb, 2, 2));
+    fb_edge_frame_show(&fb, true);
+    fb_free(&fb);
+    CHECK(fb_init(&fb, 3, 3));
+    CHECK(fb_edge_frame_shown(&fb));
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_hline_alignment();
@@ -202,5 +244,6 @@ int main(void)
     test_hline_reference();
     test_to_rgb();
     test_corner_dots();
+    test_edge_frame();
     return check_exit_code();
 }

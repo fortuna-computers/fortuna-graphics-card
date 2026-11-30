@@ -21,6 +21,11 @@ void setup_open(void);
 // A key press while the menu is open (releases are SETUP_KEPT).
 SetupResult setup_key(const InputEvent *ev, TerminalSettings *settings);
 
+// Whether the picked item is "Monitor AUTO": the terminal shows the edge
+// frame (framebuffer corner_dots.h) while it is, so the monitor's AUTO
+// button finds the picture's edges.
+bool setup_edge_frame_wanted(void);
+
 // The box's size in cells of the font it is drawn in: it fits on every
 // resolution with every built-in font (the smallest screen is 40x15 cells;
 // the terminal centres it on the screen, insets or not). It shows 12 items

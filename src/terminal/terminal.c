@@ -16,6 +16,7 @@
 #include "setup.h"
 #include "comm/comm.h"
 #include "config/config.h"
+#include "framebuffer/corner_dots.h"
 #include "output/output.h"
 
 #include <vterm.h>
@@ -854,6 +855,7 @@ static void draw_menu(void)
 {
     setup_draw(term.fb, term.font, term.x0 + term.menu_col * term.font->width,
                term.y0 + term.menu_row * term.font->height, &term.menu_settings);
+    fb_edge_frame_show(term.fb, setup_edge_frame_wanted());
 }
 
 static void open_menu(void)
@@ -892,6 +894,7 @@ static void close_menu(void)
     VTerm *before = term.vt;
     int rows = term.rows, cols = term.cols;
     term.menu_open = false;
+    fb_edge_frame_show(term.fb, false);
     TerminalSettings chosen = term.menu_settings;
     terminal_set_settings(&chosen);   // a new size restarts the terminal, new insets redraw it
     config_save(&settings);           // what took effect; written only if changed

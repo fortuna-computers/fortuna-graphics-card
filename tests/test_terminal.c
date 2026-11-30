@@ -8,6 +8,7 @@
 #include "comm_test.h"
 #include "fonts/fonts.h"
 #include "fortuna_client.h"
+#include "framebuffer/corner_dots.h"
 #include "framebuffer/pointer.h"
 #include "input/input.h"
 #include "input/input_core.h"
@@ -987,7 +988,7 @@ static void test_highlight_goes_when_text_changes(void)
 enum {
     ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_KEYBOARD, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
     ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY, ITEM_INSET_ROWS, ITEM_INSET_COLS,
-    ITEM_COUNT
+    ITEM_MONITOR_AUTO, ITEM_COUNT
 };
 
 static const char *open_setup(void)
@@ -1232,6 +1233,31 @@ static void test_setup_keyboard_layout(void)
     CHECK(strcmp(press(ABNT2_C_CEDILLA), ";") == 0);   // back to US
 }
 
+// "Monitor AUTO" shows the edge frame only while it is picked; it changes
+// no setting.
+static void test_setup_monitor_auto(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    open_setup();
+    CHECK(!fb_edge_frame_shown(&card));
+    TerminalSettings before = *terminal_settings();
+    change_item(ITEM_MONITOR_AUTO, KEY_RIGHT, 1);
+    CHECK(fb_edge_frame_shown(&card));
+    press(KEY_LEFT);
+    CHECK(fb_edge_frame_shown(&card));
+    press(KEY_UP);
+    CHECK(!fb_edge_frame_shown(&card));
+    press(KEY_DOWN);
+    CHECK(fb_edge_frame_shown(&card));
+    press(KEY_DOWN);                         // wraps to the first item
+    CHECK(!fb_edge_frame_shown(&card));
+    press(KEY_UP);
+    CHECK(strcmp(press(KEY_ESCAPE), "") == 0);
+    CHECK(!fb_edge_frame_shown(&card));      // closing takes it away
+    CHECK(memcmp(terminal_settings(), &before, sizeof before) == 0);
+}
+
 // Settings from outside the menu (saved ones included) are checked.
 static void test_settings_checked(void)
 {
@@ -1375,6 +1401,7 @@ int main(void)
     test_setup_uart_speed();
     test_setup_cursor_and_bell();
     test_setup_keyboard_layout();
+    test_setup_monitor_auto();
     test_settings_checked();
     fb_free(&card);
     return check_exit_code();
