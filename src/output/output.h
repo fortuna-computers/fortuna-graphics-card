@@ -13,9 +13,27 @@
 
 #include <stdint.h>
 
-// Resolutions this output can show: bit r set = FbResolution r (the same
-// bits as the info query's resolution capabilities). Fixed per platform;
-// callable any time, even before output_start.
+// Shape of the monitor; same numbers as command 0x02. On 4:3 the signal is
+// 640x480@60; on 16:9 it is 848x480@60, where the 4:3 resolutions show
+// pillarboxed (104 black pixels on each side).
+typedef enum {
+    OUTPUT_ASPECT_4_3 = 0,
+    OUTPUT_ASPECT_16_9 = 1,
+} OutputAspect;
+
+// The monitor shape; 4:3 until set. Any core, any time.
+OutputAspect output_aspect(void);
+
+// Core 0 (or before output_start): sets the monitor shape. The signal
+// changes between two frames (blocks until done); the framebuffer is left
+// alone. Returns false, after logging why, when 4:3 is asked while a 16:9
+// resolution is shown.
+bool output_set_aspect(OutputAspect aspect);
+
+// Resolutions this output can show at the current aspect: bit r set =
+// FbResolution r (the same bits as the info query's resolution
+// capabilities): 0-2 on 4:3, 0-5 on 16:9. Callable any time, even before
+// output_start.
 uint8_t output_resolutions(void);
 
 // Starts showing fb at its current mode; fb must outlive the output. Call it

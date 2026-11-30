@@ -113,7 +113,7 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
     gfx_text_center(fb, 166, gfx_fortuna(), C_SKY,
                     "github.com/fortuna-computers/fortuna-graphics-card");
     gfx_text_center(fb, 202, ibm, C_CYAN,
-                    "640x480 · 640x240 · 320x240   │   16 colors   │   "
+                    "640x480 · 848x480 (16:9) · 320x240  │  16 colors  │  "
                     "USB keyboard & mouse");
     gfx_text_center(fb, 222, ibm, C_SKY,
                     "SPI/UART · shapes · fonts · images · double buffering");

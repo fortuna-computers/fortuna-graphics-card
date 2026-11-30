@@ -1,0 +1,76 @@
+; Pixels, one program per signal (PIO0 holds one at a time): two framebuffer
+; pixels per FIFO word (the DMA writes one byte), each pixel the same number
+; of cycles; the clock divider sets how wide a pixel is on screen
+; (output_pico_vga.c). Autopull would save the PULL, but it costs a stall
+; cycle per byte (measured), so the pull is explicit and the delays even out
+; the two pixels: the first lasts its OUT, the second its OUT, JMP and PULL.
+;
+; Loaded by the C code before start (PIO0 has no room for setup code):
+; Y = pixel pairs per line - 1, ISR = left margin in cycles (the pillar bar
+; on a 16:9 signal; 0 = none).
+
+; 640x480 signal, 8 system clocks per screen pixel: 4 cycles per pixel at divider 2 (4 for
+; 320x240).
+.program rgb_4_3
+.wrap_target
+    set pins, 0                 ; black in blanking (and in the right bar)
+    mov x, isr
+    wait 1 irq 1                ; vsync: an active line starts
+margin:
+    jmp x-- margin              ; left bar
+    mov x, y
+pair:
+    pull block
+    out pins, 4     [3]         ; first pixel, 4 cycles
+    out pins, 4     [1]         ; second pixel, 4 cycles with the jmp and pull
+    jmp x-- pair
+.wrap
+
+; 848x480 signal, 6 system clocks per screen pixel: 3 cycles per pixel at divider 2 (4 for
+; 424x240 and pillarboxed 320x240).
+.program rgb_16_9
+.wrap_target
+    set pins, 0
+    mov x, isr
+    wait 1 irq 1
+margin:
+    jmp x-- margin
+    mov x, y
+pair:
+    pull block
+    out pins, 4     [2]         ; first pixel, 3 cycles
+    out pins, 4                 ; second pixel, 3 cycles with the jmp and pull
+    jmp x-- pair
+.wrap
+
+% c-sdk {
+// c: the program's default config (rgb_4_3_program_get_default_config or the 16:9 one).
+static inline void rgb_program_init(PIO pio, uint sm, uint offset, pio_sm_config c, uint pin,
+                                    uint32_t clkdiv) {
+    // The 4 color pins: SET for black, OUT for the pixels.
+    sm_config_set_set_pins(&c, pin, 4);
+    sm_config_set_out_pins(&c, pin, 4);
+
+    // Shift left: the DMA writes one byte, which the bus replicates over all 32 bits, so OUT
+    // takes bits 31..28 (the byte's high nibble) first. That matches the framebuffer format,
+    // where the first pixel of each byte is in the high nibble.
+    sm_config_set_out_shift(&c, false, false, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);   // 8 bytes of slack for the DMA
+
+    sm_config_set_clkdiv_int_frac8(&c, clkdiv, 0);
+
+    // 12 mA drive (default is 4 mA): the colour resistors draw up to ~10 mA per pin, and at 4 mA
+    // the pin's own resistance would lower the colour levels and make them drift.
+    // Fast slew (default is slow): a pixel lasts only 30-40 ns, and slow edges smear the colour
+    // changes, so vertical edges and text look soft on LCD monitors.
+    for (uint i = 0; i < 4; ++i) {
+        pio_gpio_init(pio, pin + i);
+        gpio_set_drive_strength(pin + i, GPIO_DRIVE_STRENGTH_12MA);
+        gpio_set_slew_rate(pin + i, GPIO_SLEW_RATE_FAST);
+    }
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 4, true);
+
+    // Configures and jumps to the start; started by the C code in step with vsync.
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}

@@ -1,10 +1,13 @@
 // Output for the test emulator: headless, nothing is shown; the test captures
 // what the screen would show (the shown buffer with the FPS overlay and the mouse pointer on top)
 // with output_test_save_png / output_test_save_hex.
+// The capture is the framebuffer alone: pillar bars (16:9 monitor) are not in it.
 // Single-threaded, so a mode switch happens at once, and each output_frame
 // call is one VSync. The bell only counts its calls.
 #include "output/output.h"
 #include "output_test.h"
+
+#include "output/aspect.h"
 
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/box_overlay.h"
@@ -20,10 +23,24 @@
 static Framebuffer *shown;
 static uint32_t vsyncs;
 static int bells;
+static OutputAspect aspect = OUTPUT_ASPECT_4_3;
+
+OutputAspect output_aspect(void)
+{
+    return aspect;
+}
+
+bool output_set_aspect(OutputAspect new_aspect)
+{
+    if (!output_aspect_allowed(new_aspect, shown))
+        return false;
+    aspect = new_aspect;
+    return true;
+}
 
 uint8_t output_resolutions(void)
 {
-    return (1u << FB_RES_COUNT) - 1;   // all of them
+    return output_aspect_resolutions(aspect);
 }
 
 bool output_start(Framebuffer *fb)
@@ -55,6 +72,7 @@ bool output_frame(void)
 void output_stop(void)
 {
     shown = nullptr;
+    aspect = OUTPUT_ASPECT_4_3;   // the next test starts like a fresh card
 }
 
 void output_bell(void)

@@ -257,9 +257,10 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 const ApiFunc api_ev_info = {
     "Info answer", 0, "event type 3",
     "FcInfo info;   // ev.info: version, mode, memory, resolutions, devices, SPI clock",
-    { "The answer to fc_info, 20 bytes. Resolutions: bit 0 640x480,",
-      "1 640x240, 2 320x240, single buffer then double. Devices: bit 0",
-      "keyboard, 1 mouse, 2-4 output (0 VGA, 1 DVI, 2 emulator)." },
+    { "The answer to fc_info, 20 bytes. Resolutions: bit n = resolution n",
+      "of fc_mode_switch (3-5 only on a 16:9 monitor), single buffer then",
+      "double. Devices: bit 0 keyboard, 1 mouse, 2-4 output (0 VGA, 1 DVI,",
+      "2 emulator)." },
     { { "memory", "total, available, largest free block (bytes)" },
       { "max_spi_clock", "fastest SPI clock the card keeps up with, kHz" } },
     info_example, true, true,

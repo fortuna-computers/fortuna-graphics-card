@@ -1,11 +1,15 @@
 // Output for the WebAssembly build: converts the framebuffer on screen to
 // RGBA, with the mouse pointer on top, and hands it to the page, which draws it on <canvas id="screen">
-// (stretched to 4:3 by the page's CSS, so 640x240 looks like the VGA).
+// (stretched by the page's CSS to the monitor's shape, 4:3 or 16:9, so 640x240 looks like
+// the VGA). On a 16:9 monitor a 4:3 resolution gets black bars on the canvas, left and
+// right; the page takes them off the mouse position (Module.screenPad).
 // The browser drives the frame rate (requestAnimationFrame): each frame is
 // one VSync, and output_frame does not wait. Single-threaded, so a mode
 // switch happens at once. The bell is a WebAudio square wave; browsers only
 // play sound after the user has interacted with the page.
 #include "output/output.h"
+
+#include "output/aspect.h"
 
 #include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
@@ -14,12 +18,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-EM_JS(void, js_present, (const uint8_t *rgba, int width, int height), {
+// pad: black columns on each side (pillar bars), in framebuffer pixels.
+EM_JS(void, js_present, (const uint8_t *rgba, int width, int height, int pad, bool wide), {
     const canvas = document.getElementById("screen");
-    canvas.width = width;
-    canvas.height = height;
+    if (canvas.width !== width + 2 * pad || canvas.height !== height) {
+        canvas.width = width + 2 * pad;   // also clears it to transparent black
+        canvas.height = height;
+    }
+    canvas.style.aspectRatio = wide ? "16 / 9" : "4 / 3";
+    Module.screenPad = pad;
     const pixels = new Uint8ClampedArray(HEAPU8.buffer, rgba, width * height * 4);
-    canvas.getContext("2d").putImageData(new ImageData(pixels, width, height), 0, 0);
+    canvas.getContext("2d").putImageData(new ImageData(pixels, width, height), pad, 0);
 })
 
 // Restarts the beep if one is playing. The AudioContext is made on first use.
@@ -45,17 +54,31 @@ enum { BELL_HZ = 880, BELL_MS = 100 };
 static Framebuffer *shown;
 static uint8_t *rgba;   // sized for the largest mode
 static uint32_t vsyncs;
+static OutputAspect aspect = OUTPUT_ASPECT_4_3;
+
+OutputAspect output_aspect(void)
+{
+    return aspect;
+}
+
+bool output_set_aspect(OutputAspect new_aspect)
+{
+    if (!output_aspect_allowed(new_aspect, shown))
+        return false;
+    aspect = new_aspect;
+    return true;
+}
 
 uint8_t output_resolutions(void)
 {
-    return (1u << FB_RES_COUNT) - 1;   // all of them, like the Pico 2
+    return output_aspect_resolutions(aspect);
 }
 
 bool output_start(Framebuffer *fb)
 {
     shown = fb;
     vsyncs = 0;
-    rgba = malloc(640 * 480 * 4);
+    rgba = malloc(FB_MAX_WIDTH * FB_MAX_HEIGHT * 4);
     if (rgba == nullptr) {
         fprintf(stderr, "output: out of memory for the RGBA buffer\n");
         return false;
@@ -79,7 +102,9 @@ bool output_frame(void)
     fb_vsync(shown);
     fb_fps_vsync(shown);
     fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
-    js_present(rgba, shown->width, shown->height);
+    bool pillar = aspect == OUTPUT_ASPECT_16_9 && !output_resolution_is_wide(shown->resolution);
+    int pad = pillar ? shown->width * OUTPUT_PILLAR / OUTPUT_SCREEN_WIDTH_4_3 : 0;
+    js_present(rgba, shown->width, shown->height, pad, aspect == OUTPUT_ASPECT_16_9);
     return true;
 }
 

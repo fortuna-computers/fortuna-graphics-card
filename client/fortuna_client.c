@@ -47,6 +47,11 @@ int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolutio
     return put_bytes(buf, max, (const uint8_t[]){ 0x01, (uint8_t)(mode << 4 | (resolution & 0x0F)) }, 2);
 }
 
+int fc_aspect_ratio(uint8_t *buf, size_t max, FcAspect aspect)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x02, (uint8_t)aspect }, 2);
+}
+
 static uint8_t *put_u32(uint8_t *p, uint32_t v)
 {
     p = put_u16(p, (uint16_t)v);

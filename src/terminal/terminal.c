@@ -17,6 +17,7 @@
 #include "comm/comm.h"
 #include "config/config.h"
 #include "framebuffer/corner_dots.h"
+#include "output/aspect.h"
 #include "output/output.h"
 
 #include <vterm.h>
@@ -106,6 +107,7 @@ const TerminalSettings terminal_default_settings = {
     .layout = 0,
     .inset_rows = 0,
     .inset_cols = 0,
+    .aspect = OUTPUT_ASPECT_4_3,
 };
 
 static Terminal term;
@@ -516,6 +518,13 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
         fprintf(stderr, "terminal: cannot start: no framebuffer, output or font %u\n", settings.font);
         return false;
     }
+    if (!(output_resolutions() & 1u << settings.resolution)) {
+        // A 16:9 resolution saved, but the host set the monitor to 4:3 (0x02).
+        FbResolution narrow = output_narrow_resolution(settings.resolution);
+        fprintf(stderr, "terminal: resolution %d needs a 16:9 monitor, using %d\n",
+                (int)settings.resolution, (int)narrow);
+        settings.resolution = narrow;
+    }
     if (!output_set_mode(settings.resolution, false)) {
         fprintf(stderr, "terminal: cannot start: resolution %d refused\n", (int)settings.resolution);
         return false;
@@ -762,8 +771,9 @@ static TerminalSettings checked(const TerminalSettings *in)
         s.field = d->field;                                                             \
     }
     CHECK_FIELD(setup_font_ok(s.font), font)
+    CHECK_FIELD(s.aspect == OUTPUT_ASPECT_4_3 || s.aspect == OUTPUT_ASPECT_16_9, aspect)
     CHECK_FIELD(s.resolution >= 0 && s.resolution < FB_RES_COUNT
-                && output_resolutions() & (1u << s.resolution), resolution)
+                && output_aspect_resolutions(s.aspect) & (1u << s.resolution), resolution)
     CHECK_FIELD(setup_baud_ok(s.baud), baud)
     CHECK_FIELD(s.cursor <= TERMINAL_CURSOR_BAR, cursor)
     CHECK_FIELD(s.bold <= TERMINAL_BOLD_SHIFT_DOWN, bold)
@@ -811,9 +821,24 @@ static void use_in_place(const TerminalSettings *s)
         show_cursor();
 }
 
+static void apply_settings(TerminalSettings s);
+
+// The monitor shape is the output's, for the whole card. 16:9 goes first,
+// since the new resolution may need it; 4:3 last, once the screen shows a
+// 4:3 resolution (checked() pairs it with one). A refusal is logged by the
+// output.
 void terminal_set_settings(const TerminalSettings *in)
 {
     TerminalSettings s = checked(in);
+    if (s.aspect == OUTPUT_ASPECT_16_9 && output_aspect() != s.aspect)
+        output_set_aspect(s.aspect);
+    apply_settings(s);
+    if (s.aspect == OUTPUT_ASPECT_4_3 && output_aspect() != s.aspect)
+        output_set_aspect(s.aspect);
+}
+
+static void apply_settings(TerminalSettings s)
+{
     TerminalSettings old = settings;
     input_set_layout(layouts[s.layout]);
     if (s.baud != old.baud && !comm_uart_set_baud(s.baud)) {
@@ -867,6 +892,7 @@ static void open_menu(void)
     term.card_buttons = 0;
     term.menu_open = true;
     term.menu_settings = settings;
+    term.menu_settings.aspect = output_aspect();   // the host may have changed it (0x02)
     // Centred on the screen's cells, insets or not: it may cover the insets.
     int screen_rows = term.fb->height / term.font->height;
     int screen_cols = term.fb->width / term.font->width;
@@ -876,13 +902,15 @@ static void open_menu(void)
     draw_menu();
 }
 
-// Font, resolution, insets and UART speed wait for the menu to close (they
-// resize the terminal or cut the line); the rest shows behind the box at once.
+// Font, resolution, aspect ratio, insets and UART speed wait for the menu to
+// close (they resize the terminal, change the signal or cut the line); the
+// rest shows behind the box at once.
 static void menu_changed(void)
 {
     TerminalSettings live = term.menu_settings;
     live.font = settings.font;
     live.resolution = settings.resolution;
+    live.aspect = settings.aspect;
     live.inset_rows = settings.inset_rows;
     live.inset_cols = settings.inset_cols;
     live.baud = settings.baud;

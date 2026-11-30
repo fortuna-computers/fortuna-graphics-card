@@ -26,13 +26,16 @@
 #endif
 
 // Largest framebuffer: fb_init and every mode fit in it.
-enum { FB_MAX_WIDTH = 640, FB_MAX_HEIGHT = 480, FB_MAX_STRIDE = FB_MAX_WIDTH / 2 };
+enum { FB_MAX_WIDTH = 848, FB_MAX_HEIGHT = 480, FB_MAX_STRIDE = FB_MAX_WIDTH / 2 };
 
 // Same numbers as the resolution bits of the protocol's mode switch (0x01).
 typedef enum {
     FB_RES_640X480 = 0,
     FB_RES_640X240 = 1,
     FB_RES_320X240 = 2,
+    FB_RES_848X480 = 3,   // 3-5: 16:9, only on a 16:9 monitor (output_aspect)
+    FB_RES_848X240 = 4,
+    FB_RES_424X240 = 5,
     FB_RES_COUNT,
     FB_RES_CUSTOM = -1,   // an fb_init size
 } FbResolution;
@@ -93,7 +96,7 @@ typedef struct Framebuffer {
 } Framebuffer;
 
 // Allocates a cleared (color 0) single-buffer framebuffer of any size up to
-// 640x480. Returns false on bad size or out of memory, leaving fb empty.
+// FB_MAX_WIDTH x FB_MAX_HEIGHT. Returns false on bad size or out of memory, leaving fb empty.
 // fb must not hold buffers (fb_free first).
 bool fb_init(Framebuffer *fb, int width, int height);
 

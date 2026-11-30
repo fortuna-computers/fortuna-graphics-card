@@ -165,13 +165,13 @@ static void test_keyboard_navigation(void)
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
     run_frames(2);
-    CHECK(shown_matches("demo_api_28"));   // the connector
+    CHECK(shown_matches("demo_api_29"));   // the connector
     key(KEY_ESCAPE);      // back to the index, on that entry
     run_frames(2);
     CHECK(shown_matches("demo_api_index_last"));
     key(KEY_UP);          // and up from it: fc_demo's page, shared with fc_echo
     key(KEY_ENTER);
-    CHECK(shown_matches("demo_api_21"));
+    CHECK(shown_matches("demo_api_22"));
     key(KEY_ESCAPE);
     key(KEY_ESCAPE);      // the index, then the menu
     run_frames(2);
@@ -198,7 +198,7 @@ static void test_mouse_navigation(void)
     input_mouse_report(-230, -244, 0, 0);
     click();
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_06"));
+    CHECK(shown_matches("demo_api_07"));
 
     // The middle of the footer goes back to the index, Esc to the menu.
     input_mouse_report(80, 324, 0, 0);

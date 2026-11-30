@@ -50,7 +50,7 @@ target_include_directories(fortuna SYSTEM PRIVATE
     ${PICO_SDK_PATH}/src/rp2_common/pico_atomic/include
     ${PICO_SDK_PATH}/lib/tinyusb/src)
 
-foreach (program hsync vsync rgb640 rgb320)
+foreach (program hsync vsync rgb)
     pico_generate_pio_header(fortuna ${FORTUNA_SRC}/output/pico_vga/${program}.pio)
 endforeach ()
 
@@ -63,5 +63,13 @@ pico_enable_stdio_rtt(fortuna 1)
 # malloc returns NULL when out of memory instead of panicking: callers check
 # it, and sysinfo probes the largest free block with failing mallocs.
 target_compile_definitions(fortuna PRIVATE PICO_MALLOC_PANIC=0)
+
+# 201.6 MHz (150 by default): a whole multiple of both VGA pixel clocks, 25.2 MHz
+# (640x480) and 33.6 MHz (848x480), so every PIO divider is an integer
+# (output_pico_vga.c). PLL: 12 MHz x 84 = 1008 MHz VCO, / 5 / 1. The SDK
+# raises the core voltage to 1.15 V for it.
+target_compile_definitions(fortuna PRIVATE
+    SYS_CLK_HZ=201600000 PLL_SYS_VCO_FREQ_HZ=1008000000 PLL_SYS_POSTDIV1=5 PLL_SYS_POSTDIV2=1
+    SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST=1 SYS_CLK_VREG_VOLTAGE_MIN=VREG_VOLTAGE_1_15)
 
 pico_add_extra_outputs(fortuna)   # .uf2, .bin, .map

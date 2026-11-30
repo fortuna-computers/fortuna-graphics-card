@@ -154,6 +154,12 @@ static void print_resolutions(const char *label, uint8_t bits)
         printf(" 640x240");
     if (bits & FC_RES_320X240)
         printf(" 320x240");
+    if (bits & FC_RES_848X480)
+        printf(" 848x480");
+    if (bits & FC_RES_848X240)
+        printf(" 848x240");
+    if (bits & FC_RES_424X240)
+        printf(" 424x240");
     printf("\n");
 }
 
@@ -384,7 +390,7 @@ static int mode_frame(uint8_t *buf, size_t max, int16_t w, int16_t h)
 }
 
 // The lower resolutions (mode switch 0x01), each held for a moment. The
-// screen is 640x480 in every mode, so the frame must fill it exactly.
+// screen is the same in every mode, so the frame must fill it exactly.
 static bool step_modes(const Link *link)
 {
     static const struct {
@@ -406,6 +412,75 @@ static bool step_modes(const Link *link)
         pause_seconds(MODE_SHOW_SECONDS);
     }
     return true;
+}
+
+static bool read_info(const Link *link, FcInfo *info)
+{
+    uint8_t cmd[8];
+    int len = fc_info(cmd, sizeof cmd);
+    FcEvent ev;
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+        return false;
+    *info = ev.info;
+    return true;
+}
+
+// Monitor aspect ratio (0x02), read back with the info query: 16:9 offers
+// the 16:9 resolutions, 4:3 doesn't.
+static bool set_aspect(const Link *link, FcAspect aspect)
+{
+    uint8_t cmd[4];
+    int len = fc_aspect_ratio(cmd, sizeof cmd, aspect);
+    print_bytes("send:", cmd, (size_t)len);
+    FcInfo info;
+    if (!send_commands(link, cmd, (size_t)len) || !read_info(link, &info))
+        return false;
+    bool wide = (info.resolutions_single & FC_RES_848X480) != 0;
+    if (wide != (aspect == FC_ASPECT_16_9)) {
+        fprintf(stderr, "the card rejected the aspect ratio (16:9 resolutions %s)\n",
+                wide ? "still offered" : "not offered");
+        return false;
+    }
+    return true;
+}
+
+// 16:9 monitors (0x02, tasks 14.3 and 14.4): the 16:9 resolutions on an
+// 848x480 signal, then 640x480 pillarboxed on it (black bars left and
+// right). The card goes back to the aspect ratio it had, so a 16:9 monitor
+// stays 16:9. On a 4:3 monitor the 16:9 frames look squeezed.
+static bool step_wide(const Link *link)
+{
+    FcInfo info;
+    if (!read_info(link, &info))
+        return false;
+    bool was_wide = (info.resolutions_single & FC_RES_848X480) != 0;
+    printf("\n== aspect ratio (0x02): 16:9 (the card was %s)\n", was_wide ? "16:9" : "4:3");
+    if (!set_aspect(link, FC_ASPECT_16_9))
+        return false;
+    static const struct {
+        FcResolution resolution;
+        int16_t width, height;
+        const char *name;
+    } modes[] = {
+        { FC_RESOLUTION_848X480, 848, 480, "848x480" },
+        { FC_RESOLUTION_848X240, 848, 240, "848x240" },
+        { FC_RESOLUTION_424X240, 424, 240, "424x240" },
+        { FC_RESOLUTION_640X480, 640, 480, "640x480, pillarboxed" },
+    };
+    for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+        printf("\n== mode switch (0x01): %s, single buffer\n", modes[i].name);
+        if (!switch_mode(link, FC_MODE_SINGLE, modes[i].resolution))
+            return false;
+        uint8_t cmd[512];
+        int len = mode_frame(cmd, sizeof cmd, modes[i].width, modes[i].height);
+        if (len < 0 || !send_commands(link, cmd, (size_t)len))
+            return false;
+        pause_seconds(MODE_SHOW_SECONDS);
+    }
+    if (was_wide)
+        return true;
+    printf("\n== aspect ratio (0x02): back to 4:3\n");
+    return set_aspect(link, FC_ASPECT_4_3);
 }
 
 // Scroll (0x2E) live: the picture travels up, left, down and right, one
@@ -597,7 +672,7 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;
-    if (!step_modes(link))
+    if (!step_modes(link) || !step_wide(link))
         return false;
     if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
         return false;

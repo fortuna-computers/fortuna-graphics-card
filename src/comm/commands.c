@@ -26,6 +26,9 @@ static const char *const resolution_names[FB_RES_COUNT] = {
     [FB_RES_640X480] = "640x480",
     [FB_RES_640X240] = "640x240",
     [FB_RES_320X240] = "320x240",
+    [FB_RES_848X480] = "848x480",
+    [FB_RES_848X240] = "848x240",
+    [FB_RES_424X240] = "424x240",
 };
 
 // The mode byte for the info response: in terminal mode too, the resolution
@@ -105,6 +108,20 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
     slot_memory_claim();
 }
 
+// 0x02: the monitor's shape, until reboot (never saved). The output rejects
+// 4:3 while a 16:9 resolution is shown (logged); nothing else changes.
+static void cmd_aspect(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    if (params[0] > OUTPUT_ASPECT_16_9) {
+        fprintf(stderr, "comm: aspect ratio rejected: reserved value %u\n", params[0]);
+        return;
+    }
+    OutputAspect aspect = (OutputAspect)params[0];
+    if (output_set_aspect(aspect))
+        printf("comm: monitor aspect ratio %s\n", aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
+}
+
 // 0xF4: compacts the slot memory of images and fonts. They keep their slot
 // numbers; only their place in memory changes. Done on the next run, with
 // busy up (commands.h). Atomic: the Pico's SPI interrupt reads it for the pin.
@@ -179,6 +196,7 @@ static void cmd_echo(Framebuffer *fb, const uint8_t *params)
 static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info, .terminal = true },
     [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch, .terminal = true },
+    [0x02] = { .name = "aspect ratio", .param_len = 1, .run = cmd_aspect, .terminal = true },
     [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
                .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
                .end = cmd_upload_image_end, .abort = cmd_upload_image_end },

@@ -67,7 +67,7 @@ extern const DemoPage page_gui;
 
 // One page per function (two short ones share one), in index order, and
 // the connector's pinout last.
-enum { API_PAGES = 29 };
+enum { API_PAGES = 30 };
 extern const DemoPage *const api_pages[API_PAGES];
 
 // The index: 640x480, double buffer, the whole page every frame.

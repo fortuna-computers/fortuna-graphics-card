@@ -7,6 +7,7 @@
 
 #include "framebuffer/framebuffer.h"
 #include "input/input_core.h"
+#include "output/output.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -92,13 +93,14 @@ typedef struct {
     uint8_t layout;              // keyboard layout: index into layouts[] (input/layout.h)
     uint8_t inset_rows;          // cells left empty at the top and at the bottom: 0-5
     uint8_t inset_cols;          // cells left empty at the left and at the right: 0-10
+    OutputAspect aspect;         // the monitor's shape, for the whole card (output_set_aspect)
 } TerminalSettings;
 
 enum { TERMINAL_INSET_ROWS_MAX = 5, TERMINAL_INSET_COLS_MAX = 10 };
 
 // Fortuna 7x14, 640x480, 115200 baud, blinking block, bold shifted right,
 // italic in thirds, visual bell, white on black, gray shown sky blue, US
-// keyboard, no insets.
+// keyboard, no insets, 4:3 monitor.
 extern const TerminalSettings terminal_default_settings;
 
 const TerminalSettings *terminal_settings(void);
@@ -108,5 +110,6 @@ const TerminalSettings *terminal_settings(void);
 // restarts it (screen cleared, size report sent: the remote side learns the
 // new size), new insets resize it in place (the text that still fits stays,
 // size report sent), a new speed goes to the UART, the keyboard layout goes
-// to the input module (in both modes), the rest redraws the screen.
+// to the input module (in both modes), the aspect ratio to the output (in
+// both modes; 16:9 before a restart, 4:3 after), the rest redraws the screen.
 void terminal_set_settings(const TerminalSettings *settings);

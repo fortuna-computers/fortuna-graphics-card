@@ -1,87 +1,45 @@
+; Vertical sync: counts lines by hsync's IRQ 0, and raises IRQ 1 at the start
+; of each active line for the RGB program. The pin is low during the pulse;
+; for a positive sync the C code inverts the pad.
 ;
-; Hunter Adams (vha3@cornell.edu)
-; VSync generation for VGA driver
+; Loaded by the C code before start (PIO0 has no room for setup code): ISR
+; = the counters packed, each minus one: bits 0-9 active lines, 10-15 front
+; porch, 16-21 sync pulse, 22-31 back porch.
 
-; Program name
 .program vsync
 .side_set 1 opt
 
-; frontporch: 10  lines
-; sync pulse: 2   lines
-; back porch: 33  lines
-; active for: 480 lines
-;
-; Code size could be reduced with side setting
-
-
-
-pull block                        ; Pull from FIFO to OSR (only once)
-.wrap_target                      ; Program wraps to here
-
-; ACTIVE
-mov x, osr                        ; Copy value from OSR to x scratch register
-activefront:
-    wait 1 irq 0                  ; Wait for hsync to go high
-    irq 1                         ; Signal that we're in active mode
-    jmp x-- activefront           ; Remain in active mode, decrementing counter
-
-; FRONTPORCH
-; Everything from here to .wrap is vertical blanking (the C code checks the PC against this label)
+.wrap_target
+    mov osr, isr
+    out x, 10
+active:
+    wait 1 irq 0
+    irq 1
+    jmp x-- active
 public blanking:
-set y, 9                          ;
+    out x, 6
 frontporch:
-    wait 1 irq 0                  ;
-    jmp y-- frontporch            ;
-
-; SYNC PULSE
-; The pin goes low through side-set (not a separate `set pins, 0`): PIO0 is full (32 instructions),
-; and that freed slot is what holds the 33rd back porch line below.
-wait 1 irq 0   side 0            ; Pin low, wait for one line
-wait 1 irq 0                      ; Wait for a second line
-
-; BACKPORCH (33 lines: `set` only takes 0..31, so 32 in the loop + 1 after it)
-set y, 31                         ; 32 back porch lines in the loop
+    wait 1 irq 0
+    jmp x-- frontporch
+    out x, 6            side 0  ; pulse
+pulse:
+    wait 1 irq 0
+    jmp x-- pulse
+    out x, 10           side 1
 backporch:
-    wait 1 irq 0   side 1         ; Pin high, wait for hsync to go high
-    jmp y-- backporch             ; Remain in backporch, decrementing counter
-wait 1 irq 0                      ; 33rd back porch line -> 525 lines per frame
-
-.wrap                             ; Program wraps from here
-
-
+    wait 1 irq 0
+    jmp x-- backporch
+.wrap
 
 % c-sdk {
-static inline void vsync_program_init(PIO pio, uint sm, uint offset, uint pin, float clkdiv) {
-
-    // creates state machine configuration object c, sets
-    // to default configurations. I believe this function is auto-generated
-    // and gets a name of <program name>_program_get_default_config
-    // Yes, page 40 of SDK guide
+static inline void vsync_program_init(PIO pio, uint sm, uint offset, uint pin, uint32_t clkdiv) {
     pio_sm_config c = vsync_program_get_default_config(offset);
-
-    // Map the state machine's SET pin group to one pin, namely the `pin`
-    // parameter to this function.
-    sm_config_set_set_pins(&c, pin, 1);
     sm_config_set_sideset_pins(&c, pin);
-
-    // Clock division for a 25 MHz state machine (6 at 150 MHz; computed by vga_init)
-    sm_config_set_clkdiv(&c, clkdiv);
-
-    // Set this pin's GPIO function (connect PIO to the pad)
+    sm_config_set_out_shift(&c, true, false, 32);    // shift right: bits 0-9 first
+    sm_config_set_clkdiv_int_frac8(&c, clkdiv, 0);   // the pixel clock, like hsync
     pio_gpio_init(pio, pin);
-    // pio_gpio_init(pio, pin+1);
-    
-    // Sync is active low: drive the pin high (idle) before it becomes an output, so the monitor
-    // doesn't see a bogus sync pulse before the program first sets it.
-    pio_sm_set_pins_with_mask(pio, sm, 1u << pin, 1u << pin);
-
-    // Set the pin direction to output at the PIO
+    pio_sm_set_pins_with_mask(pio, sm, 1u << pin, 1u << pin);   // idle high, as for hsync
     pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true);
-
-    // Load our configuration, and jump to the start of the program
     pio_sm_init(pio, sm, offset, &c);
-
-    // Set the state machine running (commented out so can be synchronized with hsync)
-    // pio_sm_set_enabled(pio, sm, true);
 }
 %}

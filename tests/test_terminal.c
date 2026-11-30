@@ -986,7 +986,7 @@ static void test_highlight_goes_when_text_changes(void)
 // ---- setup menu (task 9.10) and resize (task 9.9) -------------------------
 
 enum {
-    ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_KEYBOARD, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
+    ITEM_FONT, ITEM_ASPECT, ITEM_RESOLUTION, ITEM_UART, ITEM_KEYBOARD, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
     ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY, ITEM_INSET_ROWS, ITEM_INSET_COLS,
     ITEM_MONITOR_AUTO, ITEM_COUNT
 };
@@ -1013,8 +1013,8 @@ static void test_setup_menu_box(void)
     uart_send("\033[44m$ \033[mls\r\nREADME.md  src  tests\r\n$ ");
     uart_reply();
     CHECK(strcmp(open_setup(), "") == 0);   // Ctrl+F12 isn't sent to the remote side
-    press(KEY_DOWN);
-    press(KEY_DOWN);                        // UART speed picked
+    for (int i = 0; i < ITEM_UART; i++)
+        press(KEY_DOWN);                    // UART speed picked
     CHECK(reference_match(&card, "terminal_setup"));
 
     // Keys drive the menu, nothing goes out. UART text shows around the box
@@ -1038,7 +1038,7 @@ static void test_setup_menu_box(void)
 // Colors, bold, italic and cursor show behind the box at once.
 static void test_setup_live_changes(void)
 {
-    enum { BOX_PIXELS = (33 * 15 + 1) * CELL_W * CELL_H, SCREEN_PIXELS = 640 * 480 };   // + ▼
+    enum { BOX_PIXELS = (33 * 15 + 2) * CELL_W * CELL_H, SCREEN_PIXELS = 640 * 480 };   // + ▲ ▼
     start_terminal();
     input_keyboard_connected(true);
     uart_send("text \033[90mgray\033[m");
@@ -1076,6 +1076,50 @@ static void test_setup_live_changes(void)
     CHECK(count_in_cell(0, 0, 15) > 0);         // default text: white
 }
 
+// Aspect ratio (tasks 14.3, 14.4): 16:9 offers the 16:9 resolutions; back
+// to 4:3, a 16:9 resolution becomes the 4:3 one with the same rows. Both go
+// to the output when the menu closes, and the menu shows the host's choice.
+static void test_setup_aspect(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    open_setup();
+    change_item(ITEM_RESOLUTION, KEY_LEFT, 1);    // 4:3: wraps to 320x240, skipping 16:9
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
+    for (int i = ITEM_RESOLUTION; i > ITEM_ASPECT; i--)
+        press(KEY_UP);
+    press(KEY_RIGHT);                             // 16:9
+    press(KEY_DOWN);
+    press(KEY_RIGHT);                             // 320x240 -> 848x480
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);  // only when the menu closes
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;34;121t") == 0);
+    CHECK(output_aspect() == OUTPUT_ASPECT_16_9);
+    CHECK(card.width == 848 && card.height == 480);
+    CHECK(terminal_settings()->aspect == OUTPUT_ASPECT_16_9);
+    CHECK(info_mode() == 0x03);
+
+    // The host can't go back to 4:3 under a 16:9 terminal.
+    uint8_t b[2];
+    spi_send(b, fc_aspect_ratio(b, sizeof b, FC_ASPECT_4_3));
+    CHECK(output_aspect() == OUTPUT_ASPECT_16_9);
+
+    // The menu: 4:3 turns 848x480 into 640x480.
+    open_setup();
+    change_item(ITEM_ASPECT, KEY_LEFT, 1);
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;34;91t") == 0);
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3 && card.width == 640);
+    CHECK(terminal_settings()->resolution == FB_RES_640X480);
+
+    // The host's 16:9 shows in the menu; closing it saves that.
+    spi_send(b, fc_aspect_ratio(b, sizeof b, FC_ASPECT_16_9));
+    CHECK(terminal_settings()->aspect == OUTPUT_ASPECT_4_3);   // not saved by the host
+    open_setup();
+    CHECK(strcmp(press(KEY_ESCAPE), "") == 0);   // same size: no restart
+    CHECK(terminal_settings()->aspect == OUTPUT_ASPECT_16_9);
+    terminal_set_settings(&terminal_default_settings);
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
+}
+
 // A new resolution or font size restarts the terminal: cleared screen, new
 // size, size report (xterm's ESC [ 8 ; rows ; cols t).
 static void test_setup_resize(void)
@@ -1097,7 +1141,8 @@ static void test_setup_resize(void)
     // 320x240 with an 8x16 font: 40x15 cells, and the box still fits.
     open_setup();
     change_item(ITEM_RESOLUTION, KEY_RIGHT, 1);   // 320x240
-    press(KEY_UP);
+    for (int i = 0; i < ITEM_RESOLUTION; i++)
+        press(KEY_UP);
     change_item(0, KEY_RIGHT, 2);                 // vga 8x16
     CHECK(strcmp(press(KEY_ESCAPE), "\033[8;15;40t") == 0);
     CHECK(card.width == 320 && card.height == 240);
@@ -1397,6 +1442,7 @@ int main(void)
     test_setup_menu_box();
     test_setup_live_changes();
     test_setup_resize();
+    test_setup_aspect();
     test_setup_insets();
     test_setup_uart_speed();
     test_setup_cursor_and_bell();

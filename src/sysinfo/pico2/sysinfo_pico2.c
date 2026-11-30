@@ -18,8 +18,9 @@ void sysinfo_get(SysInfo *info)
         .total_memory = SRAM_END - SRAM_BASE,   // 520 KB
         .available_memory = (uint32_t)slot_available(),
         .largest_free_block = (uint32_t)slot_largest_free(),
-        // 640x480 double buffer (300 KB) always fits: a mode switch empties the slots and
-        // gives their arena back before the framebuffer is reallocated.
+        // Every mode fits double-buffered, even 848x480 (398 KB of a ~445 KB heap): a mode
+        // switch empties the slots and gives their arena back before the framebuffer is
+        // reallocated. Which modes the monitor takes is the output's (aspect ratio).
         .resolutions_single = output_resolutions(),
         .resolutions_double = output_resolutions(),
         .keyboard_connected = input_keyboard_is_connected(),

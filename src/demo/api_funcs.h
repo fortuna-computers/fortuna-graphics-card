@@ -4,7 +4,7 @@
 #include "api_doc.h"
 
 // Setup (api_setup.c)
-extern const ApiFunc api_fc_info, api_fc_mode_switch;
+extern const ApiFunc api_fc_info, api_fc_mode_switch, api_fc_aspect_ratio;
 // Drawing (api_drawing.c)
 extern const ApiFunc api_fc_clear, api_fc_pixel, api_fc_pixels, api_fc_pixels_colored,
     api_fc_line, api_fc_polyline, api_fc_circle, api_fc_rect;

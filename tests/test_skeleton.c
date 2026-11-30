@@ -57,7 +57,7 @@ static void test_bad_sizes(void)
     Framebuffer fb = {};
     CHECK(!fb_init(&fb, 0, 10));
     CHECK(!fb_init(&fb, 10, -1));
-    CHECK(!fb_init(&fb, 641, 480));
+    CHECK(!fb_init(&fb, FB_MAX_WIDTH + 1, 480));
     CHECK(fb.pixels == nullptr);
 }
 

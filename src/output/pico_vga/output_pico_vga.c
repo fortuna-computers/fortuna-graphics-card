@@ -1,11 +1,20 @@
 // Output for the Pico 2: VGA on the fortuna-vga circuit, ported from
-// fortuna-vga/firmware/vga. The signal is
-// always 640x480@60; 640x240 sends each framebuffer row twice, and 320x240
-// also doubles each pixel (the rgb320 program holds it twice as long).
+// fortuna-vga/firmware/vga. The signal is 640x480@60 on a 4:3 monitor and
+// 848x480@60 on a 16:9 one (both at 480 lines; the system clock, 201.6 MHz,
+// is a whole multiple of both pixel clocks). 240-line modes send each
+// framebuffer row twice, and 320x240 and 424x240 also double each pixel (a
+// clock divider twice as large). On a 16:9 signal the 4:3 resolutions are
+// pillarboxed: the RGB program waits out a black left bar, and the right one
+// is the blanking after the last pixel.
 //
-// Three PIO state machines make the signal: hsync and vsync run forever, and
-// the RGB program (rgb640 or rgb320) shifts out pixels while vsync says the
-// line is active. Two chained DMA channels feed the pixels: channel 0 sends
+// Three PIO state machines make the signal: hsync and vsync run all along
+// (restarted only when the signal changes), and the RGB program shifts out
+// pixels while vsync says the line is active (one RGB program per signal,
+// swapped on a change). PIO0's 32 instructions hold the three only without
+// setup code, so the C code loads their counters into the registers before
+// starting them.
+//
+// Two chained DMA channels feed the pixels: channel 0 sends
 // one framebuffer row to the RGB FIFO, then channel 1 reloads channel 0's
 // read address from next_line_address and restarts it. The end-of-line
 // interrupt sets next_line_address to the line after the one being sent.
@@ -29,6 +38,8 @@
 // (GP11, active high) is driven from core 0's timer.
 #include "output/output.h"
 
+#include "output/aspect.h"
+
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/box_overlay.h"
 #include "framebuffer/fps.h"
@@ -44,8 +55,7 @@
 #include <stdio.h>
 
 #include "hsync.pio.h"
-#include "rgb320.pio.h"
-#include "rgb640.pio.h"
+#include "rgb.pio.h"
 #include "vsync.pio.h"
 
 // GPIO pins. The color pins are consecutive, in color-index bit order (bit 0 = BLUE_PIN).
@@ -53,24 +63,36 @@ enum { HSYNC_PIN = 16, VSYNC_PIN, BLUE_PIN, LO_GREEN_PIN, HI_GREEN_PIN, RED_PIN 
 
 enum { BELL_PIN = 11, BELL_MS = 100 };
 
-enum { SCREEN_LINES = 480 };
+enum { SCREEN_LINES = OUTPUT_SCREEN_HEIGHT };
 
-// The PIO programs count cycles of a 150 MHz clock (RGB: 6 cycles per pixel) and of the 25 MHz
-// pixel clock (sync). The dividers are derived from the real system clock.
-#define RGB_CLOCK_HZ  150000000u
-#define SYNC_CLOCK_HZ  25000000u
+// platforms/pico2/CMakeLists.txt sets it (SYS_CLK_HZ); every divider below is whole.
+#define SYSTEM_CLOCK_HZ 201600000u
 
-// Values loaded into the sync programs' counters.
-#define H_ACTIVE 655    // active + front porch - 1, minus one cycle for the mov
-#define V_ACTIVE 479    // active lines - 1
+// The two signals. hsync and vsync count pixel clocks and lines; each has
+// its own RGB program (rgb.pio), run at a divider of 2 or more.
+typedef struct {
+    const pio_program_t *rgb_program;
+    uint32_t rgb_cycles;         // RGB program cycles per framebuffer pixel
+    uint32_t clocks_per_pixel;   // system clocks per screen pixel
+    int h_active, h_front, h_sync, h_back;   // pixels
+    int v_active, v_front, v_sync, v_back;   // lines
+    bool positive_sync;          // both pulses high instead of low
+} Signal;
+
+static const Signal signals[] = {
+    // 640x480@60 (VESA DMT): 25.2 MHz, 800x525 (31.5 kHz, 60 Hz), negative syncs.
+    [OUTPUT_ASPECT_4_3] = { &rgb_4_3_program, 4, 8, 640, 16, 96, 48, 480, 10, 2, 33, false },
+    // 848x480@60 (VESA DMT): 33.6 MHz (33.75 nominal), 1088x517 (30.9 kHz, 59.7 Hz),
+    // positive syncs.
+    [OUTPUT_ASPECT_16_9] = { &rgb_16_9_program, 3, 6, 848, 16, 112, 112, 480, 6, 8, 23, true },
+};
 
 enum { HSYNC_SM = 0, VSYNC_SM = 1, RGB_SM = 2 };
 
 static Framebuffer *fb;
-static float rgb_clkdiv;
-static const pio_program_t *rgb_program;   // loaded in PIO0 (it holds one RGB program at a time)
-static uint rgb_offset;
-static uint vsync_offset;
+static volatile OutputAspect aspect = OUTPUT_ASPECT_4_3;   // the signal being sent
+static uint hsync_offset, vsync_offset, rgb_offset;
+static const pio_program_t *rgb_program;   // the one loaded in PIO0
 static int rgb_chan_0, rgb_chan_1;
 static const void *next_line_address;   // read by DMA channel 1
 static int current_line;                // screen line DMA channel 0 is sending
@@ -82,16 +104,18 @@ static FbPointerFrame frame_pointer;    // the pointer as the frame being sent s
 static uint32_t line_buffers[2][FB_MAX_STRIDE / 4];   // rows with the pointer drawn on
 static int line_buffer;                 // the one prepared last
 
-// Mode switch handed from core 0 to core 1.
+// Mode switch or signal change handed from core 0 to core 1.
 static volatile bool mode_pending;
 static FbResolution mode_resolution;
 static bool mode_double;
 static bool mode_ok;
+static volatile bool aspect_pending;
+static OutputAspect aspect_wanted;
 
 static bool in_vblank(void);
 
 // The row for a screen line, or a copy of it with the box overlay, the FPS overlay, the pointer and the corner dots drawn on (about
-// 2 us of work in the interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
+// 2 us of work in the interrupt). Rows are 160 to 424 bytes, multiples of 4, from a calloc'd buffer, so they copy as whole words.
 static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int line)
 {
     int row = fb->height == SCREEN_LINES ? line : line / 2;
@@ -207,24 +231,42 @@ static void wait_for_vblank(void)
         tight_loop_contents();
 }
 
-// Loads the RGB program for the framebuffer's width (PIO0 has room for one) and starts the pixel
-// output during vertical blanking, so its first line is screen line 0. hsync and vsync keep
-// running all along, so the monitor keeps its lock.
+// Puts a value in a stopped state machine's register: through the FIFO and
+// OSR, by instructions run from here (PIO0 has no room for setup code).
+static void load_register(uint sm, enum pio_src_dest dest, uint32_t value)
+{
+    pio_sm_put_blocking(pio0, sm, value);
+    pio_sm_exec(pio0, sm, pio_encode_pull(false, true));
+    if (dest != pio_osr)
+        pio_sm_exec(pio0, sm, pio_encode_mov(dest, pio_osr));
+}
+
+// Sets up the RGB program for the framebuffer's mode on the current signal
+// and starts the pixel output during vertical blanking, so its first line is
+// screen line 0. hsync and vsync keep running all along, so the monitor
+// keeps its lock.
 static void start_pixels(void)
 {
-    const pio_program_t *program = fb->width == 320 ? &rgb320_program : &rgb640_program;
-    if (program != rgb_program) {
+    const Signal *signal = &signals[aspect];
+    bool pillar = aspect == OUTPUT_ASPECT_16_9 && !output_resolution_is_wide(fb->resolution);
+    int picture_width = pillar ? OUTPUT_SCREEN_WIDTH_4_3 : signal->h_active;
+    uint32_t screen_pixels = signal->clocks_per_pixel * (uint32_t)(picture_width / fb->width);
+    uint32_t divider = screen_pixels / signal->rgb_cycles;   // whole: 2 or 4
+    uint32_t margin = pillar ? OUTPUT_PILLAR * signal->clocks_per_pixel / divider : 0;
+
+    if (signal->rgb_program != rgb_program) {   // PIO0 has room for one
         if (rgb_program != nullptr)
             pio_remove_program(pio0, rgb_program, rgb_offset);
-        rgb_offset = pio_add_program(pio0, program);
-        rgb_program = program;
+        rgb_offset = pio_add_program(pio0, signal->rgb_program);
+        rgb_program = signal->rgb_program;
     }
-    // pio_sm_init (inside *_program_init) clears the FIFOs and restarts the state machine.
-    if (program == &rgb320_program)
-        rgb320_program_init(pio0, RGB_SM, rgb_offset, BLUE_PIN, rgb_clkdiv);
-    else
-        rgb640_program_init(pio0, RGB_SM, rgb_offset, BLUE_PIN, rgb_clkdiv);
-    pio_sm_put_blocking(pio0, RGB_SM, (uint32_t)fb->stride - 1);   // pixel pairs per line, minus one
+    pio_sm_config config = rgb_program == &rgb_16_9_program
+                               ? rgb_16_9_program_get_default_config(rgb_offset)
+                               : rgb_4_3_program_get_default_config(rgb_offset);
+    // pio_sm_init (inside rgb_program_init) clears the FIFOs and restarts the state machine.
+    rgb_program_init(pio0, RGB_SM, rgb_offset, config, BLUE_PIN, divider);
+    load_register(RGB_SM, pio_y, (uint32_t)fb->width / 2 - 1);
+    load_register(RGB_SM, pio_isr, margin);
     start_dma();
 
     // Interrupts off between the check and the start, so the blanking can't be missed.
@@ -250,19 +292,31 @@ static void stop_pixels(void)
     pio_sm_exec(pio0, RGB_SM, pio_encode_set(pio_pins, 0));    // black until restarted
 }
 
+// Starts hsync and vsync for the current signal, in step. A positive sync
+// inverts the pads, since the programs drive the pulse low.
+static void start_sync(void)
+{
+    const Signal *signal = &signals[aspect];
+    hsync_program_init(pio0, HSYNC_SM, hsync_offset, HSYNC_PIN, signal->clocks_per_pixel);
+    vsync_program_init(pio0, VSYNC_SM, vsync_offset, VSYNC_PIN, signal->clocks_per_pixel);
+    enum gpio_override polarity = signal->positive_sync ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL;
+    gpio_set_outover(HSYNC_PIN, polarity);   // after pio_gpio_init, which resets it
+    gpio_set_outover(VSYNC_PIN, polarity);
+
+    load_register(HSYNC_SM, pio_isr, (uint32_t)signal->h_sync - 2);
+    load_register(HSYNC_SM, pio_y, (uint32_t)signal->h_back - 3);
+    load_register(HSYNC_SM, pio_osr, (uint32_t)(signal->h_active + signal->h_front) - 2);
+    uint32_t lines = (uint32_t)(signal->v_active - 1) | (uint32_t)(signal->v_front - 1) << 10
+                     | (uint32_t)(signal->v_sync - 1) << 16 | (uint32_t)(signal->v_back - 1) << 22;
+    load_register(VSYNC_SM, pio_isr, lines);
+    pio_enable_sm_mask_in_sync(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM));
+}
+
 static void start_vga(void)
 {
-    uint32_t sys_hz = clock_get_hz(clk_sys);
-    rgb_clkdiv = (float)sys_hz / RGB_CLOCK_HZ;
-    float sync_clkdiv = (float)sys_hz / SYNC_CLOCK_HZ;
-
-    uint hsync_offset = pio_add_program(pio0, &hsync_program);
+    hsync_offset = pio_add_program(pio0, &hsync_program);
     vsync_offset = pio_add_program(pio0, &vsync_program);
-    hsync_program_init(pio0, HSYNC_SM, hsync_offset, HSYNC_PIN, sync_clkdiv);
-    vsync_program_init(pio0, VSYNC_SM, vsync_offset, VSYNC_PIN, sync_clkdiv);
-    pio_sm_put_blocking(pio0, HSYNC_SM, H_ACTIVE);
-    pio_sm_put_blocking(pio0, VSYNC_SM, V_ACTIVE);
-    pio_enable_sm_mask_in_sync(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM));
+    start_sync();
 
     rgb_chan_0 = dma_claim_unused_channel(true);
     rgb_chan_1 = dma_claim_unused_channel(true);
@@ -272,6 +326,20 @@ static void start_vga(void)
     irq_set_enabled(DMA_IRQ_0, true);
 
     start_pixels();
+}
+
+// On core 1: the monitor gets the other signal. The framebuffer is untouched.
+static void switch_signal(void)
+{
+    stop_pixels();
+    pio_set_sm_mask_enabled(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM), false);
+    aspect = aspect_wanted;
+    start_sync();
+    start_pixels();
+    __dmb();
+    aspect_pending = false;
+    printf("output: VGA signal %dx480 (%s)\n", signals[aspect].h_active,
+           aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
 }
 
 // On core 1, between frames: nothing reads the framebuffer while it is reallocated.
@@ -329,9 +397,34 @@ void output_bell(void)
     bell_alarm = alarm;
 }
 
+OutputAspect output_aspect(void)
+{
+    return aspect;
+}
+
 uint8_t output_resolutions(void)
 {
-    return (1u << FB_RES_COUNT) - 1;   // all of them; the signal is always 640x480@60
+    return output_aspect_resolutions(output_aspect());
+}
+
+bool output_set_aspect(OutputAspect new_aspect)
+{
+    // Core 0 is the only one that switches modes, so fb holds still.
+    if (!output_aspect_allowed(new_aspect, fb))
+        return false;
+    if (fb == nullptr) {   // not started: output_start sends this signal
+        aspect = new_aspect;
+        return true;
+    }
+    if (new_aspect == aspect)
+        return true;
+    aspect_wanted = new_aspect;
+    __dmb();
+    aspect_pending = true;
+    while (aspect_pending)
+        tight_loop_contents();
+    __dmb();
+    return true;
 }
 
 bool output_start(Framebuffer *new_fb)
@@ -342,16 +435,17 @@ bool output_start(Framebuffer *new_fb)
         return false;
     }
     uint32_t sys_hz = clock_get_hz(clk_sys);
-    if (sys_hz < RGB_CLOCK_HZ) {
-        fprintf(stderr, "output: system clock %lu Hz is below the %lu Hz VGA needs\n",
-                (unsigned long)sys_hz, (unsigned long)RGB_CLOCK_HZ);
+    if (sys_hz != SYSTEM_CLOCK_HZ) {
+        fprintf(stderr, "output: system clock %lu Hz, VGA needs %lu Hz (SYS_CLK_HZ)\n",
+                (unsigned long)sys_hz, (unsigned long)SYSTEM_CLOCK_HZ);
         return false;
     }
 
     fb = new_fb;
     start_bell();
     start_vga();
-    printf("output: VGA %dx%d running on core %u\n", fb->width, fb->height, get_core_num());
+    printf("output: VGA %dx%d on a %dx480 signal, running on core %u\n", fb->width, fb->height,
+           signals[aspect].h_active, get_core_num());
     return true;
 }
 
@@ -380,6 +474,8 @@ bool output_frame(void)
     __wfi();
     if (mode_pending)
         switch_mode();
+    if (aspect_pending)
+        switch_signal();
     if (out_of_step)
         resync();
     return true;

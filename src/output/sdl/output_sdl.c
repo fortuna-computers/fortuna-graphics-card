@@ -1,12 +1,14 @@
 // Output for the visual emulator: an SDL3 window at scale 2 (or the scale
 // given to output_sdl_configure), resizable with the aspect ratio kept. Presents in step with the monitor (no tearing); on
 // a ~60 Hz monitor that sets the pace, otherwise its own 60 Hz timer does. Runs on the main
-// thread (Core 1); each output_frame is one VSync. Every mode is shown on a
-// 640x480 screen, like the VGA: 640x240 and 320x240 pixels come out taller
-// (and wider).
+// thread (Core 1); each output_frame is one VSync. Every mode is shown on the
+// VGA's screen, 640x480 on a 4:3 monitor or 848x480 on a 16:9 one: 640x240
+// and 320x240 pixels come out taller (and wider). On 16:9 the 4:3
+// resolutions are pillarboxed (black bars left and right).
 //
-// A mode switch asked for by the Core 0 thread is carried out here, between
-// two frames, while that thread waits.
+// A mode switch or aspect change asked for by the Core 0 thread is carried
+// out here, between two frames, while that thread waits. An aspect change
+// keeps the window's height and changes its width.
 //
 // The mouse pointer is drawn on top of the framebuffer (fb_screen_to_rgb).
 //
@@ -22,6 +24,8 @@
 #include "output/output.h"
 #include "output_sdl.h"
 
+#include "output/aspect.h"
+
 #include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
 
@@ -32,18 +36,19 @@
 
 #include "stb_image_write.h"
 
-enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480 };
-// The soft picture has two samples per 640-wide pixel, so a [1 2 1] blur
+enum { SCREEN_HEIGHT = OUTPUT_SCREEN_HEIGHT };
+// The soft picture has two samples per screen pixel, so a [1 2 1] blur
 // spreads an edge over half a pixel: fuzzy, still readable.
-enum { SOFT_WIDTH = SCREEN_WIDTH * 2 };
+enum { SOFT_PER_PIXEL = 2, SOFT_MAX_WIDTH = OUTPUT_SCREEN_WIDTH_16_9 * SOFT_PER_PIXEL };
 static const Uint64 FRAME_NS = SDL_NS_PER_SECOND / 60;
 
 static Framebuffer *shown;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
-static SDL_Texture *texture;   // framebuffer size; SOFT_WIDTH wide when soft
-static uint8_t *rgba;          // framebuffer converted to RGBA, sized for 640x480
-static uint8_t *soft_rgba;     // rgba blurred for the texture, SOFT_WIDTH x 480; null if sharp
+static SDL_Texture *texture;   // framebuffer size; soft_width() wide when soft
+static uint8_t *rgba;          // framebuffer converted to RGBA, sized for the largest mode
+static uint8_t *soft_rgba;     // rgba blurred for the texture, soft_width() x 480; null if sharp
+static SDL_AtomicInt aspect;  // OutputAspect, 0 = 4:3; written by the main thread while Core 0 waits
 static Uint64 next_frame_ns;
 static bool paced_by_display;  // vsync on a ~60 Hz monitor: no timer needed
 static SDL_AtomicInt vsyncs;
@@ -56,21 +61,47 @@ enum { BELL_RATE = 48000, BELL_HZ = 880, BELL_MS = 100 };
 static SDL_AudioStream *bell_stream;   // null without audio
 static float bell_wave[BELL_RATE * BELL_MS / 1000];
 
-// Mode switch handed from Core 0 to the frame loop.
+// Mode switch or aspect change handed from Core 0 to the frame loop.
 static SDL_Mutex *mode_lock;
 static SDL_Condition *mode_done;
 static struct {
     bool pending;
+    bool is_aspect;        // an aspect change, not a mode switch
     FbResolution resolution;
     bool double_buffer;
+    OutputAspect aspect;
     bool ok;
 } mode_request;
 static bool stopping;   // no more frames: a waiting mode switch fails
 
+static int screen_width(void)
+{
+    return output_screen_width(output_aspect());
+}
+
+// Width, in screen pixels, of the picture: the whole screen, or the 4:3 part
+// between the pillar bars.
+static int picture_width(void)
+{
+    bool pillar = output_aspect() == OUTPUT_ASPECT_16_9 && !output_resolution_is_wide(shown->resolution);
+    return pillar ? OUTPUT_SCREEN_WIDTH_4_3 : screen_width();
+}
+
+static int soft_width(void)
+{
+    return picture_width() * SOFT_PER_PIXEL;
+}
+
+void output_sdl_picture(SDL_FRect *rect)
+{
+    int width = picture_width();
+    *rect = (SDL_FRect){ (float)(screen_width() - width) / 2, 0, (float)width, SCREEN_HEIGHT };
+}
+
 static bool create_texture(void)
 {
     SDL_DestroyTexture(texture);
-    int width = soft ? SOFT_WIDTH : shown->width;
+    int width = soft ? soft_width() : shown->width;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
                                 width, shown->height);
     if (texture == nullptr) {
@@ -98,9 +129,14 @@ static void start_vsync(void)
            paced_by_display ? "frames paced by the monitor" : "frames paced by a 60 Hz timer");
 }
 
+OutputAspect output_aspect(void)
+{
+    return (OutputAspect)SDL_GetAtomicInt(&aspect);
+}
+
 uint8_t output_resolutions(void)
 {
-    return (1u << FB_RES_COUNT) - 1;   // all of them, like the Pico 2
+    return output_aspect_resolutions(output_aspect());
 }
 
 static void start_bell(void)
@@ -147,7 +183,7 @@ bool output_start(Framebuffer *fb)
         fprintf(stderr, "output: SDL_Init failed: %s\n", SDL_GetError());
         return false;
     }
-    int width = (int)SDL_roundf(SCREEN_WIDTH * window_scale);
+    int width = (int)SDL_roundf((float)screen_width() * window_scale);
     int height = (int)SDL_roundf(SCREEN_HEIGHT * window_scale);
     if (!SDL_CreateWindowAndRenderer("Fortuna", width, height, SDL_WINDOW_RESIZABLE, &window,
                                      &renderer)) {
@@ -156,15 +192,15 @@ bool output_start(Framebuffer *fb)
         output_stop();
         return false;
     }
-    SDL_SetRenderLogicalPresentation(renderer, SCREEN_WIDTH, SCREEN_HEIGHT,
+    SDL_SetRenderLogicalPresentation(renderer, screen_width(), SCREEN_HEIGHT,
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
     start_vsync();
     start_bell();
     mode_lock = SDL_CreateMutex();
     mode_done = SDL_CreateCondition();
-    rgba = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
+    rgba = malloc(FB_MAX_WIDTH * FB_MAX_HEIGHT * 4);
     if (soft)
-        soft_rgba = malloc(SOFT_WIDTH * SCREEN_HEIGHT * 4);
+        soft_rgba = malloc(SOFT_MAX_WIDTH * SCREEN_HEIGHT * 4);
     if (mode_lock == nullptr || mode_done == nullptr || rgba == nullptr ||
         (soft && soft_rgba == nullptr)) {
         fprintf(stderr, "output: out of memory starting the output\n");
@@ -179,12 +215,16 @@ bool output_start(Framebuffer *fb)
     return true;
 }
 
-bool output_set_mode(FbResolution resolution, bool double_buffer)
+// Core 0: hands a request to the frame loop and waits for it.
+static bool request(bool is_aspect, FbResolution resolution, bool double_buffer,
+                    OutputAspect new_aspect)
 {
     SDL_LockMutex(mode_lock);
     mode_request.pending = !stopping;
+    mode_request.is_aspect = is_aspect;
     mode_request.resolution = resolution;
     mode_request.double_buffer = double_buffer;
+    mode_request.aspect = new_aspect;
     mode_request.ok = false;
     while (mode_request.pending)
         SDL_WaitCondition(mode_done, mode_lock);
@@ -192,8 +232,39 @@ bool output_set_mode(FbResolution resolution, bool double_buffer)
     bool dropped = stopping;
     SDL_UnlockMutex(mode_lock);
     if (dropped)
-        fprintf(stderr, "output: mode switch dropped, the emulator is closing\n");
+        fprintf(stderr, "output: %s dropped, the emulator is closing\n",
+                is_aspect ? "aspect change" : "mode switch");
     return ok;
+}
+
+bool output_set_mode(FbResolution resolution, bool double_buffer)
+{
+    return request(false, resolution, double_buffer, OUTPUT_ASPECT_4_3);
+}
+
+bool output_set_aspect(OutputAspect new_aspect)
+{
+    // Core 0 is the only one that switches modes, so `shown` holds still.
+    if (!output_aspect_allowed(new_aspect, shown))
+        return false;
+    if (window == nullptr) {   // not started: the window opens at this aspect
+        SDL_SetAtomicInt(&aspect, (int)new_aspect);
+        return true;
+    }
+    return request(true, FB_RES_640X480, false, new_aspect);
+}
+
+// Main thread: the screen changes width; the window keeps its height.
+static bool change_aspect(OutputAspect new_aspect)
+{
+    SDL_SetAtomicInt(&aspect, (int)new_aspect);
+    int width, height;
+    SDL_GetWindowSize(window, &width, &height);
+    SDL_SetWindowSize(window, (int)SDL_roundf((float)height * (float)screen_width() / SCREEN_HEIGHT),
+                      height);
+    SDL_SetRenderLogicalPresentation(renderer, screen_width(), SCREEN_HEIGHT,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    return create_texture();
 }
 
 uint32_t output_vsync_count(void)
@@ -205,7 +276,11 @@ uint32_t output_vsync_count(void)
 static void switch_mode_if_asked(void)
 {
     SDL_LockMutex(mode_lock);
-    if (mode_request.pending) {
+    if (mode_request.pending && mode_request.is_aspect) {
+        mode_request.ok = change_aspect(mode_request.aspect);
+        mode_request.pending = false;
+        SDL_SignalCondition(mode_done);
+    } else if (mode_request.pending) {
         mode_request.ok = fb_set_mode(shown, mode_request.resolution, mode_request.double_buffer);
         // The framebuffer may have changed size even on failure (old mode back).
         if (!create_texture())
@@ -225,18 +300,18 @@ static void stop_mode_switches(void)
     SDL_UnlockMutex(mode_lock);
 }
 
-// Stretches each row of src (width x height RGBA) to SOFT_WIDTH samples and
+// Stretches each row of src (width x height RGBA) to soft_width samples and
 // blurs it with a [1 2 1] kernel; the row ends repeat their edge sample.
-static void soften(const uint8_t *src, int width, int height, uint8_t *dst)
+static void soften(const uint8_t *src, int width, int height, uint8_t *dst, int soft_width)
 {
     for (int y = 0; y < height; y++) {
         const uint8_t *row = src + (size_t)y * width * 4;
-        uint8_t *out = dst + (size_t)y * SOFT_WIDTH * 4;
-        for (int x = 0; x < SOFT_WIDTH; x++) {
-            const uint8_t *left = row + (x > 0 ? x - 1 : 0) * width / SOFT_WIDTH * 4;
-            const uint8_t *mid = row + x * width / SOFT_WIDTH * 4;
+        uint8_t *out = dst + (size_t)y * soft_width * 4;
+        for (int x = 0; x < soft_width; x++) {
+            const uint8_t *left = row + (x > 0 ? x - 1 : 0) * width / soft_width * 4;
+            const uint8_t *mid = row + x * width / soft_width * 4;
             const uint8_t *right =
-                row + (x < SOFT_WIDTH - 1 ? x + 1 : x) * width / SOFT_WIDTH * 4;
+                row + (x < soft_width - 1 ? x + 1 : x) * width / soft_width * 4;
             for (int c = 0; c < 3; c++)
                 out[x * 4 + c] = (uint8_t)((left[c] + 2 * mid[c] + right[c] + 2) / 4);
             out[x * 4 + 3] = 255;
@@ -249,8 +324,8 @@ static void upload_framebuffer(void)
     fb_screen_to_rgb(shown, fb_pointer_frame(shown), rgba, 4);
     bool ok;
     if (soft) {
-        soften(rgba, shown->width, shown->height, soft_rgba);
-        ok = SDL_UpdateTexture(texture, nullptr, soft_rgba, SOFT_WIDTH * 4);
+        soften(rgba, shown->width, shown->height, soft_rgba, soft_width());
+        ok = SDL_UpdateTexture(texture, nullptr, soft_rgba, soft_width() * 4);
     } else {
         ok = SDL_UpdateTexture(texture, nullptr, rgba, shown->width * 4);
     }
@@ -350,7 +425,9 @@ bool output_frame(void)
 
     upload_framebuffer();
     SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+    SDL_FRect picture;
+    output_sdl_picture(&picture);
+    SDL_RenderTexture(renderer, texture, nullptr, &picture);
     SDL_RenderPresent(renderer);
     wait_next_frame();
     return true;

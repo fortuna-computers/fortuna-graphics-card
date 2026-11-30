@@ -83,7 +83,10 @@
       doc: "Asks for the card's information; the answer arrives as an info event." },
     { name: "Mode switch", opcode: 0x01, fn: "fc_mode_switch",
       params: [{ name: "mode", type: "u8", default: 2 }, { name: "resolution", type: "u8", default: 2 }],
-      doc: "Mode: 0 terminal (resolution ignored: always 640x480), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240. Clears the screen; check the result with Info. In terminal mode the card skips drawing commands." },
+      doc: "Mode: 0 terminal (resolution ignored: always 640x480), 1 graphics single buffer, 2 double buffer. Resolution: 0 640x480, 1 640x240, 2 320x240; on a 16:9 monitor (Aspect ratio) also 3 848x480, 4 848x240, 5 424x240, and 0-2 show with black bars left and right. Clears the screen; check the result with Info. In terminal mode the card skips drawing commands." },
+    { name: "Aspect ratio", opcode: 0x02, fn: "fc_aspect_ratio",
+      params: [{ name: "aspect", type: "u8", default: 1 }],
+      doc: "The monitor's shape: 0 4:3, 1 16:9, until reset (the setup menu's saved value is the default). 16:9 adds resolutions 3-5 and shows 0-2 pillarboxed. Refused (logged) to 4:3 while a 16:9 resolution shows. Works in terminal mode too." },
     { name: "Upload image", opcode: 0x10, fn: "fc_upload_image",
       params: [{ name: "slot", type: "u16", default: 0 }, { name: "fvb", type: "file", accept: ".fvb" }],
       doc: "Stores an FVB file (made with fvb-convert) in an image slot, 0-1023. A slot in use is not replaced: delete it first. A bad file or one that doesn't fit is dropped (logged, no event). A mode switch empties every slot." },
@@ -403,13 +406,15 @@
 
   // The card's mouse is the browser mouse over the canvas (input_wasm.c):
   // positions go in as framebuffer pixels (the canvas is the framebuffer's
-  // size, stretched by CSS). The card's events reach the log through
+  // size plus any pillar bars, stretched by CSS). The card's events reach the log through
   // readEvents.
   function startMouse() {
     const screen = $("screen");
     const toCard = (e) => {
       const r = screen.getBoundingClientRect();
-      const x = Math.floor((e.clientX - r.left) * screen.width / r.width);
+      const pad = Module.screenPad || 0;   // pillar bars (16:9 monitor, 4:3 resolution)
+      const width = screen.width - 2 * pad;
+      const x = Math.min(Math.max(Math.floor((e.clientX - r.left) * screen.width / r.width) - pad, 0), width - 1);
       const y = Math.floor((e.clientY - r.top) * screen.height / r.height);
       Module._input_wasm_mouse(x, y, e.buttons & 7);
     };

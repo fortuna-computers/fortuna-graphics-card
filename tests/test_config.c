@@ -19,7 +19,8 @@ enum {
     HEADER = 8,          // "FCFG", version, payload size
     V1_PAYLOAD = 15,     // font .. layout
     V2_PAYLOAD = 17,     // + inset rows, inset columns
-    V2_SIZE = HEADER + V2_PAYLOAD + 4,
+    V3_PAYLOAD = 18,     // + aspect ratio
+    V3_SIZE = HEADER + V3_PAYLOAD + 4,
     OFS_VERSION = 4,
     OFS_PAYLOAD_SIZE = 6,
     OFS_FONT = HEADER + 0,
@@ -30,6 +31,7 @@ enum {
     OFS_LAYOUT = HEADER + 14,
     OFS_INSET_ROWS = HEADER + 15,
     OFS_INSET_COLS = HEADER + 16,
+    OFS_ASPECT = HEADER + 17,
 };
 
 enum { KEY_ESCAPE = 0x29, KEY_F12 = 0x45, KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51 };
@@ -87,7 +89,7 @@ static bool same(const TerminalSettings *a, const TerminalSettings *b)
            && a->cursor == b->cursor && a->cursor_blink == b->cursor_blink && a->bold == b->bold
            && a->italic == b->italic && a->bell == b->bell && a->fg == b->fg && a->bg == b->bg
            && a->gray == b->gray && a->layout == b->layout && a->inset_rows == b->inset_rows
-           && a->inset_cols == b->inset_cols;
+           && a->inset_cols == b->inset_cols && a->aspect == b->aspect;
 }
 
 static TerminalSettings changed_settings(void)
@@ -107,6 +109,7 @@ static TerminalSettings changed_settings(void)
     s.layout = 2;
     s.inset_rows = 3;
     s.inset_cols = 7;
+    s.aspect = OUTPUT_ASPECT_16_9;
     return s;
 }
 
@@ -153,17 +156,18 @@ static void test_format(void)
     uint8_t blob[CONFIG_STORAGE_MAX];
     TerminalSettings s = changed_settings();
     size_t size = blob_of(&s, blob);
-    CHECK(size == V2_SIZE);
+    CHECK(size == V3_SIZE);
     CHECK(memcmp(blob, "FCFG", 4) == 0);
-    CHECK(blob[OFS_VERSION] == 2 && blob[OFS_VERSION + 1] == 0);
-    CHECK(blob[OFS_PAYLOAD_SIZE] == V2_PAYLOAD && blob[OFS_PAYLOAD_SIZE + 1] == 0);
+    CHECK(blob[OFS_VERSION] == 3 && blob[OFS_VERSION + 1] == 0);
+    CHECK(blob[OFS_PAYLOAD_SIZE] == V3_PAYLOAD && blob[OFS_PAYLOAD_SIZE + 1] == 0);
     CHECK(blob[OFS_FONT] == 1 && blob[OFS_RESOLUTION] == FB_RES_640X240);
     CHECK(blob[OFS_BAUD] == 0x80 && blob[OFS_BAUD + 1] == 0x25 && blob[OFS_BAUD + 2] == 0
           && blob[OFS_BAUD + 3] == 0);   // 9600, little-endian
     CHECK(blob[OFS_FG] == 10 && blob[OFS_BG] == 4 && blob[OFS_LAYOUT] == 2);
     CHECK(blob[OFS_INSET_ROWS] == 3 && blob[OFS_INSET_COLS] == 7);
-    uint32_t crc = crc32(blob, HEADER + V2_PAYLOAD);
-    CHECK(blob[V2_SIZE - 4] == (uint8_t)crc && blob[V2_SIZE - 1] == (uint8_t)(crc >> 24));
+    CHECK(blob[OFS_ASPECT] == OUTPUT_ASPECT_16_9);
+    uint32_t crc = crc32(blob, HEADER + V3_PAYLOAD);
+    CHECK(blob[V3_SIZE - 4] == (uint8_t)crc && blob[V3_SIZE - 1] == (uint8_t)(crc >> 24));
 }
 
 static void test_round_trip(void)
@@ -210,6 +214,15 @@ static void test_older_version(void)
     CHECK(config_load(&loaded));
     CHECK(loaded.layout == 2 && loaded.inset_rows == 0 && loaded.inset_cols == 0);
 
+    // Version 2 (before the aspect ratio): a 4:3 monitor.
+    blob_of(&s, blob);
+    blob[OFS_VERSION] = 2;
+    size = seal(blob, V2_PAYLOAD);
+    config_storage_test_set(blob, size);
+    loaded = terminal_default_settings;
+    CHECK(config_load(&loaded));
+    CHECK(loaded.inset_cols == 7 && loaded.aspect == OUTPUT_ASPECT_4_3);
+
     // A field cut in the middle is not read.
     size = seal(blob, 4);
     config_storage_test_set(blob, size);
@@ -224,10 +237,10 @@ static void test_newer_version(void)
     uint8_t blob[CONFIG_STORAGE_MAX];
     TerminalSettings s = changed_settings();
     blob_of(&s, blob);
-    blob[OFS_VERSION] = 3;
-    blob[HEADER + V2_PAYLOAD] = 0xAB;   // a field this firmware doesn't know
-    blob[HEADER + V2_PAYLOAD + 1] = 0xCD;
-    size_t size = seal(blob, V2_PAYLOAD + 2);
+    blob[OFS_VERSION] = 4;
+    blob[HEADER + V3_PAYLOAD] = 0xAB;   // a field this firmware doesn't know
+    blob[HEADER + V3_PAYLOAD + 1] = 0xCD;
+    size_t size = seal(blob, V3_PAYLOAD + 2);
     config_storage_test_set(blob, size);
     TerminalSettings loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
@@ -326,7 +339,7 @@ static void test_menu_saves_on_close(void)
     CHECK(config_storage_test_writes() == writes);
 
     key(KEY_F12, INPUT_MOD_CTRL);           // the text color: one step right
-    for (int i = 0; i < 9; i++)             // font .. bell, then text
+    for (int i = 0; i < 10; i++)            // font .. bell, then text
         key(KEY_DOWN, 0);
     key(KEY_RIGHT, 0);
     CHECK(config_storage_test_writes() == writes);   // not while the menu is open

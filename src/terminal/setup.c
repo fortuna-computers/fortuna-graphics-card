@@ -2,6 +2,7 @@
 
 #include "fonts/fonts.h"
 #include "input/layout.h"
+#include "output/aspect.h"
 #include "output/output.h"
 
 #include <stdio.h>
@@ -31,7 +32,10 @@ static const uint32_t speeds[] = { 9600, 19200, 38400, 57600, 115200, 230400, 46
 
 static const char *const font_names[FONT_BUILTIN_SLOTS] = { "fortuna", "toshiba", "vga", "ibm", "tiny5" };
 
-static const char *const resolution_names[FB_RES_COUNT] = { "640x480", "640x240", "320x240" };
+static const char *const resolution_names[FB_RES_COUNT] = {
+    "640x480", "640x240", "320x240", "848x480", "848x240", "424x240",
+};
+static const char *const aspect_names[] = { "4:3", "16:9" };
 
 // The palette's names (framebuffer palette.c).
 static const char *const card_names[16] = {
@@ -70,7 +74,8 @@ static int baud_index(uint32_t baud)
 //
 // Each item reads and writes one field as an index 0..count-1; name gives
 // the text for an index, or null for one this card doesn't offer (an empty
-// font slot, a resolution the output can't show), which Left/Right skip.
+// font slot), which Left/Right skip. They also skip the indexes `offered`
+// (if any) refuses for the other settings (a 16:9 resolution on 4:3).
 
 typedef struct {
     const char *label;
@@ -78,6 +83,7 @@ typedef struct {
     int (*get)(const TerminalSettings *s);
     void (*set)(TerminalSettings *s, int index);
     const char *(*name)(int index, char *buf, size_t size);
+    bool (*offered)(const TerminalSettings *s, int index);
 } Item;
 
 static const char *font_name(int i, char *buf, size_t size)
@@ -89,10 +95,9 @@ static const char *font_name(int i, char *buf, size_t size)
     return buf;
 }
 
-static const char *resolution_name(int i, char *buf, size_t size)
+static bool resolution_offered(const TerminalSettings *s, int i)
 {
-    (void)buf, (void)size;
-    return output_resolutions() & (1u << i) ? resolution_names[i] : nullptr;
+    return output_aspect_resolutions(s->aspect) & (1u << i);
 }
 
 static const char *layout_name(int i, char *buf, size_t size)
@@ -119,6 +124,8 @@ static const char *baud_name(int i, char *buf, size_t size)
         (void)buf, (void)size;                                          \
         return table[i];                                                \
     }
+NAMES(resolution_name, resolution_names)
+NAMES(aspect_name, aspect_names)
 NAMES(cursor_name, cursor_names)
 NAMES(blink_name, blink_names)
 NAMES(bold_name, bold_names)
@@ -162,6 +169,19 @@ static const char *auto_name(int i, char *buf, size_t size)
     return "press AUTO";
 }
 
+static int get_aspect(const TerminalSettings *s)
+{
+    return (int)s->aspect;
+}
+
+// Back to 4:3, a 16:9 resolution becomes the 4:3 one with the same rows.
+static void set_aspect(TerminalSettings *s, int i)
+{
+    s->aspect = (OutputAspect)i;
+    if (s->aspect == OUTPUT_ASPECT_4_3)
+        s->resolution = output_narrow_resolution(s->resolution);
+}
+
 static int get_baud(const TerminalSettings *s)
 {
     return baud_index(s->baud);
@@ -173,21 +193,23 @@ static void set_baud(TerminalSettings *s, int i)
 }
 
 static const Item items[] = {
-    { "Font", FONT_BUILTIN_SLOTS, get_font, set_font, font_name },
-    { "Resolution", FB_RES_COUNT, get_resolution, set_resolution, resolution_name },
-    { "UART speed", sizeof speeds / sizeof speeds[0], get_baud, set_baud, baud_name },
-    { "Keyboard", LAYOUT_COUNT, get_layout, set_layout, layout_name },
-    { "Cursor shape", 3, get_cursor, set_cursor, cursor_name },
-    { "Cursor blink", 2, get_blink, set_blink, blink_name },
-    { "Bold", 3, get_bold, set_bold, bold_name },
-    { "Italic", 3, get_italic, set_italic, italic_name },
-    { "Bell", 2, get_bell, set_bell, bell_name },
-    { "Text color", 16, get_fg, set_fg, card_name },
-    { "Background", 16, get_bg, set_bg, card_name },
-    { "Gray as", 16, get_gray, set_gray, card_name },
-    { "Inset rows", TERMINAL_INSET_ROWS_MAX + 1, get_inset_rows, set_inset_rows, number_name },
-    { "Inset columns", TERMINAL_INSET_COLS_MAX + 1, get_inset_cols, set_inset_cols, number_name },
-    { "Monitor AUTO", 1, get_none, set_none, auto_name },
+    { "Font", FONT_BUILTIN_SLOTS, get_font, set_font, font_name, nullptr },
+    { "Aspect ratio", 2, get_aspect, set_aspect, aspect_name, nullptr },
+    { "Resolution", FB_RES_COUNT, get_resolution, set_resolution, resolution_name,
+      resolution_offered },
+    { "UART speed", sizeof speeds / sizeof speeds[0], get_baud, set_baud, baud_name, nullptr },
+    { "Keyboard", LAYOUT_COUNT, get_layout, set_layout, layout_name, nullptr },
+    { "Cursor shape", 3, get_cursor, set_cursor, cursor_name, nullptr },
+    { "Cursor blink", 2, get_blink, set_blink, blink_name, nullptr },
+    { "Bold", 3, get_bold, set_bold, bold_name, nullptr },
+    { "Italic", 3, get_italic, set_italic, italic_name, nullptr },
+    { "Bell", 2, get_bell, set_bell, bell_name, nullptr },
+    { "Text color", 16, get_fg, set_fg, card_name, nullptr },
+    { "Background", 16, get_bg, set_bg, card_name, nullptr },
+    { "Gray as", 16, get_gray, set_gray, card_name, nullptr },
+    { "Inset rows", TERMINAL_INSET_ROWS_MAX + 1, get_inset_rows, set_inset_rows, number_name, nullptr },
+    { "Inset columns", TERMINAL_INSET_COLS_MAX + 1, get_inset_cols, set_inset_cols, number_name, nullptr },
+    { "Monitor AUTO", 1, get_none, set_none, auto_name, nullptr },
 };
 
 enum {
@@ -226,7 +248,8 @@ static bool step(const Item *item, TerminalSettings *s, int dir)
     int now = item->get(s);
     for (int i = 1; i < item->count; i++) {
         int next = ((now + dir * i) % item->count + item->count) % item->count;
-        if (item->name(next, buf, sizeof buf) != nullptr) {
+        if (item->name(next, buf, sizeof buf) != nullptr
+            && (item->offered == nullptr || item->offered(s, next))) {
             item->set(s, next);
             return true;
         }

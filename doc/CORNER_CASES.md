@@ -17,6 +17,11 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 - **RAM map in 640x480 double buffer on the emulators.** The emulators' slot arena has a fixed size (a Pico 2's free memory at 640x480 single), so framebuffer + arena add up past the RAM; the bar is scaled to the sum and free heap shows 0. The Pico's arena shrinks instead. Fix: size the emulators' arena per mode. Lives in: `src/sysinfo/emulator/`, `src/memmap/memmap.c`.
 - **Something mallocs more than 16 KB in graphics mode (Pico).** The slot memory arena takes the rest of the heap and leaves 16 KB (`FORTUNA_HEAP_RESERVE`) for other mallocs at run time. Nothing needs more today; terminal mode releases the arena for libvterm (~110 KB). Fix: raise the reserve. The sign to look for is an out-of-memory log in graphics mode. Lives in: `cmake/fortuna.cmake`, `src/framebuffer/slot_memory.c`.
 
+## Video
+
+- **Demo started from GP10 with a 16:9 monitor saved.** The saved aspect ratio is read when the terminal first starts, and the GP10 demo never starts it, so the demo goes out on the 4:3 signal (stretched on a 16:9 monitor). Fix: read the saved settings at power-on, before the demo. Lives in: `src/terminal/terminal.c` (`load_settings`), `platforms/pico2/main.c`.
+- **Host sets 4:3 (0x02) while the saved terminal resolution is 16:9.** Entering terminal mode then uses the 4:3 resolution with the same rows (848x480 -> 640x480, logged), and closing the setup menu saves that. Fix: keep the saved resolution apart from the one in use. Lives in: `src/terminal/terminal.c` (`terminal_start`).
+
 ## Terminal
 
 - **Pasting a whole screen on the Pico.** A paste goes out with the UART's blocking write, so Core 0 waits until it is sent: about 0.3 s for a full 91x34 screen at 115200 baud (UART input keeps arriving in the RX interrupt's queue meanwhile; SPI isn't used in terminal mode). Fix: a TX queue drained by an interrupt. Lives in: `src/comm/pico2/comm_pico2.c` (`comm_uart_write`), `src/terminal/terminal.c` (`paste`).

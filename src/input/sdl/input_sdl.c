@@ -16,12 +16,11 @@
 #include "input/input_core.h"
 
 #include "framebuffer/pointer.h"
+#include "output/sdl/output_sdl.h"
 
 #include <SDL3/SDL.h>
 
 #include <stdio.h>
-
-enum { SCREEN_WIDTH = 640, SCREEN_HEIGHT = 480 };   // the output's logical size
 
 static Framebuffer *pointer_fb;
 static uint8_t held;          // INPUT_BUTTON_* bits
@@ -38,7 +37,7 @@ static int button_bit(Uint8 sdl_button)
 }
 
 // Window coordinates -> framebuffer pixels, through the output's letterboxed
-// 640x480 logical presentation. Outside the picture the pointer stops at the
+// logical presentation and the picture inside it (output_sdl_picture). Outside the picture the pointer stops at the
 // edge (input core).
 static void move_to(SDL_WindowID window_id, float wx, float wy)
 {
@@ -46,8 +45,10 @@ static void move_to(SDL_WindowID window_id, float wx, float wy)
     float lx, ly;
     if (renderer == nullptr || !SDL_RenderCoordinatesFromWindow(renderer, wx, wy, &lx, &ly))
         return;
-    int x = (int)SDL_floorf(lx * (float)pointer_fb->width / SCREEN_WIDTH);
-    int y = (int)SDL_floorf(ly * (float)pointer_fb->height / SCREEN_HEIGHT);
+    SDL_FRect picture;
+    output_sdl_picture(&picture);
+    int x = (int)SDL_floorf((lx - picture.x) * (float)pointer_fb->width / picture.w);
+    int y = (int)SDL_floorf((ly - picture.y) * (float)pointer_fb->height / picture.h);
     int dx = SDL_clamp(x - pointer_fb->pointer.x, INT16_MIN, INT16_MAX);
     int dy = SDL_clamp(y - pointer_fb->pointer.y, INT16_MIN, INT16_MAX);
     if (dx != 0 || dy != 0)

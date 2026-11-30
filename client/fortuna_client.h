@@ -24,12 +24,23 @@ typedef enum {
     FC_RESOLUTION_640X480 = 0,
     FC_RESOLUTION_640X240 = 1,
     FC_RESOLUTION_320X240 = 2,
+    FC_RESOLUTION_848X480 = 3,   // 3-5: 16:9, only on a 16:9 monitor (fc_aspect_ratio)
+    FC_RESOLUTION_848X240 = 4,
+    FC_RESOLUTION_424X240 = 5,
 } FcResolution;
 
 // Clears the screen. The card rejects a mode it doesn't support or has no
 // memory for, keeping its mode: check with the info query. The resolution is
-// ignored for the terminal mode.
+// ignored for the terminal mode. On a 16:9 monitor the 4:3 resolutions show
+// pillarboxed (black bars left and right).
 int fc_mode_switch(uint8_t *buf, size_t max, FcMode mode, FcResolution resolution);
+
+// Monitor aspect ratio (0x02): tells the card the monitor's shape, until it
+// reboots (the setup menu's saved value is the power-on default). 16:9 adds
+// the 16:9 resolutions. The card rejects 4:3 while it shows a 16:9
+// resolution: switch to a 4:3 one first.
+typedef enum { FC_ASPECT_4_3 = 0, FC_ASPECT_16_9 = 1 } FcAspect;
+int fc_aspect_ratio(uint8_t *buf, size_t max, FcAspect aspect);
 
 // Image upload (0x10): stores an FVB file (from fvb-convert) in an image
 // slot, 0-1023: 7 + size bytes. The card rejects an upload into a slot in
@@ -186,6 +197,9 @@ enum {
     FC_RES_640X480 = 1 << 0,
     FC_RES_640X240 = 1 << 1,
     FC_RES_320X240 = 1 << 2,
+    FC_RES_848X480 = 1 << 3,   // 16:9 ones: only while the monitor is 16:9
+    FC_RES_848X240 = 1 << 4,
+    FC_RES_424X240 = 1 << 5,
 };
 
 // Mouse buttons (FcMouseButton.button; bit n of FcMouseMotion.buttons is

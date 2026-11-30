@@ -11,6 +11,9 @@ static const struct {
     [FB_RES_640X480] = { 640, 480 },
     [FB_RES_640X240] = { 640, 240 },
     [FB_RES_320X240] = { 320, 240 },
+    [FB_RES_848X480] = { 848, 480 },
+    [FB_RES_848X240] = { 848, 240 },
+    [FB_RES_424X240] = { 424, 240 },
 };
 
 bool fb_resolution_size(FbResolution resolution, int *width, int *height)

@@ -32,7 +32,7 @@ typedef struct {
 
 // In reading order, column by column.
 static const IndexSection index_sections[] = {
-    { "Setup", 0, { &api_fc_info, &api_fc_mode_switch } },
+    { "Setup", 0, { &api_fc_info, &api_fc_mode_switch, &api_fc_aspect_ratio } },
     { "Uploads", 0,
       { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
     { "Events", 0,
@@ -61,6 +61,7 @@ typedef struct {
 static const PageDef page_defs[API_PAGES] = {
     { "Setup", &api_fc_info, nullptr },
     { "Setup", &api_fc_mode_switch, nullptr },
+    { "Setup", &api_fc_aspect_ratio, nullptr },
     { "Drawing", &api_fc_clear, nullptr },
     { "Drawing", &api_fc_pixel, nullptr },
     { "Drawing", &api_fc_pixels, nullptr },
@@ -113,13 +114,13 @@ PAGE_DRAW(0) PAGE_DRAW(1) PAGE_DRAW(2) PAGE_DRAW(3) PAGE_DRAW(4) PAGE_DRAW(5)
 PAGE_DRAW(6) PAGE_DRAW(7) PAGE_DRAW(8) PAGE_DRAW(9) PAGE_DRAW(10) PAGE_DRAW(11)
 PAGE_DRAW(12) PAGE_DRAW(13) PAGE_DRAW(14) PAGE_DRAW(15) PAGE_DRAW(16) PAGE_DRAW(17)
 PAGE_DRAW(18) PAGE_DRAW(19) PAGE_DRAW(20) PAGE_DRAW(21) PAGE_DRAW(22) PAGE_DRAW(23)
-PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27) PAGE_DRAW(28)
+PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27) PAGE_DRAW(28) PAGE_DRAW(29)
 
 const DemoPage *const api_pages[API_PAGES] = {
     &page_0, &page_1, &page_2, &page_3, &page_4, &page_5, &page_6, &page_7,
     &page_8, &page_9, &page_10, &page_11, &page_12, &page_13, &page_14, &page_15,
     &page_16, &page_17, &page_18, &page_19, &page_20, &page_21, &page_22, &page_23,
-    &page_24, &page_25, &page_26, &page_27, &page_28,
+    &page_24, &page_25, &page_26, &page_27, &page_28, &page_29,
 };
 
 // ---- The index ------------------------------------------------------------------
