@@ -29,7 +29,7 @@ static_assert(MEMMAP_HEIGHT == 2 * (BORDER + PAD) + 9 + PAD + BAR_HEIGHT + PAD +
 
 static struct {
     Framebuffer *fb;
-    uint8_t *saved;     // the bytes under the box, row by row
+    uint8_t *saved;     // the bytes under the box, each row PackBits-encoded
     int x, y;           // the box's top-left corner
     int first_byte;     // of each row, and how many
     int row_bytes;
@@ -137,6 +137,68 @@ static uint32_t framebuffer_bytes(const Framebuffer *fb)
     return (uint32_t)(fb->stride * fb->height * (fb_is_double(fb) ? 2 : 1));
 }
 
+// The pixels under the box are kept run-length encoded (PackBits), each
+// row on its own: a control byte c, then c + 1 literal bytes (c < 128) or
+// one byte repeated c - 126 times (2..129). Plain areas shrink a lot; the
+// worst case (no two neighbors alike) grows by one byte in 128.
+enum { MAX_LITERAL = 128, MIN_RUN = 2, MAX_RUN = 129 };
+
+static size_t run_length(const uint8_t *src, size_t n)
+{
+    size_t len = 1;
+    while (len < n && len < MAX_RUN && src[len] == src[0])
+        len++;
+    return len;
+}
+
+// Encodes n bytes into out (null: only counts). Returns the encoded size.
+static size_t pack_row(const uint8_t *src, size_t n, uint8_t *out)
+{
+    size_t size = 0;
+    size_t i = 0;
+    while (i < n) {
+        size_t run = run_length(src + i, n - i);
+        if (run >= MIN_RUN) {
+            if (out != nullptr) {
+                out[size] = (uint8_t)(run + 126);
+                out[size + 1] = src[i];
+            }
+            size += 2;
+            i += run;
+            continue;
+        }
+        // Literals up to the next run (or the limit).
+        size_t start = i;
+        while (i < n && i - start < MAX_LITERAL && run_length(src + i, n - i) < MIN_RUN)
+            i++;
+        size_t len = i - start;
+        if (out != nullptr) {
+            out[size] = (uint8_t)(len - 1);
+            memcpy(out + size + 1, src + start, len);
+        }
+        size += 1 + len;
+    }
+    return size;
+}
+
+// Decodes one row of n bytes into dst; returns where the next row starts.
+static const uint8_t *unpack_row(const uint8_t *src, uint8_t *dst, size_t n)
+{
+    size_t i = 0;
+    while (i < n) {
+        uint8_t c = *src++;
+        if (c < MAX_LITERAL) {
+            memcpy(dst + i, src, (size_t)c + 1);
+            src += c + 1;
+            i += (size_t)c + 1;
+        } else {
+            memset(dst + i, *src++, (size_t)c - 126);
+            i += (size_t)c - 126;
+        }
+    }
+    return src;
+}
+
 bool memmap_open(Framebuffer *fb)
 {
     if (memmap_is_open())
@@ -150,12 +212,22 @@ bool memmap_open(Framebuffer *fb)
     int y = (fb->height - MEMMAP_HEIGHT) / 2;
     int first = x * FORTUNA_BPP / 8;
     int row_bytes = ((x + MEMMAP_WIDTH) * FORTUNA_BPP + 7) / 8 - first;
-    uint8_t *saved = malloc((size_t)row_bytes * MEMMAP_HEIGHT);
+    // Drawn on the buffer on screen: with double buffering the host's back
+    // buffer is left alone. Nothing swaps while the map is open.
+    uint8_t *shown = fb->buffers[fb->shown];
+    size_t packed = 0;
+    for (int row = 0; row < MEMMAP_HEIGHT; row++)
+        packed += pack_row(shown + (y + row) * fb->stride + first, (size_t)row_bytes, nullptr);
+    uint8_t *saved = malloc(packed);
     if (saved == nullptr) {
-        fprintf(stderr, "memmap: no memory to save the %d bytes under the map\n",
-                row_bytes * MEMMAP_HEIGHT);
+        fprintf(stderr, "memmap: no memory to save the %zu bytes (RLE) under the map\n", packed);
         return false;
     }
+    uint8_t *out = saved;
+    for (int row = 0; row < MEMMAP_HEIGHT; row++)
+        out += pack_row(shown + (y + row) * fb->stride + first, (size_t)row_bytes, out);
+    printf("memmap: %d bytes under the map saved in %zu (RLE)\n", row_bytes * MEMMAP_HEIGHT,
+           packed);
 
     SysMemory memory;
     sysinfo_memory(&memory);
@@ -164,13 +236,8 @@ bool memmap_open(Framebuffer *fb)
                  (uint32_t)slot_available(), parts);
     print_parts(memory.total, parts);
 
-    // Drawn on the buffer on screen: with double buffering the host's back
-    // buffer is left alone. Nothing swaps while the map is open.
     uint8_t *drawing = fb->pixels;
-    fb->pixels = fb->buffers[fb->shown];
-    for (int row = 0; row < MEMMAP_HEIGHT; row++)
-        memcpy(saved + row * row_bytes, fb->pixels + (y + row) * fb->stride + first,
-               (size_t)row_bytes);
+    fb->pixels = shown;
     draw_box(fb, x, y, memory.total, parts);
     fb->pixels = drawing;
 
@@ -184,9 +251,10 @@ static void close_map(void)
 {
     Framebuffer *fb = open_map.fb;
     uint8_t *shown = fb->buffers[fb->shown];
+    const uint8_t *src = open_map.saved;
     for (int row = 0; row < MEMMAP_HEIGHT; row++)
-        memcpy(shown + (open_map.y + row) * fb->stride + open_map.first_byte,
-               open_map.saved + row * open_map.row_bytes, (size_t)open_map.row_bytes);
+        src = unpack_row(src, shown + (open_map.y + row) * fb->stride + open_map.first_byte,
+                         (size_t)open_map.row_bytes);
     memmap_reset();
 }
 

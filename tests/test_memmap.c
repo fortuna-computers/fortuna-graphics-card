@@ -222,6 +222,55 @@ static void test_graphics_small_screen(void)
     free(before);
 }
 
+// The saved pixels are run-length encoded: a plain screen, one with no two
+// neighboring bytes alike, and runs cut by single bytes all come back exactly.
+static void check_restored(void (*paint)(void))
+{
+    start_card(FB_RES_640X480, false);
+    paint();
+    uint8_t *before = copy_shown();
+    press_map_key();
+    CHECK(memmap_is_open());
+    press(KEY_A);
+    CHECK(!memmap_is_open());
+    CHECK(shown_equals(before));
+    free(before);
+}
+
+static void paint_plain(void)
+{
+    fb_clear(&card, YELLOW);
+}
+
+static void paint_noise(void)
+{
+    uint32_t seed = 12345;
+    for (int i = 0; i < card.stride * card.height; i++) {
+        seed = seed * 1103515245 + 12345;
+        card.pixels[i] = (uint8_t)(seed >> 16);
+    }
+}
+
+static void paint_mixed(void)
+{
+    // Runs of 1..200 bytes alternating with lone bytes: every run and literal length.
+    int len = 1;
+    for (int i = 0; i < card.stride * card.height;) {
+        for (int k = 0; k < len && i < card.stride * card.height; k++)
+            card.pixels[i++] = 0x11;
+        if (i < card.stride * card.height)
+            card.pixels[i++] = (uint8_t)len;
+        len = len % 200 + 1;
+    }
+}
+
+static void test_saved_pixels_rle(void)
+{
+    check_restored(paint_plain);
+    check_restored(paint_noise);
+    check_restored(paint_mixed);
+}
+
 // ---- terminal mode ------------------------------------------------------------
 
 static void test_terminal_mode(void)
@@ -259,6 +308,7 @@ int main(void)
     test_graphics_open_and_close();
     test_graphics_double_buffer();
     test_graphics_small_screen();
+    test_saved_pixels_rle();
     test_terminal_mode();
     return check_exit_code();
 }

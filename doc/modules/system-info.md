@@ -9,7 +9,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](
 
 Ctrl+Shift+F12, in terminal or graphics mode, shows a box in the middle of the screen (276x84, Tiny5 6x9 font) with a bar of the RAM piled by use, not by address: program, stacks, framebuffer, images+fonts (slot arena in use), slots free, other heap (heap in use minus framebuffer and arena: libvterm and the rest), free heap; a legend gives each in KB. The figures are taken when it opens and printed on stdout (`memmap:`).
 
-- The pixels under the box (about 11.6 KB) are saved and put back on close; with double buffering it is drawn on the buffer on screen, the back buffer is left alone.
+- The pixels under the box (11,592 bytes raw) are saved run-length encoded (PackBits, row by row: a plain screen takes a few hundred bytes, no two neighbors alike up to 11,764) and put back on close; with double buffering it is drawn on the buffer on screen, the back buffer is left alone.
 - Any key press closes it; the press is not passed on. While open the card stands still: host commands and UART bytes wait in their queues (busy rises as usual), keys and mouse go nowhere else.
 - Not available while the demo runs (the demo owns the input).
 - Code: `src/memmap/`, driven from `src/comm/comm_core.c`.
