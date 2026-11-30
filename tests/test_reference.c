@@ -17,7 +17,7 @@ static bool file_exists(const char *path)
 
 static void test_match_and_mismatch(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 8, 4));
     fb_hline(&fb, 1, 1, 5, 9);
     CHECK(reference_save(&fb, "ref_expected.png"));
@@ -46,7 +46,7 @@ static void test_match_and_mismatch(void)
 
 static void test_size_mismatch(void)
 {
-    Framebuffer small, big;
+    Framebuffer small = {}, big = {};
     CHECK(fb_init(&small, 4, 4));
     CHECK(fb_init(&big, 5, 4));
     CHECK(reference_save(&small, "ref_small.png"));
@@ -57,7 +57,7 @@ static void test_size_mismatch(void)
 
 static void test_missing_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 4));
     CHECK(!reference_compare(&fb, "ref_does_not_exist.png", "ref_missing.fail.png"));
     fb_free(&fb);
@@ -67,7 +67,7 @@ static void test_color_not_in_palette(void)
 {
     uint8_t rgb[2 * 2 * 3] = { [0] = 1, [1] = 2, [2] = 3 };   // #010203 at (0, 0)
     CHECK(stbi_write_png("ref_bad_color.png", 2, 2, 3, rgb, 2 * 3) != 0);
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 2, 2));
     CHECK(!reference_compare(&fb, "ref_bad_color.png", "ref_bad_color.fail.png"));
     fb_free(&fb);

@@ -98,7 +98,7 @@ static void test_bad_resolution_keeps_mode(void)
 
 static void test_init_recognizes_resolutions(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 640, 240));
     CHECK(fb.resolution == FB_RES_640X240);
     fb_free(&fb);

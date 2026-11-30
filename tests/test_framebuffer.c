@@ -13,7 +13,7 @@
 // A width-10 framebuffer filled with 5, one hline drawn in color 10 on row 1.
 static const char *hline_row(int16_t x, int16_t len)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     fb_init(&fb, 10, 3);
     memset(fb.pixels, 0x55, (size_t)fb.stride * (size_t)fb.height);
     fb_hline(&fb, x, 1, len, 0xA);
@@ -61,7 +61,7 @@ static void test_hline_extreme_coordinates(void)
 
 static void test_hline_rows_out_of_range(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 2));
     fb_hline(&fb, 0, -1, 4, 15);
     fb_hline(&fb, 0, 2, 4, 15);
@@ -73,7 +73,7 @@ static void test_hline_rows_out_of_range(void)
 
 static void test_hline_odd_width_leaves_padding(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 7, 1));
     fb_hline(&fb, -1, 0, 100, 0xC);
     CHECK_ROW(&fb, 0, "ccccccc");
@@ -83,7 +83,7 @@ static void test_hline_odd_width_leaves_padding(void)
 
 static void test_color_masked(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 6, 1));
     fb_set_pixel(&fb, 0, 0, 0x1A);
     fb_set_pixel(&fb, 1, 0, 0xF3);
@@ -94,7 +94,7 @@ static void test_color_masked(void)
 
 static void test_pixel_clipping_extremes(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 2));
     fb_set_pixel(&fb, INT16_MIN, 0, 15);
     fb_set_pixel(&fb, INT16_MAX, 0, 15);
@@ -108,7 +108,7 @@ static void test_pixel_clipping_extremes(void)
 // A picture of hlines in every color, alignment and clipping case.
 static void test_hline_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 32, 20));
     for (int color = 0; color < 16; color++)
         fb_hline(&fb, (int16_t)(color % 2), (int16_t)color, (int16_t)(16 + color), (uint8_t)color);
@@ -123,7 +123,7 @@ static void test_hline_reference(void)
 // Colors 0, 1, 14 (odd width, so the last byte holds padding).
 static void test_to_rgb(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 3, 1));
     fb_set_pixel(&fb, 1, 0, 1);
     fb_set_pixel(&fb, 2, 0, 14);

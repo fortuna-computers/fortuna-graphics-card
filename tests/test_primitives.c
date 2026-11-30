@@ -28,7 +28,7 @@ static bool covers(const Framebuffer *fill, const Framebuffer *outline)
 
 static void test_clear(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 7, 2));
     fb_set_pixel(&fb, 2, 1, 9);
     fb_clear(&fb, 3);
@@ -40,7 +40,7 @@ static void test_clear(void)
 
 static void test_line_straight(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 7, 5));
     fb_line(&fb, 1, 0, 5, 0, 1);    // horizontal
     fb_line(&fb, 4, 1, 2, 1, 2);    // horizontal, reversed
@@ -56,7 +56,7 @@ static void test_line_straight(void)
 
 static void test_line_diagonal(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 7, 3));
     fb_line(&fb, 0, 0, 6, 2, 1);
     CHECK_ROW(&fb, 0, "1100000");
@@ -80,7 +80,7 @@ static void test_line_reversible(void)
         {0, 0, 9, 4}, {0, 0, 4, 9}, {9, 0, 0, 3}, {2, 9, 7, 0}, {0, 1, 9, 2},
     };
     for (size_t i = 0; i < sizeof ends / sizeof ends[0]; i++) {
-        Framebuffer a, b;
+        Framebuffer a = {}, b = {};
         CHECK(fb_init(&a, 10, 10) && fb_init(&b, 10, 10));
         fb_line(&a, ends[i][0], ends[i][1], ends[i][2], ends[i][3], 1);
         fb_line(&b, ends[i][2], ends[i][3], ends[i][0], ends[i][1], 1);
@@ -92,7 +92,7 @@ static void test_line_reversible(void)
 
 static void test_line_extremes(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 4));
     fb_line(&fb, INT16_MIN, INT16_MIN, INT16_MAX, INT16_MAX, 2);   // through (0,0)
     fb_line(&fb, INT16_MIN, 1, INT16_MAX, 1, 7);
@@ -106,7 +106,7 @@ static void test_line_extremes(void)
 
 static void test_rect(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 6, 5));
     fb_rect(&fb, 1, 1, 4, 3, 0xC);
     CHECK_ROW(&fb, 0, "000000");
@@ -135,7 +135,7 @@ static void test_rect(void)
 
 static void test_fill_rect(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 6, 4));
     fb_fill_rect(&fb, 1, 1, 3, 2, 0xA);
     fb_fill_rect(&fb, 4, -3, 10, 4, 0xB);   // clipped
@@ -148,7 +148,7 @@ static void test_fill_rect(void)
 
 static void test_rect_empty_and_extreme(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 4));
     fb_rect(&fb, 1, 1, 0, 2, 1);
     fb_rect(&fb, 1, 1, 2, 0, 1);
@@ -179,7 +179,7 @@ static void test_rect_empty_and_extreme(void)
 
 static void test_circle_small(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 5, 5));
     fb_circle(&fb, 2, 2, 0, 1);
     CHECK_ROW(&fb, 1, "00000");
@@ -217,7 +217,7 @@ static void test_circle_small(void)
 
 static void test_circle_off_screen(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 10, 10));
     fb_circle(&fb, INT16_MIN, INT16_MIN, INT16_MAX, 1);   // rightmost x = -1
     fb_fill_circle(&fb, INT16_MAX, INT16_MAX, INT16_MAX, 1); // nearest: 9600 away
@@ -245,7 +245,7 @@ static void test_circle_off_screen(void)
 
 static void test_polyline(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 5, 4));
     const FbPoint points[] = {{0, 0}, {3, 0}, {3, 3}, {1, 3}};
     fb_polyline(&fb, points, 0, 1);
@@ -263,7 +263,7 @@ static void test_polyline(void)
 
 static void test_fill_polygon(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 7, 7));
     const FbPoint triangle[] = {{0, 0}, {6, 0}, {0, 6}};
     CHECK(fb_fill_polygon(&fb, triangle, 3, 1));
@@ -289,7 +289,7 @@ static void test_fill_polygon_limit(void)
     static FbPoint points[FB_MAX_POLYGON_POINTS + 1];
     for (int i = 0; i <= FB_MAX_POLYGON_POINTS; i++)   // a zigzag down the screen
         points[i] = (FbPoint){(int16_t)(i % 2 * 3), (int16_t)(i / 4)};
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 4));
     CHECK(!fb_fill_polygon(&fb, points, FB_MAX_POLYGON_POINTS + 1, 1));
     CHECK(all_zero(&fb));
@@ -300,7 +300,7 @@ static void test_fill_polygon_limit(void)
 
 static void test_fill_polygon_off_screen(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 4));
     const FbPoint far[] = {{INT16_MIN, INT16_MIN}, {INT16_MAX, INT16_MIN}, {INT16_MAX, -1}};
     CHECK(fb_fill_polygon(&fb, far, 3, 1));
@@ -320,7 +320,7 @@ static const FbPoint concave[] = {{2, 2}, {30, 4}, {14, 14}, {36, 30}, {4, 36}, 
 static void test_fill_covers_outline(void)
 {
     for (int r = 0; r <= 20; r++) {
-        Framebuffer fill, outline;
+        Framebuffer fill = {}, outline = {};
         CHECK(fb_init(&fill, 50, 50) && fb_init(&outline, 50, 50));
         fb_fill_circle(&fill, 24, 25, (int16_t)r, 1);
         fb_circle(&outline, 24, 25, (int16_t)r, 1);
@@ -332,7 +332,7 @@ static void test_fill_covers_outline(void)
         {star, 5}, {concave, 6},
     };
     for (size_t i = 0; i < sizeof shapes / sizeof shapes[0]; i++) {
-        Framebuffer fill, outline;
+        Framebuffer fill = {}, outline = {};
         CHECK(fb_init(&fill, 40, 40) && fb_init(&outline, 40, 40));
         CHECK(fb_fill_polygon(&fill, shapes[i].points, shapes[i].count, 1));
         fb_polyline(&outline, shapes[i].points, shapes[i].count, 1);
@@ -347,7 +347,7 @@ static void test_fill_covers_outline(void)
 
 static void test_line_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 40, 40));
     for (int i = 0; i <= 8; i++) {   // a fan from the center, every octant
         int16_t d = (int16_t)(i * 4 + 2);
@@ -363,7 +363,7 @@ static void test_line_reference(void)
 
 static void test_rect_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 40, 30));
     fb_fill_rect(&fb, 3, 3, 14, 10, 4);
     fb_rect(&fb, 3, 3, 14, 10, 15);
@@ -378,7 +378,7 @@ static void test_rect_reference(void)
 
 static void test_circle_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 60, 40));
     for (int r = 0; r <= 15; r += 3)
         fb_circle(&fb, 17, 18, (int16_t)r, (uint8_t)(r / 3 + 9));
@@ -392,7 +392,7 @@ static void test_circle_reference(void)
 
 static void test_polygon_reference(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 80, 40));
     CHECK(fb_fill_polygon(&fb, star, 5, 14));   // even-odd: empty center
     FbPoint shifted[6];

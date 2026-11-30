@@ -187,7 +187,7 @@ static void test_builder_bytes(void)
 // transparent color, against fb_set_pixel one pixel at a time.
 static void test_draw_packed(void)
 {
-    Framebuffer a, b;
+    Framebuffer a = {}, b = {};
     CHECK(fb_init(&a, 11, 2));
     CHECK(fb_init(&b, 11, 2));
     uint8_t src[4] = { 0x12, 0x34, 0x56, 0x70 };   // pixels 1..7, then 0

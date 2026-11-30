@@ -288,7 +288,7 @@ static void test_text_command(void)
     int n = fc_text(b, sizeof b, 0, 0, FC_FONT_FORTUNA, 15, 0, "\xC3\xA3", 2);
     for (int i = 0; i < n; i++)
         comm_test_transfer(&b[i], nullptr, 1);
-    Framebuffer want;
+    Framebuffer want = {};
     CHECK(fb_init(&want, 640, 480));
     font_draw_char(&want, 0, 0, &font_fortuna, 0xE3, 15, 0);
     CHECK(memcmp(want.pixels, card.pixels, (size_t)card.stride * 480) == 0);
@@ -625,7 +625,7 @@ static void test_fps(void)
     // Off: the screen is the buffer, and the counter still runs.
     swaps_in_one_period(30);
     CHECK(card.fps.value == 30);
-    Framebuffer screen;
+    Framebuffer screen = {};
     screen_of(&card, &screen);
     CHECK(blank(&screen));
     fb_free(&screen);

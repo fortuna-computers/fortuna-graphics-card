@@ -81,7 +81,7 @@ static void test_pointer_drawing(void)
     memcpy(before, fb.pixels, sizeof before);
 
     // Hidden: the screen is the framebuffer.
-    Framebuffer screen;
+    Framebuffer screen = {};
     screen_of(&fb, &screen);
     CHECK(memcmp(screen.pixels, fb.pixels, sizeof before) == 0);
     fb_free(&screen);

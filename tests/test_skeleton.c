@@ -16,7 +16,7 @@
 
 static void test_pixel_packing(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 2));
     CHECK(fb.stride == 2);
     fb_set_pixel(&fb, 0, 0, 0xA);
@@ -31,7 +31,7 @@ static void test_pixel_packing(void)
 
 static void test_odd_width(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 3, 1));
     CHECK(fb.stride == 2);
     fb_set_pixel(&fb, 2, 0, 7);
@@ -41,7 +41,7 @@ static void test_odd_width(void)
 
 static void test_out_of_bounds(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, 4, 2));
     fb_set_pixel(&fb, -1, 0, 15);
     fb_set_pixel(&fb, 4, 0, 15);
@@ -54,7 +54,7 @@ static void test_out_of_bounds(void)
 
 static void test_bad_sizes(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(!fb_init(&fb, 0, 10));
     CHECK(!fb_init(&fb, 10, -1));
     CHECK(!fb_init(&fb, 641, 480));
@@ -63,7 +63,7 @@ static void test_bad_sizes(void)
 
 static void test_skeleton_picture(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     CHECK(fb_init(&fb, PICTURE_WIDTH, PICTURE_HEIGHT));
     CHECK(comm_init(&fb));
     uint8_t cmd[4096];

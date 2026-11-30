@@ -23,7 +23,7 @@ static void fill_pattern(Framebuffer *fb)
 // The model: new pixel (x, y) is old pixel (x + dx, y + dy), or BG outside.
 static bool scroll_matches(int w, int h, int dx, int dy)
 {
-    Framebuffer before, fb;
+    Framebuffer before = {}, fb = {};
     fb_init(&before, w, h);
     fb_init(&fb, w, h);
     fill_pattern(&before);
@@ -83,7 +83,7 @@ static void test_screen_size(void)
 // positive dy moves it up.
 static void test_direction(void)
 {
-    Framebuffer fb;
+    Framebuffer fb = {};
     fb_init(&fb, 6, 3);
     fb_set_pixel(&fb, 2, 1, 0xA);
     fb_scroll(&fb, 1, 1, 0);
