@@ -20,7 +20,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 
 | Working on | Read |
 | --- | --- |
-| Anything (start of session) | `doc/STATUS.md` |
+| Anything (start of session) | `doc/STATUS.md` (older Done entries: `doc/status-history.md`, only when needed) |
 | Architecture, platforms, emulators, client library, tools, dev order | `doc/overview.md` |
 | SPI opcodes, events, info query, upload | `doc/protocol.md` |
 | Framebuffer (task 6) | `doc/modules/framebuffer.md` |
