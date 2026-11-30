@@ -14,7 +14,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-7)
 - [x] 7.5 FVF loader
 - [x] 7.6 Font slot upload and delete
-- [ ] 7.7 Draw missing chars on Fortuna font
+- [x] 7.7 Draw missing chars on Fortuna font
 - [x] 7.8 Add a very small font (tiny5 6x9, Tiny5 Mono)
 
 ## 13. Other, bugs
