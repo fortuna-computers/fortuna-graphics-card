@@ -40,9 +40,10 @@ void slot_free(void **owner);
 size_t slot_available(void);
 size_t slot_largest_free(void);
 
-// The arena's size in bytes, headers included (what it took from the heap);
-// 0 with no arena. Used by the RAM map.
-size_t slot_memory_size(void);
+// Any core (the RAM map reads them on Core 1): the arena's size, what it
+// took from the heap (0 with no arena), and the bytes its blocks take,
+// headers included.
+void slot_memory_figures(size_t *size, size_t *used);
 
 // Moves every block to the start of the arena, in address order, and points
 // each owner at its block's new place, so the free memory becomes one gap.

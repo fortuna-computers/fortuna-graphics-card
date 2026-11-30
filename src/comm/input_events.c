@@ -3,7 +3,6 @@
 #include "bytes.h"
 #include "events.h"
 #include "input/input_core.h"
-#include "memmap/memmap.h"
 
 #include <stdint.h>
 
@@ -83,7 +82,7 @@ static int16_t add_saturated(int16_t a, int16_t b)
     return (int16_t)(sum > INT16_MAX ? INT16_MAX : sum < INT16_MIN ? INT16_MIN : sum);
 }
 
-bool input_events_forward(void)
+void input_events_forward(void)
 {
     InputEvent ev;
     InputEvent motion;
@@ -106,8 +105,6 @@ bool input_events_forward(void)
             send_motion(&motion);
             have_motion = false;
         }
-        if (memmap_is_key(&ev))
-            return true;
         if (ev.type == INPUT_KEY)
             send_key(&ev);
         else
@@ -115,5 +112,4 @@ bool input_events_forward(void)
     }
     if (have_motion)
         send_motion(&motion);
-    return false;
 }

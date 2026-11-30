@@ -9,7 +9,6 @@
 #include "images/images.h"
 #include "input/input_core.h"
 #include "input_events.h"
-#include "memmap/memmap.h"
 #include "rx_queue.h"
 #include "terminal/terminal.h"
 #include "terminal_mode.h"
@@ -31,7 +30,6 @@ bool comm_core_init(Framebuffer *fb)
         return false;
     }
     terminal_mode_leave();
-    memmap_reset();
     card_fb = fb;
     rxq_reset();
     uartq_reset();
@@ -82,7 +80,7 @@ bool comm_irq(void)
 
 // While the demo runs (0xF0, until reset) it owns the card: host bytes are
 // dropped unread and the keyboard and mouse go to the demo, not the host.
-static void drop_host_bytes(void)
+static void run_demo(void)
 {
     size_t n = rxq_count();
     if (n > 0) {
@@ -91,11 +89,6 @@ static void drop_host_bytes(void)
             fprintf(stderr, "comm: demo running, host bytes ignored until reset\n");
         demo_ignore_logged = true;
     }
-}
-
-static void run_demo(void)
-{
-    drop_host_bytes();
     demo_step();
 }
 
@@ -123,13 +116,8 @@ static void run_terminal(void)
     while ((n = uartq_take(chunk, sizeof chunk)) > 0)
         terminal_receive(chunk, n);
     InputEvent ev;
-    while (input_next_event(&ev)) {
-        if (memmap_is_key(&ev)) {
-            memmap_open(card_fb);
-            return;   // the card stands still while the map is open
-        }
+    while (input_next_event(&ev))
         terminal_input(&ev);
-    }
     dispatch_run();
     if (terminal_mode_active())   // a mode switch may have just left it
         terminal_poll();
@@ -137,29 +125,9 @@ static void run_terminal(void)
         uart_ignore_logged = false;
 }
 
-// While the RAM map is open the card stands still: host commands and UART
-// bytes wait in their queues (graphics mode and the demo still drop UART
-// bytes, the demo host bytes too, as always), and input only goes to the
-// map, whose key presses close it. The demo is paused.
-static void run_memmap(void)
-{
-    InputEvent ev;
-    while (memmap_is_open() && input_next_event(&ev))
-        memmap_input(&ev);
-    if (demo_running())
-        drop_host_bytes();
-    if (!terminal_mode_active())
-        drop_uart_bytes();
-}
-
 void comm_core_run(void)
 {
     dispatch_resync();
-    if (memmap_is_open()) {
-        run_memmap();
-        if (memmap_is_open())
-            return;
-    }
     commands_run_defragment();   // busy has been up since the last run
     if (demo_running()) {
         drop_uart_bytes();
@@ -168,10 +136,8 @@ void comm_core_run(void)
         run_terminal();
     } else {
         drop_uart_bytes();
-        if (input_events_forward())
-            memmap_open(card_fb);
-        if (!memmap_is_open())
-            dispatch_run();
+        input_events_forward();
+        dispatch_run();
     }
 
     uint32_t lost_bytes = rxq_take_dropped();

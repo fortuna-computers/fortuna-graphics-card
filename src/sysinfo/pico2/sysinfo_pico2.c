@@ -10,6 +10,7 @@
 
 #include <hardware/regs/addressmap.h>
 #include <malloc.h>
+#include <pico/mutex.h>
 
 void sysinfo_get(SysInfo *info)
 {
@@ -26,6 +27,24 @@ void sysinfo_get(SysInfo *info)
         .output_type = SYSINFO_OUTPUT_VGA,
         .max_spi_clock_khz = 1200,   // drawing keeps up with the link below ~1.7 MHz, busy pin or not
     };
+}
+
+// newlib calls these around malloc, free and mallinfo. The SDK leaves them
+// empty and guards only malloc and free (with its own mutex), but the RAM
+// map calls mallinfo on Core 1 while Core 0 may be in malloc: this lock
+// keeps mallinfo from walking the heap while it changes.
+auto_init_recursive_mutex(heap_lock);
+
+void __malloc_lock(struct _reent *reent)
+{
+    (void)reent;
+    recursive_mutex_enter_blocking(&heap_lock);
+}
+
+void __malloc_unlock(struct _reent *reent)
+{
+    (void)reent;
+    recursive_mutex_exit(&heap_lock);
 }
 
 // Linker symbols (pico_standard_link): the heap runs from the end of bss to

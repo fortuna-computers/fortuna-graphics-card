@@ -2,10 +2,11 @@
 
 #include "fonts/builtin.h"
 #include "fonts/font.h"
+#include "framebuffer/box_overlay.h"
 #include "framebuffer/slot_memory.h"
+#include "input/input_core.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -17,7 +18,7 @@ enum {
     SWATCH = 7,
     LEGEND_ROWS = 4,
     LEGEND_CHARS = 20,   // "Images+fonts  338 KB"
-    COLUMN = 136,        // legend column pitch
+    COLUMN = 140,        // legend column pitch
     WHITE = 15,
     BLACK = 0,
 };
@@ -27,20 +28,14 @@ static_assert(MEMMAP_WIDTH == 2 * (BORDER + PAD) + COLUMN + SWATCH + 3 + LEGEND_
 static_assert(MEMMAP_HEIGHT == 2 * (BORDER + PAD) + 9 + PAD + BAR_HEIGHT + PAD + 1 + LEGEND_ROWS * LINE - 2,
               "box height: title, bar and legend");
 
-static struct {
-    Framebuffer *fb;
-    uint8_t *saved;     // the bytes under the box, each row PackBits-encoded
-    int x, y;           // the box's top-left corner
-    int first_byte;     // of each row, and how many
-    int row_bytes;
-} open_map;
+static Framebuffer *open_on;    // the framebuffer the map shows on; null when closed
+static uint8_t held[256 / 8];   // keys whose press the map took: their release is the map's too
 
 void memmap_parts(const SysMemory *memory, uint32_t framebuffer, uint32_t arena,
-                  uint32_t arena_free, MemmapPart parts[MEMMAP_PARTS])
+                  uint32_t arena_used, MemmapPart parts[MEMMAP_PARTS])
 {
     uint32_t known = framebuffer + arena;
     uint32_t heap_used = memory->heap_used > known ? memory->heap_used : known;
-    uint32_t arena_used = arena > arena_free ? arena - arena_free : 0;
     const MemmapPart pile[MEMMAP_PARTS] = {
         { "Program", 8, memory->program },                       // red
         { "Stacks", 9, memory->stacks },                         // magenta
@@ -54,15 +49,9 @@ void memmap_parts(const SysMemory *memory, uint32_t framebuffer, uint32_t arena,
     memcpy(parts, pile, sizeof pile);
 }
 
-bool memmap_is_key(const InputEvent *ev)
-{
-    return ev->type == INPUT_KEY && ev->pressed && ev->hid == KEY_F12
-           && (ev->modifiers & INPUT_MOD_CTRL) && (ev->modifiers & INPUT_MOD_SHIFT);
-}
-
 bool memmap_is_open(void)
 {
-    return open_map.saved != nullptr;
+    return open_on != nullptr;
 }
 
 static uint32_t kb(uint32_t bytes)
@@ -133,140 +122,81 @@ static void print_parts(uint32_t total, const MemmapPart parts[MEMMAP_PARTS])
     printf("\n");
 }
 
+// What the box overlay's painter needs.
+typedef struct {
+    uint32_t total;
+    MemmapPart parts[MEMMAP_PARTS];
+} Figures;
+
+static void paint(Framebuffer *strip, int top, void *context)
+{
+    const Figures *f = context;
+    draw_box(strip, 0, -top, f->total, f->parts);
+}
+
 static uint32_t framebuffer_bytes(const Framebuffer *fb)
 {
     return (uint32_t)(fb->stride * fb->height * (fb_is_double(fb) ? 2 : 1));
 }
 
-// The pixels under the box are kept run-length encoded (PackBits), each
-// row on its own: a control byte c, then c + 1 literal bytes (c < 128) or
-// one byte repeated c - 126 times (2..129). Plain areas shrink a lot; the
-// worst case (no two neighbors alike) grows by one byte in 128.
-enum { MAX_LITERAL = 128, MIN_RUN = 2, MAX_RUN = 129 };
-
-static size_t run_length(const uint8_t *src, size_t n)
+static void open_map(Framebuffer *fb)
 {
-    size_t len = 1;
-    while (len < n && len < MAX_RUN && src[len] == src[0])
-        len++;
-    return len;
-}
-
-// Encodes n bytes into out (null: only counts). Returns the encoded size.
-static size_t pack_row(const uint8_t *src, size_t n, uint8_t *out)
-{
-    size_t size = 0;
-    size_t i = 0;
-    while (i < n) {
-        size_t run = run_length(src + i, n - i);
-        if (run >= MIN_RUN) {
-            if (out != nullptr) {
-                out[size] = (uint8_t)(run + 126);
-                out[size + 1] = src[i];
-            }
-            size += 2;
-            i += run;
-            continue;
-        }
-        // Literals up to the next run (or the limit).
-        size_t start = i;
-        while (i < n && i - start < MAX_LITERAL && run_length(src + i, n - i) < MIN_RUN)
-            i++;
-        size_t len = i - start;
-        if (out != nullptr) {
-            out[size] = (uint8_t)(len - 1);
-            memcpy(out + size + 1, src + start, len);
-        }
-        size += 1 + len;
-    }
-    return size;
-}
-
-// Decodes one row of n bytes into dst; returns where the next row starts.
-static const uint8_t *unpack_row(const uint8_t *src, uint8_t *dst, size_t n)
-{
-    size_t i = 0;
-    while (i < n) {
-        uint8_t c = *src++;
-        if (c < MAX_LITERAL) {
-            memcpy(dst + i, src, (size_t)c + 1);
-            src += c + 1;
-            i += (size_t)c + 1;
-        } else {
-            memset(dst + i, *src++, (size_t)c - 126);
-            i += (size_t)c - 126;
-        }
-    }
-    return src;
-}
-
-bool memmap_open(Framebuffer *fb)
-{
-    if (memmap_is_open())
-        return true;
     if (fb->width < MEMMAP_WIDTH || fb->height < MEMMAP_HEIGHT) {
         fprintf(stderr, "memmap: screen %dx%d too small for the map\n", fb->width, fb->height);
-        return false;
+        return;
     }
-    // Centred, on an even pixel so it starts on a byte boundary at 4 bpp.
-    int x = (fb->width - MEMMAP_WIDTH) / 2 / 2 * 2;
-    int y = (fb->height - MEMMAP_HEIGHT) / 2;
-    int first = x * FORTUNA_BPP / 8;
-    int row_bytes = ((x + MEMMAP_WIDTH) * FORTUNA_BPP + 7) / 8 - first;
-    // Drawn on the buffer on screen: with double buffering the host's back
-    // buffer is left alone. Nothing swaps while the map is open.
-    uint8_t *shown = fb->buffers[fb->shown];
-    size_t packed = 0;
-    for (int row = 0; row < MEMMAP_HEIGHT; row++)
-        packed += pack_row(shown + (y + row) * fb->stride + first, (size_t)row_bytes, nullptr);
-    uint8_t *saved = malloc(packed);
-    if (saved == nullptr) {
-        fprintf(stderr, "memmap: no memory to save the %zu bytes (RLE) under the map\n", packed);
-        return false;
-    }
-    uint8_t *out = saved;
-    for (int row = 0; row < MEMMAP_HEIGHT; row++)
-        out += pack_row(shown + (y + row) * fb->stride + first, (size_t)row_bytes, out);
-    printf("memmap: %d bytes under the map saved in %zu (RLE)\n", row_bytes * MEMMAP_HEIGHT,
-           packed);
-
     SysMemory memory;
     sysinfo_memory(&memory);
-    MemmapPart parts[MEMMAP_PARTS];
-    memmap_parts(&memory, framebuffer_bytes(fb), (uint32_t)slot_memory_size(),
-                 (uint32_t)slot_available(), parts);
-    print_parts(memory.total, parts);
-
-    uint8_t *drawing = fb->pixels;
-    fb->pixels = shown;
-    draw_box(fb, x, y, memory.total, parts);
-    fb->pixels = drawing;
-
-    open_map = (typeof(open_map)){
-        .fb = fb, .saved = saved, .x = x, .y = y, .first_byte = first, .row_bytes = row_bytes,
-    };
-    return true;
+    size_t arena, arena_used;
+    slot_memory_figures(&arena, &arena_used);
+    Figures f = { .total = memory.total };
+    memmap_parts(&memory, framebuffer_bytes(fb), (uint32_t)arena, (uint32_t)arena_used, f.parts);
+    print_parts(memory.total, f.parts);
+    if (fb_box_show(fb, MEMMAP_WIDTH, MEMMAP_HEIGHT, paint, &f))
+        open_on = fb;
 }
 
 static void close_map(void)
 {
-    Framebuffer *fb = open_map.fb;
-    uint8_t *shown = fb->buffers[fb->shown];
-    const uint8_t *src = open_map.saved;
-    for (int row = 0; row < MEMMAP_HEIGHT; row++)
-        src = unpack_row(src, shown + (open_map.y + row) * fb->stride + open_map.first_byte,
-                         (size_t)open_map.row_bytes);
-    memmap_reset();
+    if (open_on != nullptr)
+        fb_box_hide(open_on);
+    open_on = nullptr;
 }
 
-void memmap_input(const InputEvent *ev)
+static bool is_held(uint8_t hid)
 {
-    if (memmap_is_open() && ev->type == INPUT_KEY && ev->pressed)
+    return held[hid / 8] & (1u << (hid % 8));
+}
+
+static void set_held(uint8_t hid, bool on)
+{
+    if (on)
+        held[hid / 8] |= (uint8_t)(1u << (hid % 8));
+    else
+        held[hid / 8] &= (uint8_t)~(1u << (hid % 8));
+}
+
+bool memmap_key(Framebuffer *fb, uint8_t hid, bool pressed, uint8_t modifiers)
+{
+    if (!pressed) {
+        bool mine = is_held(hid);
+        set_held(hid, false);
+        return mine;
+    }
+    if (memmap_is_open()) {
         close_map();
+    } else {
+        bool chord = (modifiers & INPUT_MOD_CTRL) && (modifiers & INPUT_MOD_SHIFT);
+        if (hid != KEY_F12 || !chord || fb == nullptr)
+            return false;
+        open_map(fb);
+    }
+    set_held(hid, true);
+    return true;
 }
 
 void memmap_reset(void)
 {
-    free(open_map.saved);
-    open_map = (typeof(open_map)){};
+    close_map();
+    memset(held, 0, sizeof held);
 }

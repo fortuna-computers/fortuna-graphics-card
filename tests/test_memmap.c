@@ -1,6 +1,7 @@
-// RAM map (task 5.3) on the test emulator: the pile of parts, Ctrl+Shift+F12
-// in graphics mode (single and double buffer, 320x240) and in terminal mode,
-// the card standing still while the map is open, and the pixels restored.
+// RAM map (task 5.3) on the test emulator: the pile of parts, the box
+// overlay (RLE picture drawn on row copies), and Ctrl+Shift+F12 handled by
+// the input core in graphics mode, terminal mode and the demo, with Core 0
+// running on underneath.
 #include "check.h"
 #include "reference.h"
 
@@ -8,13 +9,12 @@
 #include "comm_test.h"
 #include "demo/demo.h"
 #include "fortuna_client.h"
-#include "framebuffer/slot_memory.h"
+#include "framebuffer/box_overlay.h"
 #include "input/input.h"
 #include "input/input_core.h"
 #include "memmap/memmap.h"
 #include "output/output.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,6 +33,7 @@ static Framebuffer card;
 
 static void start_card(FbResolution resolution, bool double_buffer)
 {
+    demo_stop();
     fb_free(&card);
     CHECK(fb_set_mode(&card, resolution, double_buffer));
     CHECK(output_start(&card));
@@ -84,20 +85,26 @@ static void press(uint8_t hid)
     run_card();
 }
 
-static uint8_t *copy_shown(void)
+// What the screen shows: the shown buffer with the box overlay on top.
+static Framebuffer screen;
+
+static Framebuffer *capture(void)
 {
-    size_t size = (size_t)card.stride * card.height;
-    uint8_t *copy = malloc(size);
-    memcpy(copy, fb_shown(&card), size);
-    return copy;
+    fb_free(&screen);
+    CHECK(fb_init(&screen, card.width, card.height));
+    for (int y = 0; y < card.height; y++) {
+        uint8_t *row = screen.pixels + y * screen.stride;
+        memcpy(row, fb_shown(&card) + y * card.stride, (size_t)card.stride);
+        fb_box_overlay_row(&card, y, row);
+    }
+    return &screen;
 }
 
-static bool shown_equals(const uint8_t *copy)
+static bool same_pixels(const Framebuffer *a, const uint8_t *b)
 {
-    return memcmp(copy, fb_shown(&card), (size_t)card.stride * card.height) == 0;
+    return memcmp(a->pixels, b, (size_t)a->stride * a->height) == 0;
 }
 
-// A picture under the box, so restoring it shows.
 static void draw_stripes(void)
 {
     for (int16_t x = 0; x < card.width; x += 8)
@@ -110,13 +117,13 @@ static void test_parts_measured_heap(void)
 {
     SysMemory m = { .total = 1000, .program = 100, .stacks = 50, .heap = 850, .heap_used = 700 };
     MemmapPart p[MEMMAP_PARTS];
-    memmap_parts(&m, 300, 200, 50, p);
+    memmap_parts(&m, 300, 200, 150, p);
     CHECK(p[0].bytes == 100 && p[1].bytes == 50);   // program, stacks
     CHECK(p[2].bytes == 300);                       // framebuffer
     CHECK(p[3].bytes == 150 && p[5].bytes == 50);   // images+fonts, slots free
     CHECK(p[4].bytes == 200);                       // other heap: 700 - 300 - 200
-    CHECK(p[5].color == 0 && p[6].color == 0);      // free memory: black, last
     CHECK(p[6].bytes == 150);                       // free heap
+    CHECK(p[5].color == 0 && p[6].color == 0);      // free memory: black, last
     uint32_t sum = 0;
     for (int i = 0; i < MEMMAP_PARTS; i++)
         sum += p[i].bytes;
@@ -128,183 +135,146 @@ static void test_parts_unmeasured_heap(void)
     // heap_used 0 (emulators): only the framebuffer and the arena count.
     SysMemory m = { .total = 1000, .program = 100, .stacks = 50, .heap = 850, .heap_used = 0 };
     MemmapPart p[MEMMAP_PARTS];
-    memmap_parts(&m, 300, 200, 200, p);
+    memmap_parts(&m, 300, 200, 0, p);
     CHECK(p[3].bytes == 0 && p[5].bytes == 200);
     CHECK(p[4].bytes == 0);
     CHECK(p[6].bytes == 350);
     // More than the heap (an emulator in 640x480 double buffer): free is 0, not negative.
-    memmap_parts(&m, 600, 400, 400, p);
+    memmap_parts(&m, 600, 400, 0, p);
     CHECK(p[6].bytes == 0);
 }
 
-static void test_is_key(void)
+// ---- the box overlay ----------------------------------------------------------
+
+// Pictures that exercise the RLE: plain, no two neighboring bytes alike, and
+// runs of many lengths cut by lone bytes.
+enum { BOX_W = 280, BOX_H = 84 };
+
+static uint8_t pattern_byte(int kind, int i)
 {
-    InputEvent ev = { .type = INPUT_KEY, .pressed = true, .hid = KEY_F12,
-                      .modifiers = INPUT_MOD_CTRL | INPUT_MOD_SHIFT };
-    CHECK(memmap_is_key(&ev));
-    ev.modifiers = INPUT_MOD_CTRL;   // the setup menu's key
-    CHECK(!memmap_is_key(&ev));
-    ev.modifiers = INPUT_MOD_CTRL | INPUT_MOD_SHIFT;
-    ev.pressed = false;
-    CHECK(!memmap_is_key(&ev));
+    if (kind == 0)
+        return 0x77;
+    if (kind == 1)
+        return (uint8_t)(((unsigned)i * 2654435761u) >> 13);
+    int cycle = i % 231;
+    return cycle % 21 == 20 ? (uint8_t)(cycle | 1) : 0x11;
 }
 
-// ---- graphics mode ------------------------------------------------------------
+static void paint_pattern(Framebuffer *strip, int top, void *context)
+{
+    int kind = *(const int *)context;
+    for (int y = 0; y < strip->height; y++)
+        for (int b = 0; b < strip->stride; b++)
+            strip->pixels[y * strip->stride + b] = pattern_byte(kind, (top + y) * strip->stride + b);
+}
 
-static void test_graphics_open_and_close(void)
+static void test_box_overlay(void)
+{
+    start_card(FB_RES_640X480, false);
+    int x0 = (640 - BOX_W) / 2 / 8 * 8, y0 = (480 - BOX_H) / 2;
+    for (int kind = 0; kind < 3; kind++) {
+        CHECK(fb_box_show(&card, BOX_W, BOX_H, paint_pattern, &kind));
+        Framebuffer *s = capture();
+        bool same = true;
+        for (int y = 0; y < BOX_H; y++)
+            for (int b = 0; b < BOX_W / 2; b++)
+                same &= s->pixels[(y0 + y) * s->stride + x0 / 2 + b] == pattern_byte(kind, y * BOX_W / 2 + b);
+        CHECK(same);
+        CHECK(fb_get_pixel(s, (int16_t)(x0 - 1), (int16_t)y0) == 0);   // nothing outside
+        CHECK(!fb_box_on_row(&card, y0 - 1) && fb_box_on_row(&card, y0));
+    }
+    fb_box_hide(&card);
+    CHECK(!fb_box_shown(&card));
+    int plain = 0;
+    CHECK(!fb_box_show(&card, 100, 10, paint_pattern, &plain));   // not a multiple of 8
+    CHECK(!fb_box_shown(&card));
+}
+
+// ---- the map ------------------------------------------------------------------
+
+static void test_graphics(void)
 {
     start_card(FB_RES_640X480, false);
     draw_stripes();
-    uint8_t *before = copy_shown();
+    size_t size = (size_t)card.stride * card.height;
+    uint8_t *before = malloc(size);
+    memcpy(before, fb_shown(&card), size);
 
     press_map_key();
     CHECK(memmap_is_open());
-    CHECK(reference_match(&card, "memmap_graphics"));
+    CHECK(reference_match(capture(), "memmap_graphics"));
+    CHECK(memcmp(fb_shown(&card), before, size) == 0);   // the pixels are untouched
 
-    // The F12 press never reaches the host, only the modifiers it saw
-    // before the map opened (their releases come while it is open).
+    // The host gets Ctrl and Shift (pressed and released), never F12.
     uint8_t rx[64];
     size_t len = receive_events(rx, sizeof rx);
-    const uint8_t expected[] = { 0x12, KEY_LCTRL, 0x00, 0x13, KEY_LSHIFT, 0x00 };
-    CHECK(len == sizeof expected && memcmp(rx, expected, sizeof expected) == 0);
+    CHECK(len == 12);
+    for (size_t i = 0; i + 2 < len; i += 3)
+        CHECK(rx[i + 1] != KEY_F12);
 
-    // A mouse click doesn't close it; a key press does (and isn't sent).
-    input_mouse_report(0, 0, 0, 1);
-    input_mouse_report(0, 0, 0, 0);
-    run_card();
-    CHECK(memmap_is_open());
-    press(KEY_A);
-    CHECK(!memmap_is_open());
-    CHECK(shown_equals(before));
-    CHECK(receive_events(rx, sizeof rx) == 3 && rx[0] == 0x00 && rx[1] == KEY_A);   // the release
-
-    // Host commands wait while it is open, and run once it closes.
-    press_map_key();
-    receive_events(rx, sizeof rx);
+    // Core 0 keeps running: a host command draws under the map.
     uint8_t buf[8];
     spi_send(buf, fc_clear(buf, sizeof buf, 0));
     run_card();
+    CHECK(fb_get_pixel(&card, 0, 0) == 0);
     CHECK(memmap_is_open());
-    CHECK(fb_get_pixel(&card, 0, 0) == RED);
+
+    // A mode switch: the map stays, centred on the new screen.
+    spi_send(buf, fc_mode_switch(buf, sizeof buf, FC_MODE_SINGLE, FC_RESOLUTION_320X240));
+    run_card();
+    CHECK(card.width == 320 && memmap_is_open());
+    draw_stripes();
+    CHECK(reference_match(capture(), "memmap_320x240"));
+
+    // Any key press closes it; the key, press and release, isn't passed on.
     press(KEY_A);
     CHECK(!memmap_is_open());
-    CHECK(fb_get_pixel(&card, 0, 0) == 0);
+    CHECK(!fb_box_shown(&card));
+    CHECK(receive_events(rx, sizeof rx) == 0);
+    press(KEY_A);   // the next one goes to the host again
+    CHECK(receive_events(rx, sizeof rx) == 6 && rx[1] == KEY_A);
     free(before);
 }
 
-static void test_graphics_double_buffer(void)
+static void test_double_buffer(void)
 {
     start_card(FB_RES_640X480, true);
-    // The host draws into the back buffer; the shown one stays black.
-    draw_stripes();
-    uint8_t *before = copy_shown();
-    size_t size = (size_t)card.stride * card.height;
-    uint8_t *back = malloc(size);
-    memcpy(back, card.pixels, size);
-
     press_map_key();
     CHECK(memmap_is_open());
-    CHECK(!shown_equals(before));                  // drawn on screen
-    CHECK(memcmp(back, card.pixels, size) == 0);   // back buffer untouched
-    press(KEY_A);
-    CHECK(shown_equals(before));
-    CHECK(memcmp(back, card.pixels, size) == 0);
-    free(before);
-    free(back);
-}
-
-static void test_graphics_small_screen(void)
-{
-    start_card(FB_RES_320X240, false);
-    draw_stripes();
-    uint8_t *before = copy_shown();
-    press_map_key();
-    CHECK(memmap_is_open());
-    CHECK(reference_match(&card, "memmap_320x240"));
-    press(KEY_A);
-    CHECK(shown_equals(before));
-    free(before);
-}
-
-// The saved pixels are run-length encoded: a plain screen, one with no two
-// neighboring bytes alike, and runs cut by single bytes all come back exactly.
-static void check_restored(void (*paint)(void))
-{
-    start_card(FB_RES_640X480, false);
-    paint();
-    uint8_t *before = copy_shown();
-    press_map_key();
-    CHECK(memmap_is_open());
+    // Swaps go on; the map shows over whichever buffer is on screen.
+    fb_fill_rect(&card, 0, 0, 10, 10, RED);
+    uint8_t buf[4];
+    spi_send(buf, fc_swap(buf, sizeof buf));
+    run_card();
+    output_frame();
+    run_card();
+    CHECK(fb_get_pixel(capture(), 0, 0) == RED);
+    CHECK(fb_box_on_row(&card, 240));
     press(KEY_A);
     CHECK(!memmap_is_open());
-    CHECK(shown_equals(before));
-    free(before);
 }
-
-static void paint_plain(void)
-{
-    fb_clear(&card, YELLOW);
-}
-
-static void paint_noise(void)
-{
-    uint32_t seed = 12345;
-    for (int i = 0; i < card.stride * card.height; i++) {
-        seed = seed * 1103515245 + 12345;
-        card.pixels[i] = (uint8_t)(seed >> 16);
-    }
-}
-
-static void paint_mixed(void)
-{
-    // Runs of 1..200 bytes alternating with lone bytes: every run and literal length.
-    int len = 1;
-    for (int i = 0; i < card.stride * card.height;) {
-        for (int k = 0; k < len && i < card.stride * card.height; k++)
-            card.pixels[i++] = 0x11;
-        if (i < card.stride * card.height)
-            card.pixels[i++] = (uint8_t)len;
-        len = len % 200 + 1;
-    }
-}
-
-static void test_saved_pixels_rle(void)
-{
-    check_restored(paint_plain);
-    check_restored(paint_noise);
-    check_restored(paint_mixed);
-}
-
-// ---- terminal mode ------------------------------------------------------------
 
 static void test_terminal_mode(void)
 {
     start_card(FB_RES_640X480, false);
     CHECK(comm_start_terminal());
-    comm_test_uart_send((const uint8_t *)"hello", 5);
     uint8_t reply[64];
     while (comm_test_uart_take(reply, sizeof reply) > 0) {
     }
-    uint8_t *before = copy_shown();
-
     press_map_key();
     CHECK(memmap_is_open());
-    // The arena is given to libvterm in terminal mode: no slots in the map.
-    CHECK(slot_memory_size() == 0);
-    comm_test_uart_send((const uint8_t *)"\r\nworld", 7);   // waits in the UART queue
-    CHECK(shown_equals(before) == false);   // the box is up
-    CHECK(comm_test_uart_take(reply, sizeof reply) == 0);   // the A below isn't typed either
 
+    // The terminal goes on underneath; keys pressed while open aren't typed.
+    size_t size = (size_t)card.stride * card.height;
+    uint8_t *before = malloc(size);
+    memcpy(before, fb_shown(&card), size);
+    comm_test_uart_send((const uint8_t *)"hello", 5);
+    CHECK(memcmp(fb_shown(&card), before, size) != 0);
     press(KEY_A);
     CHECK(!memmap_is_open());
-    CHECK(comm_test_uart_take(reply, sizeof reply) == 0);   // the closing key isn't typed
-    // The terminal goes on: the waiting text shows now.
-    run_card();
-    CHECK(!shown_equals(before));
+    CHECK(comm_test_uart_take(reply, sizeof reply) == 0);
     free(before);
 }
-
-// ---- demo ---------------------------------------------------------------------
 
 // One demo frame and one VSync.
 static void run_frames(int n)
@@ -321,45 +291,25 @@ static void test_demo(void)
     uint8_t cmd[1];
     spi_send(cmd, fc_demo(cmd, sizeof cmd));
     run_frames(3);
-    input_key(KEY_DOWN, true);   // from the last menu item round to the first: the plasma
-    input_key(KEY_DOWN, false);
+    press(KEY_DOWN);   // from the last menu item round to the first: the plasma
     run_frames(3);
-    input_key(KEY_ENTER, true);
-    input_key(KEY_ENTER, false);
+    press(KEY_ENTER);
     run_frames(5);
     CHECK(card.resolution == FB_RES_320X240 && fb_is_double(&card));
 
-    // Opened between two frames, so the frame on screen is the one under the box.
-    while (fb_swap_pending(&card))
-        output_frame();
-    uint8_t *before = copy_shown();
-    input_key(KEY_LCTRL, true);
-    input_key(KEY_LSHIFT, true);
-    input_key(KEY_F12, true);
-    comm_poll();
+    press_map_key();
     CHECK(memmap_is_open());
-    uint8_t *with_map = copy_shown();
-    CHECK(!shown_equals(before));
-
-    // The demo is paused (the plasma would move), host bytes still dropped.
-    spi_send(cmd, fc_demo(cmd, sizeof cmd));
-    run_frames(10);
-    CHECK(memmap_is_open());
-    CHECK(shown_equals(with_map));
-
-    input_key(KEY_F12, false);
-    input_key(KEY_LSHIFT, false);
-    input_key(KEY_LCTRL, false);
-    input_key(KEY_A, true);
-    comm_poll();
-    CHECK(!memmap_is_open());
-    CHECK(shown_equals(before));
+    // The demo keeps running under the map: the plasma moves.
+    size_t size = (size_t)card.stride * card.height;
+    uint8_t *frame = malloc(size);
+    memcpy(frame, capture()->pixels, size);
     run_frames(5);
-    CHECK(!shown_equals(before));   // the plasma moves again
-    CHECK(card.resolution == FB_RES_320X240);   // the A didn't leave the page
-
-    free(before);
-    free(with_map);
+    CHECK(!same_pixels(capture(), frame));
+    CHECK(memmap_is_open());
+    press(KEY_A);
+    CHECK(!memmap_is_open());
+    CHECK(card.resolution == FB_RES_320X240);   // the A didn't reach the demo
+    free(frame);
     demo_stop();
 }
 
@@ -367,11 +317,9 @@ int main(void)
 {
     test_parts_measured_heap();
     test_parts_unmeasured_heap();
-    test_is_key();
-    test_graphics_open_and_close();
-    test_graphics_double_buffer();
-    test_graphics_small_screen();
-    test_saved_pixels_rle();
+    test_box_overlay();
+    test_graphics();
+    test_double_buffer();
     test_terminal_mode();
     test_demo();
     return check_exit_code();

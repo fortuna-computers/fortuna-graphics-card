@@ -62,6 +62,16 @@ typedef struct {
     uint64_t text[FB_FPS_TEXT_HEIGHT];   // "NNN FPS" rendered, bit 63 = leftmost
 } FbFps;
 
+// Box overlay (box_overlay.h): a run-length encoded picture the output draws
+// in the middle of the screen. Core 1 only; `on` guards the rest.
+typedef struct {
+    atomic_bool on;
+    int16_t width;
+    int16_t height;
+    uint8_t *data;           // PackBits rows
+    uint16_t *row_start;     // offset of each row in data
+} FbBox;
+
 typedef struct Framebuffer {
     int16_t width;
     int16_t height;
@@ -74,6 +84,7 @@ typedef struct Framebuffer {
     FbPointer pointer;    // centred by fb_init / fb_set_mode; flags kept
     FbFps fps;            // kept by fb_init / fb_set_mode
     atomic_bool edge_frame;   // corner_dots.h; kept by fb_init / fb_set_mode
+    FbBox box;                // box_overlay.h; kept by fb_init / fb_set_mode
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.

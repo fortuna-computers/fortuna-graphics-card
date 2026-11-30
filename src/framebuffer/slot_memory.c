@@ -1,5 +1,6 @@
 #include "slot_memory.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +28,11 @@ enum {
 
 static uint8_t *arena;
 static size_t arena_size;
+// For slot_memory_figures, read from any core: kept up to date here rather
+// than computed there, since walking the chunks while Core 0 changes them
+// isn't safe. Bytes in blocks count their headers.
+static atomic_size_t shown_size;
+static atomic_size_t shown_used;
 
 static size_t round_up(size_t n)
 {
@@ -87,6 +93,8 @@ bool slot_memory_claim(void)
     }
     arena_size = size;
     *at(0) = (Header){ .size = size, .owner = nullptr };
+    atomic_store(&shown_used, 0);
+    atomic_store(&shown_size, size);
     printf("framebuffer: slot memory %zu bytes\n", size - HEADER);
     return true;
 }
@@ -103,6 +111,8 @@ void slot_memory_release(void)
     free(arena);
     arena = nullptr;
     arena_size = 0;
+    atomic_store(&shown_size, 0);
+    atomic_store(&shown_used, 0);
 }
 
 bool slot_alloc(void **owner, size_t size)
@@ -133,6 +143,7 @@ bool slot_alloc(void **owner, size_t size)
         }
         h->owner = owner;
         *owner = arena + offset + HEADER;
+        atomic_fetch_add(&shown_used, h->size);
         return true;
     }
     fprintf(stderr, "framebuffer: slot memory full: %zu bytes asked, %zu free, largest gap %zu\n",
@@ -152,14 +163,16 @@ void slot_free(void **owner)
         return;
     }
     size_t offset = (size_t)(data - HEADER - arena);
+    atomic_fetch_sub(&shown_used, at(offset)->size);
     at(offset)->owner = nullptr;
     merge_following(offset);
     *owner = nullptr;
 }
 
-size_t slot_memory_size(void)
+void slot_memory_figures(size_t *size, size_t *used)
 {
-    return arena_size;
+    *size = atomic_load(&shown_size);
+    *used = atomic_load(&shown_used);
 }
 
 size_t slot_available(void)

@@ -2,6 +2,7 @@
 
 #include "framebuffer/pointer.h"
 #include "layout.h"
+#include "memmap/memmap.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -43,6 +44,7 @@ static atomic_bool keyboard_connected;
 void input_core_init(Framebuffer *fb)
 {
     pointer_fb = fb;
+    memmap_reset();
     held = 0;
     atomic_store(&head, 0);
     atomic_store(&tail, 0);
@@ -195,6 +197,9 @@ void input_key(uint8_t hid, bool pressed)
         ch = press_chars[hid];
         press_chars[hid] = 0;
     }
+    // The RAM map (Ctrl+Shift+F12) is Core 1's own: its keys stop here.
+    if (memmap_key(pointer_fb, hid, pressed, modifiers()))
+        return;
     push((InputEvent){
         .type = INPUT_KEY,
         .pressed = pressed,

@@ -1,20 +1,20 @@
-// RAM map (task 5.3): Ctrl+Shift+F12, in terminal mode, graphics mode or
-// the demo, shows a box in the middle of the screen with a bar of where the
-// card's RAM goes, piled up by use (not by address), and a legend in KB. The
-// pixels under the box are saved first and put back when it closes. Any key
-// press closes it.
+// RAM map (task 5.3): Ctrl+Shift+F12 shows a box in the middle of the screen
+// with a bar of where the card's RAM goes, piled up by use (not by address),
+// used parts first and the free memory black at the end, and a legend in KB.
+// Any key press closes it.
 //
-// While it is open the card stands still (comm_core): host commands and
-// UART bytes wait in their queues, the demo is paused, and keys and mouse go
-// nowhere but here. The figures are taken once, when it opens (also printed
-// on stdout).
+// It runs on Core 1 (input and video), so it opens whatever Core 0 is doing:
+// terminal, graphics commands, the demo or an application on the card. It
+// is a video overlay (framebuffer box_overlay.h): the pixels are never
+// touched and Core 0 keeps running underneath. The keys it takes (the opening
+// key and the press that closes it, with their releases) never reach Core 0;
+// everything else goes through. The figures are taken once, when it opens
+// (also printed on stdout).
 #pragma once
 
 #include "framebuffer/framebuffer.h"
-#include "input/input_core.h"
 #include "sysinfo/sysinfo.h"
 
-#include <stddef.h>
 #include <stdint.h>
 
 // One use of the RAM, a segment of the bar.
@@ -27,30 +27,24 @@ typedef struct {
 enum {
     MEMMAP_PARTS = 7,   // program, stacks, framebuffer, images+fonts, other heap, then the free
                         // memory, black: slots free, free heap
-    MEMMAP_WIDTH = 276,
+    MEMMAP_WIDTH = 280,
     MEMMAP_HEIGHT = 84,
 };
 
 // The pile, from the platform's figures and what the shared code knows:
-// the framebuffer's bytes and the slot memory arena (its size and free
-// bytes). The heap's other uses are heap_used minus those two; where
-// heap_used isn't measured (0), they count as nothing.
+// the framebuffer's bytes and the slot memory arena (its size and the bytes
+// in blocks). The heap's other uses are heap_used minus framebuffer and
+// arena; where heap_used isn't measured (0), they count as nothing.
 void memmap_parts(const SysMemory *memory, uint32_t framebuffer, uint32_t arena,
-                  uint32_t arena_free, MemmapPart parts[MEMMAP_PARTS]);
+                  uint32_t arena_used, MemmapPart parts[MEMMAP_PARTS]);
 
-// Whether ev is the key that opens the map: Ctrl+Shift+F12 pressed.
-bool memmap_is_key(const InputEvent *ev);
-
-// Saves the pixels under the box and draws it on the buffer on screen.
-// Returns false, after logging, when there is no memory for the saved
-// pixels (the map stays closed).
-bool memmap_open(Framebuffer *fb);
+// Core 1, the input core, for every key event (modifiers: INPUT_MOD_*, as
+// held then). Opens the map on Ctrl+Shift+F12 over fb's screen, closes it on
+// any key press. Returns true when the event belongs to the map and must not
+// be passed on.
+bool memmap_key(Framebuffer *fb, uint8_t hid, bool pressed, uint8_t modifiers);
 
 bool memmap_is_open(void);
 
-// An input event while open: a key press closes the map (pixels restored);
-// everything else is dropped.
-void memmap_input(const InputEvent *ev);
-
-// Forgets an open map without touching the pixels (the card starting over).
+// Closes the map, if open, and forgets the keys it held (input start).
 void memmap_reset(void);

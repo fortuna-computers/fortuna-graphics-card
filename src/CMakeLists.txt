@@ -22,6 +22,7 @@ fortuna_warnings(fortuna_glyphs)
 add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
     framebuffer/corner_dots.c
+    framebuffer/box_overlay.c
     framebuffer/fps.c
     framebuffer/primitives.c
     framebuffer/scroll.c
@@ -37,6 +38,14 @@ target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_HEAP_RESERVE=${FORTUNA_HEAP_RESERVE}
     FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
+
+# The RAM map (Ctrl+Shift+F12): Core 1's, opened by the input core and drawn
+# as a framebuffer box overlay. sysinfo_memory comes from the platform's
+# sysinfo, linked into each target.
+add_library(fortuna_memmap STATIC memmap/memmap.c)
+target_include_directories(fortuna_memmap PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_memmap PUBLIC fortuna_framebuffer fortuna_fonts)
+fortuna_warnings(fortuna_memmap)
 
 # Shared part of the input module: pointer movement, keyboard state, layouts
 # and the event queue from Core 1 to Core 0. The platform part
@@ -58,7 +67,7 @@ add_library(fortuna_input STATIC
     input/layouts/layout_it.c
     input/layouts/layout_pt.c)
 target_include_directories(fortuna_input PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_input PUBLIC fortuna_framebuffer)
+target_link_libraries(fortuna_input PUBLIC fortuna_framebuffer fortuna_memmap)
 fortuna_warnings(fortuna_input)
 
 # Shared part of the communication module. An object library, so its objects
@@ -77,19 +86,12 @@ add_library(fortuna_comm OBJECT
     comm/uart_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_demo fortuna_terminal fortuna_memmap)
+    fortuna_fonts fortuna_demo fortuna_terminal)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
 fortuna_warnings(fortuna_comm)
 
-# The RAM map (Ctrl+Shift+F12): opened by comm_core and by the demo (which
-# reads the keyboard itself). sysinfo_memory comes from the platform's
-# sysinfo, linked into each target.
-add_library(fortuna_memmap STATIC memmap/memmap.c)
-target_include_directories(fortuna_memmap PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(fortuna_memmap PUBLIC fortuna_framebuffer fortuna_input fortuna_glyphs)
-fortuna_warnings(fortuna_memmap)
 
 # Images module: FVB format (shared with the converter), image slots, drawing.
 add_library(fortuna_images STATIC
@@ -137,7 +139,7 @@ add_library(fortuna_demo STATIC
     demo/api_connector.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_client fortuna_memmap m)
+    fortuna_fonts fortuna_client m)
 fortuna_warnings(fortuna_demo)
 
 # libvterm (third_party/libvterm, unmodified): the VT220/xterm state machine
