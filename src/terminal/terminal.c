@@ -38,7 +38,7 @@ typedef struct {
     VTermScreen *screen;
     const Font *font;
     int rows, cols;
-    int x0, y0;                // pixel position of cell (0, 0): the cells are centred
+    int x0, y0;                // pixel position of cell (0, 0): see grid_for
 
     VTermPos cursor;
     bool cursor_visible;       // the remote program's choice (DECTCEM)
@@ -103,6 +103,8 @@ const TerminalSettings terminal_default_settings = {
     .bg = TERM_BLACK,
     .gray = TERM_SKY_BLUE,
     .layout = 0,
+    .inset_rows = 0,
+    .inset_cols = 0,
 };
 
 static Terminal term;
@@ -439,6 +441,44 @@ static void use_cursor_settings(void)
     term.cursor_blink = settings.cursor_blink;
 }
 
+// The terminal's cells: the screen's whole cells, centred, less the insets
+// (left in the background color, like the pixels around the cells).
+typedef struct {
+    int rows, cols;
+    int x0, y0;
+} Grid;
+
+static Grid grid_for(const Framebuffer *fb, const Font *font, const TerminalSettings *s)
+{
+    int rows = fb->height / font->height;
+    int cols = fb->width / font->width;
+    return (Grid){
+        .rows = rows - 2 * s->inset_rows,
+        .cols = cols - 2 * s->inset_cols,
+        .x0 = (fb->width - cols * font->width) / 2 + s->inset_cols * font->width,
+        .y0 = (fb->height - rows * font->height) / 2 + s->inset_rows * font->height,
+    };
+}
+
+// New insets: libvterm keeps the text that still fits, the screen is drawn
+// again on the new grid and the remote side gets a size report.
+static void use_grid(void)
+{
+    Grid g = grid_for(term.fb, term.font, &settings);
+    term.selection.shown = false;   // its cells may be gone
+    term.selecting = false;
+    term.rows = g.rows;
+    term.cols = g.cols;
+    term.x0 = g.x0;
+    term.y0 = g.y0;
+    vterm_set_size(term.vt, g.rows, g.cols);
+    vterm_screen_flush_damage(term.screen);   // drawn over by redraw_all
+    redraw_all();
+    printf("terminal: %dx%d cells (insets %d rows, %d columns)\n", g.cols, g.rows,
+           settings.inset_rows, settings.inset_cols);
+    send_size_report();
+}
+
 // ---- interface --------------------------------------------------------------
 
 bool terminal_running(void)
@@ -481,8 +521,8 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
     }
     fb_clear(fb, settings.bg);
 
-    int rows = fb->height / font->height;
-    int cols = fb->width / font->width;
+    Grid g = grid_for(fb, font, &settings);
+    int rows = g.rows, cols = g.cols;
     VTerm *vt = vterm_new(rows, cols);
     if (vt == nullptr) {
         fprintf(stderr, "terminal: cannot start: no memory for libvterm (%dx%d)\n", cols, rows);
@@ -495,8 +535,8 @@ bool terminal_start(Framebuffer *fb, TerminalWrite write)
         .font = font,
         .rows = rows,
         .cols = cols,
-        .x0 = (fb->width - cols * font->width) / 2,
-        .y0 = (fb->height - rows * font->height) / 2,
+        .x0 = g.x0,
+        .y0 = g.y0,
         .cursor_visible = true,
     };
     vterm_set_utf8(vt, 1);
@@ -732,6 +772,8 @@ static TerminalSettings checked(const TerminalSettings *in)
     CHECK_FIELD(s.bg < 16, bg)
     CHECK_FIELD(s.gray < 16, gray)
     CHECK_FIELD(s.layout < LAYOUT_COUNT, layout)
+    CHECK_FIELD(s.inset_rows <= TERMINAL_INSET_ROWS_MAX, inset_rows)
+    CHECK_FIELD(s.inset_cols <= TERMINAL_INSET_COLS_MAX, inset_cols)
 #undef CHECK_FIELD
     return s;
 }
@@ -741,11 +783,12 @@ const TerminalSettings *terminal_settings(void)
     return &settings;
 }
 
-// Takes settings that keep the terminal's size. Only what shows is redrawn:
-// the cells for a new look, the cursor for a new cursor, nothing for the
-// bell or the UART speed.
+// Takes settings that keep the screen's cells (font size, resolution). Only
+// what shows is redrawn: the grid for new insets, the cells for a new look,
+// the cursor for a new cursor, nothing for the bell or the UART speed.
 static void use_in_place(const TerminalSettings *s)
 {
+    bool new_grid = s->inset_rows != settings.inset_rows || s->inset_cols != settings.inset_cols;
     bool new_cursor = s->cursor != settings.cursor || s->cursor_blink != settings.cursor_blink;
     bool new_look = s->font != settings.font || s->fg != settings.fg || s->bg != settings.bg
                     || s->gray != settings.gray || s->bold != settings.bold
@@ -759,7 +802,9 @@ static void use_in_place(const TerminalSettings *s)
     if (new_cursor)
         use_cursor_settings();
     term.font = fonts_get(settings.font);   // maybe another font of the same size
-    if (new_look)
+    if (new_grid)
+        use_grid();
+    else if (new_look)
         redraw_all();
     else
         show_cursor();
@@ -820,19 +865,24 @@ static void open_menu(void)
     term.card_buttons = 0;
     term.menu_open = true;
     term.menu_settings = settings;
-    term.menu_row = (term.rows - SETUP_ROWS) / 2;
-    term.menu_col = (term.cols - SETUP_COLS) / 2;
+    // Centred on the screen's cells, insets or not: it may cover the insets.
+    int screen_rows = term.fb->height / term.font->height;
+    int screen_cols = term.fb->width / term.font->width;
+    term.menu_row = (screen_rows - SETUP_ROWS) / 2 - settings.inset_rows;
+    term.menu_col = (screen_cols - SETUP_COLS) / 2 - settings.inset_cols;
     setup_open();
     draw_menu();
 }
 
-// Font, resolution and UART speed wait for the menu to close (they restart
-// the terminal or cut the line); the rest shows behind the box at once.
+// Font, resolution, insets and UART speed wait for the menu to close (they
+// resize the terminal or cut the line); the rest shows behind the box at once.
 static void menu_changed(void)
 {
     TerminalSettings live = term.menu_settings;
     live.font = settings.font;
     live.resolution = settings.resolution;
+    live.inset_rows = settings.inset_rows;
+    live.inset_cols = settings.inset_cols;
     live.baud = settings.baud;
     use_in_place(&live);
 }
@@ -840,15 +890,19 @@ static void menu_changed(void)
 static void close_menu(void)
 {
     VTerm *before = term.vt;
+    int rows = term.rows, cols = term.cols;
     term.menu_open = false;
     TerminalSettings chosen = term.menu_settings;
-    terminal_set_settings(&chosen);   // a new size restarts the terminal
+    terminal_set_settings(&chosen);   // a new size restarts the terminal, new insets redraw it
     config_save(&settings);           // what took effect; written only if changed
-    if (term.vt != before)
+    if (term.vt != before || term.rows != rows || term.cols != cols)
         return;
     hide_cursor();
-    draw_rect((VTermRect){ .start_row = term.menu_row, .end_row = term.menu_row + SETUP_ROWS,
-                           .start_col = term.menu_col, .end_col = term.menu_col + SETUP_COLS });
+    paint_margins();   // the box may have covered the insets
+    draw_rect((VTermRect){ .start_row = clamp(term.menu_row, 0, term.rows),
+                           .end_row = clamp(term.menu_row + SETUP_ROWS, 0, term.rows),
+                           .start_col = clamp(term.menu_col, 0, term.cols),
+                           .end_col = clamp(term.menu_col + SETUP_COLS, 0, term.cols) });
     show_cursor();
 }
 

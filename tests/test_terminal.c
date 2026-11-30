@@ -986,7 +986,8 @@ static void test_highlight_goes_when_text_changes(void)
 
 enum {
     ITEM_FONT, ITEM_RESOLUTION, ITEM_UART, ITEM_KEYBOARD, ITEM_CURSOR, ITEM_BLINK, ITEM_BOLD, ITEM_ITALIC,
-    ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY, ITEM_COUNT
+    ITEM_BELL, ITEM_TEXT, ITEM_BACKGROUND, ITEM_LIGHT_GRAY, ITEM_INSET_ROWS, ITEM_INSET_COLS,
+    ITEM_COUNT
 };
 
 static const char *open_setup(void)
@@ -1036,7 +1037,7 @@ static void test_setup_menu_box(void)
 // Colors, bold, italic and cursor show behind the box at once.
 static void test_setup_live_changes(void)
 {
-    enum { BOX_PIXELS = 33 * 15 * CELL_W * CELL_H, SCREEN_PIXELS = 640 * 480 };
+    enum { BOX_PIXELS = (33 * 15 + 1) * CELL_W * CELL_H, SCREEN_PIXELS = 640 * 480 };   // + ▼
     start_terminal();
     input_keyboard_connected(true);
     uart_send("text \033[90mgray\033[m");
@@ -1116,6 +1117,51 @@ static void test_setup_resize(void)
     spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
     spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_TERMINAL, FC_RESOLUTION_640X480));
     CHECK(card.width == 320 && strcmp(uart_reply(), "\033[8;15;40t") == 0);
+}
+
+// Insets leave cells empty around the terminal: applied when the menu
+// closes, keeping the text that fits, with a size report.
+static void test_setup_insets(void)
+{
+    start_terminal();
+    input_keyboard_connected(true);
+    uart_send("line one\r\nline two");
+    open_setup();
+    change_item(ITEM_INSET_ROWS, KEY_RIGHT, 1);
+    press(KEY_DOWN);
+    press(KEY_RIGHT);
+    press(KEY_RIGHT);
+    CHECK(terminal_settings()->inset_rows == 0);           // only when the menu closes
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;32;87t") == 0);
+    CHECK(terminal_settings()->inset_rows == 1 && terminal_settings()->inset_cols == 2);
+    CHECK(count_in_cell(0, 0, 15) == 0);                    // the inset: background
+    CHECK(count_in_cell(1, 2, 15) > 0);                     // "l" of "line one", moved in
+    CHECK(count_in_cell(2, 2, 15) > 0);                     // "line two" kept
+    CHECK(count_in_cell(2, 10, LIME) == CELL_W * CELL_H);   // the cursor after it
+    uart_send("\033[18t");
+    CHECK(strcmp(uart_reply(), "\033[8;32;87t") == 0);
+
+    // The last row and column are the ones before the insets.
+    uart_send("\033[32;87Hz");
+    CHECK(count_in_cell(32, 88, LIME) > 0);                 // the cursor stays on it
+    CHECK(count_in_cell(33, 88, 15) == 0 && count_in_cell(32, 89, 15) == 0);
+
+    // The menu stays centred on the screen; the list scrolls to the insets.
+    uart_send("\033[15;40Hunder the box\033[H");
+    open_setup();
+    press(KEY_UP);   // wraps to the last item
+    CHECK(reference_match(&card, "terminal_setup_insets"));
+    press(KEY_ESCAPE);
+    CHECK(count_in_cell(15, 41, 15) > 0);                   // the cells under it back
+
+    // Back to none: the whole screen again.
+    open_setup();
+    change_item(ITEM_INSET_ROWS, KEY_LEFT, 1);
+    press(KEY_DOWN);
+    press(KEY_LEFT);
+    press(KEY_LEFT);
+    CHECK(strcmp(press(KEY_ESCAPE), "\033[8;34;91t") == 0);
+    CHECK(count_in_cell(0, 1, 15) > 0);                     // "i" of "line" at the top again
 }
 
 static void test_setup_uart_speed(void)
@@ -1325,6 +1371,7 @@ int main(void)
     test_setup_menu_box();
     test_setup_live_changes();
     test_setup_resize();
+    test_setup_insets();
     test_setup_uart_speed();
     test_setup_cursor_and_bell();
     test_setup_keyboard_layout();

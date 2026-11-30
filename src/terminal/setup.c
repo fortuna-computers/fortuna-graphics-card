@@ -9,6 +9,7 @@
 
 enum {
     BOX_COLS = SETUP_COLS,
+    SHOWN_ITEMS = SETUP_ROWS - 3,   // between the borders, above the help row; the rest scroll
     LABEL_COLS = 13,
     VALUE_COLS = 14,
     BOX_FG = 15,         // white
@@ -100,6 +101,12 @@ static const char *layout_name(int i, char *buf, size_t size)
     return layouts[i]->name;
 }
 
+static const char *number_name(int i, char *buf, size_t size)
+{
+    snprintf(buf, size, "%d", i);
+    return buf;
+}
+
 static const char *baud_name(int i, char *buf, size_t size)
 {
     snprintf(buf, size, "%lu", (unsigned long)speeds[i]);
@@ -133,6 +140,8 @@ FIELD(get_fg, set_fg, fg, uint8_t)
 FIELD(get_bg, set_bg, bg, uint8_t)
 FIELD(get_gray, set_gray, gray, uint8_t)
 FIELD(get_layout, set_layout, layout, uint8_t)
+FIELD(get_inset_rows, set_inset_rows, inset_rows, uint8_t)
+FIELD(get_inset_cols, set_inset_cols, inset_cols, uint8_t)
 
 static int get_baud(const TerminalSettings *s)
 {
@@ -157,15 +166,29 @@ static const Item items[] = {
     { "Text color", 16, get_fg, set_fg, card_name },
     { "Background", 16, get_bg, set_bg, card_name },
     { "Gray as", 16, get_gray, set_gray, card_name },
+    { "Inset rows", TERMINAL_INSET_ROWS_MAX + 1, get_inset_rows, set_inset_rows, number_name },
+    { "Inset columns", TERMINAL_INSET_COLS_MAX + 1, get_inset_cols, set_inset_cols, number_name },
 };
 
 enum { ITEM_COUNT = sizeof items / sizeof items[0] };
 
 static int picked;
+static int top;   // the first item shown
 
 void setup_open(void)
 {
     picked = 0;
+    top = 0;
+}
+
+// Picks another item, scrolling the list so it shows.
+static void pick(int item)
+{
+    picked = item;
+    if (picked < top)
+        top = picked;
+    else if (picked >= top + SHOWN_ITEMS)
+        top = picked - SHOWN_ITEMS + 1;
 }
 
 // The next value the card offers, wrapping around; the same one if no other.
@@ -189,10 +212,10 @@ SetupResult setup_key(const InputEvent *ev, TerminalSettings *settings)
         return SETUP_KEPT;
     switch (ev->hid) {
     case KEY_UP:
-        picked = (picked + ITEM_COUNT - 1) % ITEM_COUNT;
+        pick((picked + ITEM_COUNT - 1) % ITEM_COUNT);
         return SETUP_KEPT;
     case KEY_DOWN:
-        picked = (picked + 1) % ITEM_COUNT;
+        pick((picked + 1) % ITEM_COUNT);
         return SETUP_KEPT;
     case KEY_LEFT:
     case KEY_RIGHT:
@@ -257,13 +280,21 @@ static void put_border(const Box *box, int row, const char *left, const char *ri
     put_row(box, row, line, BOX_FG, BOX_BG);
 }
 
+// A mark on a border, near its right corner: more items that way.
+static void put_mark(const Box *box, int row, const char *mark)
+{
+    font_draw_text(box->fb, (int16_t)(box->x + (BOX_COLS - 3) * box->font->width),
+                   (int16_t)(box->y + row * box->font->height), box->font, BOX_FG, BOX_BG, mark,
+                   strlen(mark));
+}
+
 void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalSettings *settings)
 {
-    enum { ROWS = ITEM_COUNT + 3 };   // borders and the help row
-    static_assert((int)ROWS == (int)SETUP_ROWS);
+    enum { ROWS = SETUP_ROWS };   // borders, the items shown and the help row
     Box box = { .fb = fb, .font = font, .x = x, .y = y };
     put_border(&box, 0, "┌", "┐", " Fortuna setup ");
-    for (int i = 0; i < ITEM_COUNT; i++) {
+    for (int row = 0; row < SHOWN_ITEMS && top + row < ITEM_COUNT; row++) {
+        int i = top + row;
         char buf[24], inner[BOX_COLS + 8];
         const char *value = items[i].name(items[i].get(settings), buf, sizeof buf);
         if (value == nullptr)
@@ -272,9 +303,13 @@ void setup_draw(Framebuffer *fb, const Font *font, int x, int y, const TerminalS
         snprintf(inner, sizeof inner, " %-*s <%*s%s%*s>", LABEL_COLS, items[i].label,
                  (pad + 1) / 2, "", value, pad / 2, "");
         bool on = i == picked;
-        put_inner(&box, 1 + i, inner, on ? PICKED_FG : BOX_FG, on ? PICKED_BG : BOX_BG);
+        put_inner(&box, 1 + row, inner, on ? PICKED_FG : BOX_FG, on ? PICKED_BG : BOX_BG);
     }
     // The help row has arrows (3 bytes each in UTF-8): padded by hand.
     put_row(&box, ROWS - 2, "│ ↕ choose  ↔ change  Esc done  │", BOX_FG, BOX_BG);
     put_border(&box, ROWS - 1, "└", "┘", "");
+    if (top > 0)
+        put_mark(&box, 0, "▲");
+    if (top + SHOWN_ITEMS < ITEM_COUNT)
+        put_mark(&box, ROWS - 1, "▼");
 }

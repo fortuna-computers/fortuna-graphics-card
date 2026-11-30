@@ -7,7 +7,7 @@
 #include <string.h>
 
 enum {
-    CONFIG_VERSION = 1,   // add 1 whenever fields are appended to the payload
+    CONFIG_VERSION = 2,   // add 1 whenever fields are appended to the payload
     HEADER_SIZE = 8,      // magic, version, payload size
     CRC_SIZE = 4,
 };
@@ -88,6 +88,8 @@ static size_t encode_payload(const TerminalSettings *s, uint8_t *p)
     write8(&w, s->bg);
     write8(&w, s->gray);
     write8(&w, s->layout);
+    write8(&w, s->inset_rows);   // version 2
+    write8(&w, s->inset_cols);
     return w.n;
 }
 
@@ -138,6 +140,8 @@ static void decode_payload(const uint8_t *p, size_t n, TerminalSettings *s)
     FIELD8(bg, uint8_t)
     FIELD8(gray, uint8_t)
     FIELD8(layout, uint8_t)
+    FIELD8(inset_rows, uint8_t)   // version 2
+    FIELD8(inset_cols, uint8_t)
 #undef FIELD8
 }
 

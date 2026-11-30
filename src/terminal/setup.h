@@ -22,7 +22,9 @@ void setup_open(void);
 SetupResult setup_key(const InputEvent *ev, TerminalSettings *settings);
 
 // The box's size in cells of the font it is drawn in: it fits on every
-// resolution with every built-in font (the smallest terminal is 40x15).
+// resolution with every built-in font (the smallest screen is 40x15 cells;
+// the terminal centres it on the screen, insets or not). It shows 12 items
+// at a time; the list scrolls, marked ▲/▼ on the borders.
 enum { SETUP_COLS = 33, SETUP_ROWS = 15 };
 
 // The box with its top-left corner at pixel (x, y). The terminal puts it on

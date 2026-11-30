@@ -89,6 +89,7 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 9.10 Setup menu (Ctrl+F12); also: which card color gray (ANSI 8) shows as ("Gray as", Andre, 2026-11-28)
 - [x] 9.11 tmux and Neovim compatibility tests
 - [x] 9.12 Support for copy & paste in naked terminal using the mouse
+- [x] 9.13 Insets: vertical and horizontal, cells left empty around the terminal (setup menu, scrolling list)
 
 ## Other deliverables
 

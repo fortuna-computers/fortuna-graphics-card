@@ -90,11 +90,15 @@ typedef struct {
     uint8_t fg, bg;              // default text and background: card colors 0-15
     uint8_t gray;                // the card color gray (ANSI 8, mid grays) shows as
     uint8_t layout;              // keyboard layout: index into layouts[] (input/layout.h)
+    uint8_t inset_rows;          // cells left empty at the top and at the bottom: 0-5
+    uint8_t inset_cols;          // cells left empty at the left and at the right: 0-10
 } TerminalSettings;
+
+enum { TERMINAL_INSET_ROWS_MAX = 5, TERMINAL_INSET_COLS_MAX = 10 };
 
 // Fortuna 7x14, 640x480, 115200 baud, blinking block, bold shifted right,
 // italic in thirds, visual bell, white on black, gray shown sky blue, US
-// keyboard.
+// keyboard, no insets.
 extern const TerminalSettings terminal_default_settings;
 
 const TerminalSettings *terminal_settings(void);
@@ -102,6 +106,7 @@ const TerminalSettings *terminal_settings(void);
 // Takes new settings; fields out of range are logged and get their default.
 // On a running terminal they show at once: a new font size or resolution
 // restarts it (screen cleared, size report sent: the remote side learns the
-// new size), a new speed goes to the UART, the keyboard layout goes to the
-// input module (in both modes), the rest redraws the screen.
+// new size), new insets resize it in place (the text that still fits stays,
+// size report sent), a new speed goes to the UART, the keyboard layout goes
+// to the input module (in both modes), the rest redraws the screen.
 void terminal_set_settings(const TerminalSettings *settings);

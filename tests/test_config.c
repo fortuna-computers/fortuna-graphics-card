@@ -18,7 +18,8 @@
 enum {
     HEADER = 8,          // "FCFG", version, payload size
     V1_PAYLOAD = 15,     // font .. layout
-    V1_SIZE = HEADER + V1_PAYLOAD + 4,
+    V2_PAYLOAD = 17,     // + inset rows, inset columns
+    V2_SIZE = HEADER + V2_PAYLOAD + 4,
     OFS_VERSION = 4,
     OFS_PAYLOAD_SIZE = 6,
     OFS_FONT = HEADER + 0,
@@ -27,6 +28,8 @@ enum {
     OFS_FG = HEADER + 11,
     OFS_BG = HEADER + 12,
     OFS_LAYOUT = HEADER + 14,
+    OFS_INSET_ROWS = HEADER + 15,
+    OFS_INSET_COLS = HEADER + 16,
 };
 
 enum { KEY_ESCAPE = 0x29, KEY_F12 = 0x45, KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51 };
@@ -83,7 +86,8 @@ static bool same(const TerminalSettings *a, const TerminalSettings *b)
     return a->font == b->font && a->resolution == b->resolution && a->baud == b->baud
            && a->cursor == b->cursor && a->cursor_blink == b->cursor_blink && a->bold == b->bold
            && a->italic == b->italic && a->bell == b->bell && a->fg == b->fg && a->bg == b->bg
-           && a->gray == b->gray && a->layout == b->layout;
+           && a->gray == b->gray && a->layout == b->layout && a->inset_rows == b->inset_rows
+           && a->inset_cols == b->inset_cols;
 }
 
 static TerminalSettings changed_settings(void)
@@ -101,6 +105,8 @@ static TerminalSettings changed_settings(void)
     s.bg = 4;
     s.gray = 3;
     s.layout = 2;
+    s.inset_rows = 3;
+    s.inset_cols = 7;
     return s;
 }
 
@@ -147,16 +153,17 @@ static void test_format(void)
     uint8_t blob[CONFIG_STORAGE_MAX];
     TerminalSettings s = changed_settings();
     size_t size = blob_of(&s, blob);
-    CHECK(size == V1_SIZE);
+    CHECK(size == V2_SIZE);
     CHECK(memcmp(blob, "FCFG", 4) == 0);
-    CHECK(blob[OFS_VERSION] == 1 && blob[OFS_VERSION + 1] == 0);
-    CHECK(blob[OFS_PAYLOAD_SIZE] == V1_PAYLOAD && blob[OFS_PAYLOAD_SIZE + 1] == 0);
+    CHECK(blob[OFS_VERSION] == 2 && blob[OFS_VERSION + 1] == 0);
+    CHECK(blob[OFS_PAYLOAD_SIZE] == V2_PAYLOAD && blob[OFS_PAYLOAD_SIZE + 1] == 0);
     CHECK(blob[OFS_FONT] == 1 && blob[OFS_RESOLUTION] == FB_RES_640X240);
     CHECK(blob[OFS_BAUD] == 0x80 && blob[OFS_BAUD + 1] == 0x25 && blob[OFS_BAUD + 2] == 0
           && blob[OFS_BAUD + 3] == 0);   // 9600, little-endian
     CHECK(blob[OFS_FG] == 10 && blob[OFS_BG] == 4 && blob[OFS_LAYOUT] == 2);
-    uint32_t crc = crc32(blob, HEADER + V1_PAYLOAD);
-    CHECK(blob[V1_SIZE - 4] == (uint8_t)crc && blob[V1_SIZE - 1] == (uint8_t)(crc >> 24));
+    CHECK(blob[OFS_INSET_ROWS] == 3 && blob[OFS_INSET_COLS] == 7);
+    uint32_t crc = crc32(blob, HEADER + V2_PAYLOAD);
+    CHECK(blob[V2_SIZE - 4] == (uint8_t)crc && blob[V2_SIZE - 1] == (uint8_t)(crc >> 24));
 }
 
 static void test_round_trip(void)
@@ -194,6 +201,15 @@ static void test_older_version(void)
     CHECK(loaded.cursor == terminal_default_settings.cursor);
     CHECK(loaded.fg == terminal_default_settings.fg && loaded.layout == 0);
 
+    // Version 1 (before the insets): no insets.
+    blob_of(&s, blob);
+    blob[OFS_VERSION] = 1;
+    size = seal(blob, V1_PAYLOAD);
+    config_storage_test_set(blob, size);
+    loaded = terminal_default_settings;
+    CHECK(config_load(&loaded));
+    CHECK(loaded.layout == 2 && loaded.inset_rows == 0 && loaded.inset_cols == 0);
+
     // A field cut in the middle is not read.
     size = seal(blob, 4);
     config_storage_test_set(blob, size);
@@ -208,10 +224,10 @@ static void test_newer_version(void)
     uint8_t blob[CONFIG_STORAGE_MAX];
     TerminalSettings s = changed_settings();
     blob_of(&s, blob);
-    blob[OFS_VERSION] = 2;
-    blob[HEADER + V1_PAYLOAD] = 0xAB;   // a field this firmware doesn't know
-    blob[HEADER + V1_PAYLOAD + 1] = 0xCD;
-    size_t size = seal(blob, V1_PAYLOAD + 2);
+    blob[OFS_VERSION] = 3;
+    blob[HEADER + V2_PAYLOAD] = 0xAB;   // a field this firmware doesn't know
+    blob[HEADER + V2_PAYLOAD + 1] = 0xCD;
+    size_t size = seal(blob, V2_PAYLOAD + 2);
     config_storage_test_set(blob, size);
     TerminalSettings loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
