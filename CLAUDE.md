@@ -7,6 +7,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 ## Project-specific rules
 
 - Project docs live in `doc/` (not `docs/`): the agreement's `docs/STATUS.md`, `docs/DECISIONS.md` and `docs/OPEN_QUESTIONS.md` are `doc/STATUS.md`, `doc/DECISIONS.md` and `doc/OPEN_QUESTIONS.md` here.
+- Session handoff: when updating `doc/STATUS.md` at the end of a session, also move Done entries older than the last day or two to `doc/status-history.md` (verbatim, oldest first) and refresh the "Where things stand" summary, so `STATUS.md` stays small.
 - `doc/CORNER_CASES.md`: situations for about 1% of uses or fewer, with the accepted behavior and the fix if one ever matters. When a provisional behavior is that rare, propose it for this file instead of `OPEN_QUESTIONS.md`.
 - Tasks are referred to by number (e.g. "task 6.4"), see `doc/tasks.md` (pending sections) and `doc/tasks-done.md` (sections all done). Numbers are stable: append new tasks, never renumber. Tick the box when a task is done; when a whole section is done, move it to `doc/tasks-done.md` with its number.
 - Git: commit straight to `master` for now (may move to branch-per-task later).
