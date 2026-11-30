@@ -9,6 +9,7 @@
 #include "output/output.h"
 
 #include <hardware/regs/addressmap.h>
+#include <malloc.h>
 
 void sysinfo_get(SysInfo *info)
 {
@@ -24,5 +25,25 @@ void sysinfo_get(SysInfo *info)
         .mouse_connected = input_mouse_is_connected(),
         .output_type = SYSINFO_OUTPUT_VGA,
         .max_spi_clock_khz = 1200,   // drawing keeps up with the link below ~1.7 MHz, busy pin or not
+    };
+}
+
+// Linker symbols (pico_standard_link): the heap runs from the end of bss to
+// __HeapLimit, the end of main RAM; the stacks fill the two 4 KB scratch
+// banks after it.
+extern char __end__[];
+extern char __HeapLimit[];
+
+void sysinfo_memory(SysMemory *memory)
+{
+    uint32_t total = SRAM_END - SRAM_BASE;
+    uint32_t program = (uint32_t)((uintptr_t)__end__ - SRAM_BASE);
+    uint32_t heap = (uint32_t)(__HeapLimit - __end__);
+    *memory = (SysMemory){
+        .total = total,
+        .program = program,
+        .stacks = total - program - heap,
+        .heap = heap,
+        .heap_used = (uint32_t)mallinfo().uordblks,
     };
 }

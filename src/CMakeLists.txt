@@ -74,7 +74,9 @@ add_library(fortuna_comm OBJECT
     comm/input_events.c
     comm/rx_queue.c
     comm/terminal_mode.c
-    comm/uart_queue.c)
+    comm/uart_queue.c
+    # The RAM map (Ctrl+Shift+F12): drawn by comm_core, figures from sysinfo.
+    memmap/memmap.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
     fortuna_fonts fortuna_demo fortuna_terminal)

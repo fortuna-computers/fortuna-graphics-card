@@ -69,7 +69,7 @@ PC side (`Makefile` in the root, a thin wrapper over CMake/Ninja):
 make help     # list all targets (PC, wasm, bench Pi, Pico)
 make          # build SDL + test emulators and tests (build/pc)
 make test     # build, then run CTest
-make run      # start the SDL visual emulator (SDL_ARGS="--scale 1.5 ..."; Ctrl+Shift+F12 = screenshot)
+make run      # start the SDL visual emulator (SDL_ARGS="--scale 1.5 ..."; Ctrl+Shift+F11 = screenshot)
 make wasm     # build WebAssembly with emcmake (build/wasm)
 make serve    # serve the wasm build on http://localhost:8000/fortuna.html
 make skeleton # run the skeleton host program against the running emulator (TCP)

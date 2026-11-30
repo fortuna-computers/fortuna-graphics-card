@@ -9,6 +9,7 @@
 #include "images/images.h"
 #include "input/input_core.h"
 #include "input_events.h"
+#include "memmap/memmap.h"
 #include "rx_queue.h"
 #include "terminal/terminal.h"
 #include "terminal_mode.h"
@@ -30,6 +31,7 @@ bool comm_core_init(Framebuffer *fb)
         return false;
     }
     terminal_mode_leave();
+    memmap_reset();
     card_fb = fb;
     rxq_reset();
     uartq_reset();
@@ -116,8 +118,13 @@ static void run_terminal(void)
     while ((n = uartq_take(chunk, sizeof chunk)) > 0)
         terminal_receive(chunk, n);
     InputEvent ev;
-    while (input_next_event(&ev))
+    while (input_next_event(&ev)) {
+        if (memmap_is_key(&ev)) {
+            memmap_open(card_fb);
+            return;   // the card stands still while the map is open
+        }
         terminal_input(&ev);
+    }
     dispatch_run();
     if (terminal_mode_active())   // a mode switch may have just left it
         terminal_poll();
@@ -125,9 +132,26 @@ static void run_terminal(void)
         uart_ignore_logged = false;
 }
 
+// While the RAM map is open the card stands still: host commands and UART
+// bytes wait in their queues (graphics mode still drops UART bytes, as
+// always), and input only goes to the map, whose key presses close it.
+static void run_memmap(void)
+{
+    InputEvent ev;
+    while (memmap_is_open() && input_next_event(&ev))
+        memmap_input(&ev);
+    if (!terminal_mode_active())
+        drop_uart_bytes();
+}
+
 void comm_core_run(void)
 {
     dispatch_resync();
+    if (memmap_is_open()) {
+        run_memmap();
+        if (memmap_is_open())
+            return;
+    }
     commands_run_defragment();   // busy has been up since the last run
     if (demo_running()) {
         drop_uart_bytes();
@@ -136,8 +160,10 @@ void comm_core_run(void)
         run_terminal();
     } else {
         drop_uart_bytes();
-        input_events_forward();
-        dispatch_run();
+        if (input_events_forward())
+            memmap_open(card_fb);
+        if (!memmap_is_open())
+            dispatch_run();
     }
 
     uint32_t lost_bytes = rxq_take_dropped();

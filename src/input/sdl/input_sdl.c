@@ -1,7 +1,7 @@
 // Input for the visual emulator: the PC keyboard and mouse while the window
 // has focus. SDL scancodes are USB HID key codes, so keys go to the input
 // core as they are; key repeats are dropped (the card repeats by itself, in
-// terminal mode only), and Ctrl+Shift+F12 is the emulator's screenshot key,
+// terminal mode only), and Ctrl+Shift+F11 is the emulator's screenshot key,
 // not the card's. The card keeps its own lock state (Num Lock on at start),
 // which may differ from the PC's; there are no LEDs to set. The card's
 // pointer follows the OS cursor (window position converted to framebuffer
@@ -56,7 +56,7 @@ static void move_to(SDL_WindowID window_id, float wx, float wy)
 
 static bool is_screenshot_key(const SDL_KeyboardEvent *key)
 {
-    return key->scancode == SDL_SCANCODE_F12 && (key->mod & SDL_KMOD_CTRL)
+    return key->scancode == SDL_SCANCODE_F11 && (key->mod & SDL_KMOD_CTRL)
            && (key->mod & SDL_KMOD_SHIFT);
 }
 

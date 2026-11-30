@@ -14,6 +14,7 @@
 enum {
     PICO2_RAM = 520 * 1024,
     EMULATED_FIRMWARE = 32 * 1024,   // rough static data + stacks of the Pico build
+    EMULATED_STACKS = 8 * 1024,      // the Pico 2's two scratch banks
     FRAMEBUFFER_640X480 = 640 * 480 / 2,
     EMULATED_FREE = PICO2_RAM - EMULATED_FIRMWARE - FRAMEBUFFER_640X480,
 };
@@ -31,5 +32,19 @@ void sysinfo_get(SysInfo *info)
         .mouse_connected = input_mouse_is_connected(),
         .output_type = SYSINFO_OUTPUT_EMULATOR,
         .max_spi_clock_khz = 1200,     // same as the Pico 2
+    };
+}
+
+// The Pico 2's layout with the rough firmware size above. The PC's heap
+// isn't the card's, so heap_used stays 0: the RAM map then counts only the
+// framebuffer and the slot memory arena.
+void sysinfo_memory(SysMemory *memory)
+{
+    *memory = (SysMemory){
+        .total = PICO2_RAM,
+        .program = EMULATED_FIRMWARE - EMULATED_STACKS,
+        .stacks = EMULATED_STACKS,
+        .heap = PICO2_RAM - EMULATED_FIRMWARE,
+        .heap_used = 0,
     };
 }

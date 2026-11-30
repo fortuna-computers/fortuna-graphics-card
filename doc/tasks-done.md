@@ -55,6 +55,7 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 
 - [x] 5.1 Total memory, available memory, largest free block
 - [x] 5.2 Capabilities: resolutions per buffering, keyboard/mouse, output type, SPI clock
+- [x] 5.3 RAM map on Ctrl+Shift+F12 (both modes)
 
 ## Final modules
 

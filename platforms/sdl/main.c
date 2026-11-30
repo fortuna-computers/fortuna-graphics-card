@@ -11,7 +11,7 @@
 // audible bell once at start, to check the sound. --scale sets the window
 // size (default 2 = 1280x960, fractional allowed); the picture is softened
 // horizontally like a VGA monitor's, --sharp shows crisp pixels instead.
-// Ctrl+Shift+F12 saves a screenshot in --screenshot-dir (default: the current directory). --demo
+// Ctrl+Shift+F11 saves a screenshot in --screenshot-dir (default: the current directory). --demo
 // starts the demo (0xF0) at once, as if a host had sent it. The setup menu's
 // settings are saved in --config (default: fortuna.cfg in the current
 // directory), the emulator's flash.

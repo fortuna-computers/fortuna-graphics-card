@@ -31,3 +31,16 @@ typedef struct {
 } SysInfo;
 
 void sysinfo_get(SysInfo *info);
+
+// Where the RAM goes, for the RAM map (Ctrl+Shift+F12, src/memmap/).
+// program + stacks + heap = total.
+typedef struct {
+    uint32_t total;       // the whole RAM, bytes
+    uint32_t program;     // static data and bss
+    uint32_t stacks;      // both cores' stacks
+    uint32_t heap;        // what malloc can hand out, in all
+    uint32_t heap_used;   // malloc'd now; 0 where the platform can't measure
+                          // it (the emulators)
+} SysMemory;
+
+void sysinfo_memory(SysMemory *memory);

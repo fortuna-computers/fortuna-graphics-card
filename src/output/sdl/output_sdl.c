@@ -14,7 +14,7 @@
 // VGA monitor's: the DAC and cable can't change the level instantly, so each
 // pixel bleeds a little into its left and right neighbors. Rows stay crisp.
 //
-// Ctrl+Shift+F12 saves the shown framebuffer (no pointer) as a PNG at its
+// Ctrl+Shift+F11 saves the shown framebuffer (no pointer) as a PNG at its
 // own resolution: fortuna-YYYYMMDD-HHMMSS.png in the screenshot directory.
 //
 // The bell is a square wave through SDL audio; with no audio device the
@@ -325,7 +325,7 @@ static void save_screenshot(void)
 
 static bool is_screenshot_key(const SDL_KeyboardEvent *key)
 {
-    return key->key == SDLK_F12 && !key->repeat && (key->mod & SDL_KMOD_CTRL) &&
+    return key->key == SDLK_F11 && !key->repeat && (key->mod & SDL_KMOD_CTRL) &&
            (key->mod & SDL_KMOD_SHIFT);
 }
 

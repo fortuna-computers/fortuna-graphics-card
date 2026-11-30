@@ -10,5 +10,5 @@
 // Call before output_start. scale: initial window size (the window can be
 // resized afterwards, keeping the aspect ratio). sharp: show the pixels
 // crisp, without the VGA-like horizontal softening. screenshot_dir: where
-// Ctrl+Shift+F12 saves screenshots; kept, not copied.
+// Ctrl+Shift+F11 saves screenshots; kept, not copied.
 void output_sdl_configure(float scale, bool sharp, const char *screenshot_dir);

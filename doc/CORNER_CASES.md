@@ -12,6 +12,8 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 
 ## Memory
 
+- **RAM map with the heap reserve already used (Pico, graphics mode).** The map saves ~11.6 KB of pixels with malloc, out of the 16 KB the slot arena leaves. If other mallocs took most of it, the map doesn't open and logs "memmap: no memory to save". Fix: raise `FORTUNA_HEAP_RESERVE`, or save the pixels into the slot arena. Lives in: `src/memmap/memmap.c`.
+- **RAM map in 640x480 double buffer on the emulators.** The emulators' slot arena has a fixed size (a Pico 2's free memory at 640x480 single), so framebuffer + arena add up past the RAM; the bar is scaled to the sum and free heap shows 0. The Pico's arena shrinks instead. Fix: size the emulators' arena per mode. Lives in: `src/sysinfo/emulator/`, `src/memmap/memmap.c`.
 - **Something mallocs more than 16 KB in graphics mode (Pico).** The slot memory arena takes the rest of the heap and leaves 16 KB (`FORTUNA_HEAP_RESERVE`) for other mallocs at run time. Nothing needs more today; terminal mode releases the arena for libvterm (~110 KB). Fix: raise the reserve. The sign to look for is an out-of-memory log in graphics mode. Lives in: `cmake/fortuna.cmake`, `src/framebuffer/slot_memory.c`.
 
 ## Terminal

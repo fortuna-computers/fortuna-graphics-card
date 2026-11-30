@@ -157,6 +157,11 @@ void slot_free(void **owner)
     *owner = nullptr;
 }
 
+size_t slot_memory_size(void)
+{
+    return arena_size;
+}
+
 size_t slot_available(void)
 {
     size_t total = 0;

@@ -50,6 +50,8 @@ target_compile_definitions(test_fonts PRIVATE FORTUNA_FONT_DIR="${CMAKE_SOURCE_D
 fortuna_test(test_demo)
 target_link_libraries(test_demo PRIVATE fortuna_client)
 fortuna_test(test_config)
+fortuna_test(test_memmap)
+target_link_libraries(test_memmap PRIVATE fortuna_client)
 fortuna_test(test_terminal)
 target_link_libraries(test_terminal PRIVATE fortuna_client)
 fortuna_test(test_size_filter)
