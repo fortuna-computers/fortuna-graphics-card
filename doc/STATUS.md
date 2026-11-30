@@ -58,18 +58,12 @@
 - Task 7.8 done (2026-11-29): `tiny5` 6x9 font in built-in slot 4 (`FC_FONT_TINY5`), from Tiny5 Mono (SIL OFL, `data/fonts/tiny5-OFL.txt`). Sheet `data/fonts/tiny5.png` + `tiny5.txt`: CP437, the extra-chars.md characters, ã õ Ã Õ (386). `tools/bdf-sheet/bdf-sheet.py` redraws the sheet from the font's BDF (`sources/Tiny5Mono.bdf` in the font's repo). In the setup menu's font list, the skeleton picture, the demo (text page, GUI font list, API pages) and the wasm text doc. Also fixed `test_framebuffer` (corner dots): its stack framebuffers left `edge_frame` uninitialized after task 3.10. Not checked on the Pico yet.
 ## Next
 
-- On the bench (Pico), task 3.10: flash, Ctrl+F12, Up (wraps to "Monitor AUTO"): a white frame on the screen edges; press the monitor's AUTO; Up again: the frame goes; the picture should now sit right with the dots alone. Check the picture stays stable while the frame shows (every row is copied in the video interrupt).
-
-
-- On the bench (Pico), task 4: open the setup menu, change e.g. the text color, close: the log must say "config: settings written to flash", the monitor may blink once; power-cycle: the color must stay. Close without a change: no write. wasm (not built here, no Emscripten on the Pi): `make wasm`, change a setting on the page, reload.
-- On the bench (Pico) for the terminal: build, flash; wire the Pi's UART (GPIO14 TX → GP1, GPIO15 RX ← GP0, GND); `make pico-shell` must give a shell sized 91x34; try vim, tmux, htop; watch the RTT log for "UART queue full". Check the Pico has the heap for libvterm (log "terminal: 91x34 cells").
-- Terminal: try the setup menu on the Pico (Ctrl+F12; UART speed: change fortuna-term's `--baud` to match). Copy and paste (9.12) by hand: `make run` + `make shell`, or the Pico with `make pico-shell`: drag, double/triple click, middle click; in vim (`:set mouse=a`) the same with Shift.
-- Andre picks the next task.
-- On the bench (Pico), host pins (1.4-1.6 ticked 2026-11-29, Andre tests later): flash; GP13 must read high until boot ends, then low; GP6 high when idle, low while the card has events (send an info query and don't read: it stays low); pull GP12 low briefly after half a command (e.g. 0x24 and 3 bytes), then an echo must come back, and the log says "comm: resync: N unrun bytes dropped". Bell: the buzzer circuit must now sound on GP11 high.
+- Pico checks all done on the bench (2026-11-29, Andre): Monitor AUTO edge frame (3.10), settings in flash (4), terminal over UART and its setup menu, host pins and bell, `fortuna-host --spi` echo/defragment, demo frame rates and paintings.
+- Copy and paste (9.12) by hand: `make run` + `make shell`: drag, double/triple click, middle click; in vim (`:set mouse=a`) the same with Shift.
 - wasm, task 11.4 (11.3 ticked 2026-11-29): `make wasm`, `make serve`; check the Pins section, send half a command (checkbox), "Bytes waiting" shows it, Resync clears it and logs; also a setting kept across a reload, the Bell button, echo.
-- On the bench (Pico): build, flash, `fortuna-host --spi`: the echo step and the defragment step must print "ok", the picture unchanged. Demo (GPIO10 low at power-on, or `fortuna-host --spi --demo`): check the frame rates of the fly-over (now floating horizon), STAR PATROL, plasma and balls, and that the paintings show.
 - On the desktop: `make run SDL_ARGS=--demo` to look at the demo by eye; `make run SDL_ARGS="--scale 1.5"`, click the window, Ctrl+Shift+F12: a `fortuna-*.png` must appear in the project root. Bell: `make run SDL_ARGS=--bell`, and the Bell button on the wasm page (`make serve`).
 - New commands: table entry in `src/comm/commands.c`, handler, `fc_*` builder, a test, the wasm `COMMANDS` entry + `EXPORTED_FUNCTIONS`, the skeleton (`tools/fortuna-host`), and the demo's API reference: an `ApiFunc` in `src/demo/api_*.c`, its place in `index_sections` and `page_defs` (`api_index.c`), `API_PAGES` in `pages.h`.
+- Andre picks the next task. Open: 7.7, 13.6, 14.1-14.4 (sections 15, 16 have no tasks yet).
 
 ## Notes
 
