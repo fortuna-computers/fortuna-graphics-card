@@ -1,5 +1,6 @@
 # fortuna: 7x14, the default font, drawn by Andre
-# Sheet: CP437 order, 32 characters per row, 8 rows (cells 0x00-0xFF).
+# Sheet: 32 characters per row, 12 rows. Rows 0-7 (cells 0x00-0xFF): CP437 order.
+# Cells 0x100-0x17F: the characters of extra-chars.md, by code point (task 7.7).
 # Not plain CP437: cells 0x91 0x92 0x9E 0x9F hold ã õ Ã Õ (instead of æ Æ ₧ ƒ).
 size 7x14
 replacement ?
@@ -300,3 +301,167 @@ range U+00B2 U+00B2
 range U+25A0 U+25A0
 # 0xFF: NBSP
 range U+00A0 U+00A0
+# 0x100: ©
+range U+00A9 U+00A9
+# 0x101: ®
+range U+00AE U+00AE
+# 0x102-0x104: À Á Â
+range U+00C0 U+00C2
+# 0x105: Æ
+range U+00C6 U+00C6
+# 0x106: È
+range U+00C8 U+00C8
+# 0x107-0x10C: Ê Ë Ì Í Î Ï
+range U+00CA U+00CF
+# 0x10D-0x10F: Ò Ó Ô
+range U+00D2 U+00D4
+# 0x110-0x114: × Ø Ù Ú Û
+range U+00D7 U+00DB
+# 0x115: æ
+range U+00E6 U+00E6
+# 0x116: ø
+range U+00F8 U+00F8
+# 0x117: λ
+range U+03BB U+03BB
+# 0x118: ‐
+range U+2010 U+2010
+# 0x119-0x11A: – —
+range U+2013 U+2014
+# 0x11B-0x11C: ‘ ’
+range U+2018 U+2019
+# 0x11D-0x11E: “ ”
+range U+201C U+201D
+# 0x11F: …
+range U+2026 U+2026
+# 0x120-0x121: ‹ ›
+range U+2039 U+203A
+# 0x122: ‾
+range U+203E U+203E
+# 0x123: €
+range U+20AC U+20AC
+# 0x124: ↪
+range U+21AA U+21AA
+# 0x125: ↲
+range U+21B2 U+21B2
+# 0x126: ↵
+range U+21B5 U+21B5
+# 0x127: ⇡
+range U+21E1 U+21E1
+# 0x128: ⇣
+range U+21E3 U+21E3
+# 0x129: −
+range U+2212 U+2212
+# 0x12A: ∴
+range U+2234 U+2234
+# 0x12B: ≠
+range U+2260 U+2260
+# 0x12C: ⎿
+range U+23BF U+23BF
+# 0x12D: ⏎
+range U+23CE U+23CE
+# 0x12E: ⏵
+range U+23F5 U+23F5
+# 0x12F: ⏸
+range U+23F8 U+23F8
+# 0x130: ⏺
+range U+23FA U+23FA
+# 0x131: ␣
+range U+2423 U+2423
+# 0x132: ━
+range U+2501 U+2501
+# 0x133: ┃
+range U+2503 U+2503
+# 0x134: ┆
+range U+2506 U+2506
+# 0x135: ┏
+range U+250F U+250F
+# 0x136: ┓
+range U+2513 U+2513
+# 0x137: ┗
+range U+2517 U+2517
+# 0x138: ┛
+range U+251B U+251B
+# 0x139: ┡
+range U+2521 U+2521
+# 0x13A: ┣
+range U+2523 U+2523
+# 0x13B: ┩
+range U+2529 U+2529
+# 0x13C: ┫
+range U+252B U+252B
+# 0x13D: ┳
+range U+2533 U+2533
+# 0x13E: ┻
+range U+253B U+253B
+# 0x13F: ╇
+range U+2547 U+2547
+# 0x140: ╋
+range U+254B U+254B
+# 0x141-0x145: ╭ ╮ ╯ ╰ ╱
+range U+256D U+2571
+# 0x146: ╸
+range U+2578 U+2578
+# 0x147: ╺
+range U+257A U+257A
+# 0x148-0x14A: ▁ ▂ ▃
+range U+2581 U+2583
+# 0x14B-0x14D: ▅ ▆ ▇
+range U+2585 U+2587
+# 0x14E-0x150: ▉ ▊ ▋
+range U+2589 U+258B
+# 0x151-0x153: ▍ ▎ ▏
+range U+258D U+258F
+# 0x154-0x15F: ▔ ▕ ▖ ▗ ▘ ▙ ▚ ▛ ▜ ▝ ▞ ▟
+range U+2594 U+259F
+# 0x160: □
+range U+25A1 U+25A1
+# 0x161: ▪
+range U+25AA U+25AA
+# 0x162: ▶
+range U+25B6 U+25B6
+# 0x163: ▸
+range U+25B8 U+25B8
+# 0x164: ▾
+range U+25BE U+25BE
+# 0x165: ◆
+range U+25C6 U+25C6
+# 0x166: ◍
+range U+25CD U+25CD
+# 0x167: ●
+range U+25CF U+25CF
+# 0x168: ◦
+range U+25E6 U+25E6
+# 0x169: ◯
+range U+25EF U+25EF
+# 0x16A: ★
+range U+2605 U+2605
+# 0x16B: ☐
+range U+2610 U+2610
+# 0x16C: ☒
+range U+2612 U+2612
+# 0x16D: ⚠
+range U+26A0 U+26A0
+# 0x16E-0x16F: ✓ ✔
+range U+2713 U+2714
+# 0x170-0x171: ✗ ✘
+range U+2717 U+2718
+# 0x172: ✢
+range U+2722 U+2722
+# 0x173: ✳
+range U+2733 U+2733
+# 0x174: ✶
+range U+2736 U+2736
+# 0x175: ✻
+range U+273B U+273B
+# 0x176: ✽
+range U+273D U+273D
+# 0x177: ❯
+range U+276F U+276F
+# 0x178: ➜
+range U+279C U+279C
+# 0x179: U+E0A0
+range U+E0A0 U+E0A0
+# 0x17A-0x17E: U+E0B0 U+E0B1 U+E0B2 U+E0B3 U+E0B4
+range U+E0B0 U+E0B4
+# 0x17F: U+E0B6
+range U+E0B6 U+E0B6
