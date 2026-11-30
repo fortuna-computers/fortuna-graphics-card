@@ -77,7 +77,7 @@ update-refs: all
 run: all
 	$(PC_DIR)/platforms/sdl/fortuna-sdl $(SDL_ARGS)
 
-BUILTIN_FONTS = fortuna toshiba vga ibm
+BUILTIN_FONTS = fortuna toshiba vga ibm tiny5
 fonts:
 	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
 	cmake --build $(PC_DIR) --target fvf-convert

@@ -29,7 +29,7 @@ enum {
 
 static const uint32_t speeds[] = { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
 
-static const char *const font_names[FONT_BUILTIN_SLOTS] = { "fortuna", "toshiba", "vga", "ibm" };
+static const char *const font_names[FONT_BUILTIN_SLOTS] = { "fortuna", "toshiba", "vga", "ibm", "tiny5" };
 
 static const char *const resolution_names[FB_RES_COUNT] = { "640x480", "640x240", "320x240" };
 

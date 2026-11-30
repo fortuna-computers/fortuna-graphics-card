@@ -413,10 +413,10 @@ static void test_large_upload(void)
 static void test_slots(void)
 {
     reset();
-    for (uint16_t s = 0; s < 4; s++)
+    for (uint16_t s = 0; s < 5; s++)
         CHECK(fonts_get(s) != nullptr);
-    CHECK(fonts_get(0) == &font_fortuna && fonts_get(3) == &font_ibm);
-    for (uint16_t s = 4; s < FONT_SLOTS + 2; s++)
+    CHECK(fonts_get(0) == &font_fortuna && fonts_get(3) == &font_ibm && fonts_get(4) == &font_tiny5);
+    for (uint16_t s = 5; s < FONT_SLOTS + 2; s++)
         CHECK(fonts_get(s) == nullptr);
     CHECK(fonts_get(UINT16_MAX) == nullptr);
 
@@ -564,13 +564,15 @@ static void test_builtin_fonts(void)
     check_builtin_matches_sheet("toshiba", &font_toshiba);
     check_builtin_matches_sheet("vga", &font_vga);
     check_builtin_matches_sheet("ibm", &font_ibm);
+    check_builtin_matches_sheet("tiny5", &font_tiny5);
 }
 
 // Every built-in font with ASCII, Portuguese accents and box drawing.
 static void test_text_reference(void)
 {
     reset();
-    static const char *const names[] = { "fortuna 7x14", "toshiba 8x15", "vga 8x16", "ibm 8x16" };
+    static const char *const names[] = { "fortuna 7x14", "toshiba 8x15", "vga 8x16", "ibm 8x16",
+                                         "tiny5 6x9" };
     static const char *const lines[] = {
         "The quick brown fox jumps over the lazy dog 0123456789",
         "Ação, coração, pão, avô, Ébano, ÃÕ äöü ñ ç ¿¡ £¥ ½ ° ± ² µ",
@@ -578,7 +580,7 @@ static void test_text_reference(void)
         "Missing: € 你 \xFF (replacement)",
     };
     int y = 4;
-    for (uint16_t slot = 0; slot < 4; slot++) {
+    for (uint16_t slot = 0; slot < 5; slot++) {
         const Font *f = fonts_get(slot);
         text(4, (int16_t)y, slot, 14, 1, names[slot], (uint16_t)strlen(names[slot]));
         y += f->height + 2;

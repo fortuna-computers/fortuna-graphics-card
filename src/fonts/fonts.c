@@ -10,7 +10,7 @@
 enum { UPLOADED_SLOTS = FONT_SLOTS - FONT_BUILTIN_SLOTS };
 
 static const Font *const builtin[FONT_BUILTIN_SLOTS] = {
-    &font_fortuna, &font_toshiba, &font_vga, &font_ibm,
+    &font_fortuna, &font_toshiba, &font_vga, &font_ibm, &font_tiny5,
 };
 
 // An uploaded font: its ranges and glyphs live in two slot memory blocks,

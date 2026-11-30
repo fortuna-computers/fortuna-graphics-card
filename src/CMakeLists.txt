@@ -14,7 +14,8 @@ add_library(fortuna_glyphs STATIC
     fonts/builtin/fortuna.c
     fonts/builtin/toshiba.c
     fonts/builtin/vga.c
-    fonts/builtin/ibm.c)
+    fonts/builtin/ibm.c
+    fonts/builtin/tiny5.c)
 target_include_directories(fortuna_glyphs PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 fortuna_warnings(fortuna_glyphs)
 

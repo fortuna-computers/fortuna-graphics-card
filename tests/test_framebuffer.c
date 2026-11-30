@@ -157,7 +157,7 @@ static void with_dots(const Framebuffer *fb, Framebuffer *screen)
 static void test_corner_dots(void)
 {
     for (int width = 4; width <= 5; width++) {
-        Framebuffer fb, screen;
+        Framebuffer fb = {}, screen = {};   // fb_init keeps edge_frame: start it off
         CHECK(fb_init(&fb, width, 3));
         fb_set_pixel(&fb, (int16_t)(width - 1), 2, 7);   // bottom-right not black
         uint8_t before[3 * 3];
@@ -172,7 +172,7 @@ static void test_corner_dots(void)
     }
 
     // A one-row screen: both rows are row 0; a one-pixel one: one dot.
-    Framebuffer fb, screen;
+    Framebuffer fb = {}, screen = {};   // fb_init keeps edge_frame: start it off
     CHECK(fb_init(&fb, 1, 1));
     with_dots(&fb, &screen);
     CHECK_ROW(&screen, 0, "2");

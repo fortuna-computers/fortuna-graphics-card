@@ -106,7 +106,7 @@ const ApiFunc api_fc_delete_font = {
     "fc_delete_font", 0x13, "Delete font",
     "int fc_delete_font(uint8_t *buf, size_t max, uint16_t slot);",
     { "Frees an uploaded font's slot. The built-in fonts (0 Fortuna,",
-      "1 Toshiba, 2 VGA, 3 IBM) stay." },
+      "1 Toshiba, 2 VGA, 3 IBM, 4 Tiny5) stay." },
     { { "slot", "8-15" } },
     delete_font_example, false, false,
 };

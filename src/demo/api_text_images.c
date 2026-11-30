@@ -47,7 +47,8 @@ const ApiFunc api_fc_text = {
     "int fc_text(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t font_slot, "
     "uint8_t fg, uint8_t bg, const char *utf8, uint16_t len);",
     { "One line of UTF-8 text (no wrapping) in a font slot: 0 Fortuna",
-      "7x14, 1 Toshiba 8x15, 2 VGA 8x16, 3 IBM 8x16, 8-15 uploaded.",
+      "7x14, 1 Toshiba 8x15, 2 VGA 8x16, 3 IBM 8x16, 4 Tiny5 6x9,",
+      "8-15 uploaded.",
       "Characters the font lacks draw as its replacement, e.g. '?'." },
     { { "x, y", "top-left of the first character" }, { "font_slot", "0-15" },
       { "fg", "ink color" }, { "bg", "cell color, or 255 (FC_TRANSPARENT)" },

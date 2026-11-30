@@ -156,7 +156,7 @@
                { name: "font", type: "u16", default: 0 }, { name: "fg", type: "u8", default: 15 },
                { name: "bg", type: "u8", default: 255 },
                { name: "text", type: "text", default: "Olá, Fortuna! ░▒▓ ☺♥" }],
-      doc: "Draws one line of UTF-8 text. Fonts: 0 fortuna 7x14, 1 toshiba 8x15, 2 vga 8x16, 3 ibm 8x16, 8-15 uploaded. bg 255 = transparent. Missing characters draw the font's replacement." },
+      doc: "Draws one line of UTF-8 text. Fonts: 0 fortuna 7x14, 1 toshiba 8x15, 2 vga 8x16, 3 ibm 8x16, 4 tiny5 6x9, 8-15 uploaded. bg 255 = transparent. Missing characters draw the font's replacement." },
     { name: "Swap buffers", opcode: 0x2C, fn: "fc_swap", params: [],
       doc: "Double buffer: shows what was drawn at the next VSync; later commands wait for it. Single buffer: just waits for the VSync." },
     { name: "Show FPS", opcode: 0x2D, fn: "fc_show_fps",

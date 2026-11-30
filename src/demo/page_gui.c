@@ -32,7 +32,7 @@ static const struct {
     GuiRect home;   // where it opens first, and after "Arrange windows"
 } window_defs[WIN_COUNT] = {
     [WIN_ABOUT] = { "About Fortuna", { 334, 250, 290, 194 } },
-    [WIN_WIDGETS] = { "Widgets", { 104, 40, 340, 292 } },
+    [WIN_WIDGETS] = { "Widgets", { 104, 40, 340, 308 } },
 };
 
 static const struct {
@@ -41,8 +41,9 @@ static const struct {
 } accents[] = { { "Navy", C_NAVY }, { "Green", C_GREEN }, { "Magenta", C_MAGENTA } };
 
 static const char *const font_names[] = { "Fortuna 7x14", "Toshiba 8x15", "VGA 8x16",
-                                          "IBM 8x16" };
-static const Font *const fonts[] = { &font_fortuna, &font_toshiba, &font_vga, &font_ibm };
+                                          "IBM 8x16", "Tiny5 6x9" };
+static const Font *const fonts[] = { &font_fortuna, &font_toshiba, &font_vga, &font_ibm,
+                                     &font_tiny5 };
 
 static struct {
     bool ready;
@@ -173,9 +174,9 @@ static const Control controls[] = {
     { WIN_WIDGETS, K_PROGRESS, { 16, 154, 230, 18 }, nullptr, nullptr, 0, nullptr },
     { WIN_WIDGETS, K_BUTTON, { 256, 151, 68, 24 }, "Run", nullptr, 0, run_progress },
     { WIN_WIDGETS, K_HEADING, { 16, 186, 0, 0 }, "Font", nullptr, 0, nullptr },
-    { WIN_WIDGETS, K_LIST, { 16, 206, 150, 4 * GUI_LIST_ROW + 4 }, nullptr, &gui.font, 0,
+    { WIN_WIDGETS, K_LIST, { 16, 206, 150, 5 * GUI_LIST_ROW + 4 }, nullptr, &gui.font, 0,
       nullptr },
-    { WIN_WIDGETS, K_PREVIEW, { 176, 206, 148, 4 * GUI_LIST_ROW + 4 }, nullptr, &gui.font, 0,
+    { WIN_WIDGETS, K_PREVIEW, { 176, 206, 148, 5 * GUI_LIST_ROW + 4 }, nullptr, &gui.font, 0,
       nullptr },
 };
 

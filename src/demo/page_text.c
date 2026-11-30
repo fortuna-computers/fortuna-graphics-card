@@ -38,7 +38,7 @@ static struct {
 
 static const char marquee[] =
     "   ☼  Text goes anywhere, to the pixel, in any of the 16 colors, with or without "
-    "a background  ☼  Four fonts built in: Fortuna, IBM, Toshiba, VGA  ☼  Up to "
+    "a background  ☼  Five fonts built in: Fortuna, IBM, Toshiba, VGA, Tiny5  ☼  Up to "
     "eight more uploaded by the host  ☼  UTF-8 in, code page 437 and more out  ";
 static uint32_t marquee_text[sizeof marquee];
 static int marquee_len;
@@ -84,6 +84,8 @@ static void add_fonts(void)
         "Toshiba 8x15 The quick brown fox jumps over the lazy dog. 0123456789");
     add(16, 99, gfx_vga(), C_PINK, NO_BG,
         "VGA 8x16     The quick brown fox jumps over the lazy dog. 0123456789");
+    add(16, 116, &font_tiny5, C_YELLOW, NO_BG,
+        "Tiny5 6x9    The quick brown fox jumps over the lazy dog. 0123456789");
 }
 
 static void add_chart(void)
@@ -162,7 +164,7 @@ static bool start(Framebuffer *fb)
         return false;
     page.count = page.item = page.pos = 0;
     fb_clear(fb, C_BLACK);
-    gfx_page_title(fb, "TEXT & FONTS", "UTF-8 · 4 fonts · 16 colors · backgrounds",
+    gfx_page_title(fb, "TEXT & FONTS", "UTF-8 · 5 fonts · 16 colors · backgrounds",
                    "command 0x28; fonts upload with 0x11");
     add_fonts();
     add_chart();

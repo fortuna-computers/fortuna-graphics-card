@@ -56,6 +56,7 @@ enum {
     FC_FONT_TOSHIBA = 1,   // 8x15
     FC_FONT_VGA = 2,       // 8x16
     FC_FONT_IBM = 3,       // 8x16
+    FC_FONT_TINY5 = 4,     // 6x9
 };
 
 // Drawing (0x20-0x27). Coordinates are signed 16-bit: the card clips

@@ -202,6 +202,7 @@ int picture_build(uint8_t *buf, size_t max)
     TEXT(180, 376, FC_FONT_TOSHIBA, 7, FC_TRANSPARENT, "toshiba 8x15");
     TEXT(180, 393, FC_FONT_VGA, 6, FC_TRANSPARENT, "vga 8x16");
     TEXT(180, 411, FC_FONT_IBM, 13, 2, "ibm 8x16");
+    TEXT(180, 448, FC_FONT_TINY5, 11, FC_TRANSPARENT, "tiny5 6x9 ╭─╮ ✓ ❯");
     ADD(fc_delete_font, DIGITS_SLOT);
     uint8_t fvf[64];
     ADD(fc_upload_font, DIGITS_SLOT, fvf, (uint32_t)digits_fvf(fvf));
