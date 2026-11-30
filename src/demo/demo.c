@@ -9,6 +9,7 @@
 #include "gfx.h"
 #include "images/images.h"
 #include "input/input_core.h"
+#include "memmap/memmap.h"
 #include "output/output.h"
 #include "pages.h"
 
@@ -239,6 +240,12 @@ static void handle_input(void)
 {
     InputEvent ev;
     while (input_next_event(&ev)) {
+        // The RAM map works here too: once it is open the communication
+        // module stops calling demo_step until it closes.
+        if (memmap_is_key(&ev)) {
+            memmap_open(demo.fb);
+            return;
+        }
         bool menu = demo.section == MENU;
         if (ev.type != INPUT_KEY) {
             demo.pointer_x = ev.x;
@@ -313,6 +320,8 @@ void demo_step(void)
     if (fb_swap_pending(fb))
         return;
     handle_input();
+    if (memmap_is_open())
+        return;
     if (!demo.entered)
         enter_page();
 

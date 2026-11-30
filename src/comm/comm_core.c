@@ -82,7 +82,7 @@ bool comm_irq(void)
 
 // While the demo runs (0xF0, until reset) it owns the card: host bytes are
 // dropped unread and the keyboard and mouse go to the demo, not the host.
-static void run_demo(void)
+static void drop_host_bytes(void)
 {
     size_t n = rxq_count();
     if (n > 0) {
@@ -91,6 +91,11 @@ static void run_demo(void)
             fprintf(stderr, "comm: demo running, host bytes ignored until reset\n");
         demo_ignore_logged = true;
     }
+}
+
+static void run_demo(void)
+{
+    drop_host_bytes();
     demo_step();
 }
 
@@ -133,13 +138,16 @@ static void run_terminal(void)
 }
 
 // While the RAM map is open the card stands still: host commands and UART
-// bytes wait in their queues (graphics mode still drops UART bytes, as
-// always), and input only goes to the map, whose key presses close it.
+// bytes wait in their queues (graphics mode and the demo still drop UART
+// bytes, the demo host bytes too, as always), and input only goes to the
+// map, whose key presses close it. The demo is paused.
 static void run_memmap(void)
 {
     InputEvent ev;
     while (memmap_is_open() && input_next_event(&ev))
         memmap_input(&ev);
+    if (demo_running())
+        drop_host_bytes();
     if (!terminal_mode_active())
         drop_uart_bytes();
 }

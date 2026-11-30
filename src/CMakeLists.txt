@@ -74,17 +74,22 @@ add_library(fortuna_comm OBJECT
     comm/input_events.c
     comm/rx_queue.c
     comm/terminal_mode.c
-    comm/uart_queue.c
-    # The RAM map (Ctrl+Shift+F12): drawn by comm_core, figures from sysinfo.
-    memmap/memmap.c)
+    comm/uart_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_demo fortuna_terminal)
+    fortuna_fonts fortuna_demo fortuna_terminal fortuna_memmap)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
 fortuna_warnings(fortuna_comm)
 
+# The RAM map (Ctrl+Shift+F12): opened by comm_core and by the demo (which
+# reads the keyboard itself). sysinfo_memory comes from the platform's
+# sysinfo, linked into each target.
+add_library(fortuna_memmap STATIC memmap/memmap.c)
+target_include_directories(fortuna_memmap PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_memmap PUBLIC fortuna_framebuffer fortuna_input fortuna_glyphs)
+fortuna_warnings(fortuna_memmap)
 
 # Images module: FVB format (shared with the converter), image slots, drawing.
 add_library(fortuna_images STATIC
@@ -132,7 +137,7 @@ add_library(fortuna_demo STATIC
     demo/api_connector.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_client m)
+    fortuna_fonts fortuna_client fortuna_memmap m)
 fortuna_warnings(fortuna_demo)
 
 # libvterm (third_party/libvterm, unmodified): the VT220/xterm state machine

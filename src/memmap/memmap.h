@@ -1,11 +1,13 @@
-// RAM map (task 5.3): Ctrl+Shift+F12 shows, in a box in the middle of the
-// screen, a bar of where the card's RAM goes, piled up by use (not by
-// address), with a legend in KB. It works in both modes: the pixels under the
-// box are saved first and put back when it closes. Any key press closes it.
+// RAM map (task 5.3): Ctrl+Shift+F12, in terminal mode, graphics mode or
+// the demo, shows a box in the middle of the screen with a bar of where the
+// card's RAM goes, piled up by use (not by address), and a legend in KB. The
+// pixels under the box are saved first and put back when it closes. Any key
+// press closes it.
 //
 // While it is open the card stands still (comm_core): host commands and
-// UART bytes wait in their queues, and keys and mouse go nowhere but here.
-// The figures are taken once, when it opens (also printed on stdout).
+// UART bytes wait in their queues, the demo is paused, and keys and mouse go
+// nowhere but here. The figures are taken once, when it opens (also printed
+// on stdout).
 #pragma once
 
 #include "framebuffer/framebuffer.h"

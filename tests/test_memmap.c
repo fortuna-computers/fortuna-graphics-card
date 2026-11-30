@@ -6,6 +6,7 @@
 
 #include "comm/comm.h"
 #include "comm_test.h"
+#include "demo/demo.h"
 #include "fortuna_client.h"
 #include "framebuffer/slot_memory.h"
 #include "input/input.h"
@@ -19,7 +20,9 @@
 
 enum {
     KEY_A = 0x04,
+    KEY_ENTER = 0x28,
     KEY_F12 = 0x45,
+    KEY_DOWN = 0x51,
     KEY_LCTRL = 0xE0,
     KEY_LSHIFT = 0xE1,
     RED = 8,
@@ -301,6 +304,65 @@ static void test_terminal_mode(void)
     free(before);
 }
 
+// ---- demo ---------------------------------------------------------------------
+
+// One demo frame and one VSync.
+static void run_frames(int n)
+{
+    for (int i = 0; i < n; i++) {
+        comm_poll();
+        output_frame();
+    }
+}
+
+static void test_demo(void)
+{
+    start_card(FB_RES_640X480, false);
+    uint8_t cmd[1];
+    spi_send(cmd, fc_demo(cmd, sizeof cmd));
+    run_frames(3);
+    input_key(KEY_DOWN, true);   // from the last menu item round to the first: the plasma
+    input_key(KEY_DOWN, false);
+    run_frames(3);
+    input_key(KEY_ENTER, true);
+    input_key(KEY_ENTER, false);
+    run_frames(5);
+    CHECK(card.resolution == FB_RES_320X240 && fb_is_double(&card));
+
+    // Opened between two frames, so the frame on screen is the one under the box.
+    while (fb_swap_pending(&card))
+        output_frame();
+    uint8_t *before = copy_shown();
+    input_key(KEY_LCTRL, true);
+    input_key(KEY_LSHIFT, true);
+    input_key(KEY_F12, true);
+    comm_poll();
+    CHECK(memmap_is_open());
+    uint8_t *with_map = copy_shown();
+    CHECK(!shown_equals(before));
+
+    // The demo is paused (the plasma would move), host bytes still dropped.
+    spi_send(cmd, fc_demo(cmd, sizeof cmd));
+    run_frames(10);
+    CHECK(memmap_is_open());
+    CHECK(shown_equals(with_map));
+
+    input_key(KEY_F12, false);
+    input_key(KEY_LSHIFT, false);
+    input_key(KEY_LCTRL, false);
+    input_key(KEY_A, true);
+    comm_poll();
+    CHECK(!memmap_is_open());
+    CHECK(shown_equals(before));
+    run_frames(5);
+    CHECK(!shown_equals(before));   // the plasma moves again
+    CHECK(card.resolution == FB_RES_320X240);   // the A didn't leave the page
+
+    free(before);
+    free(with_map);
+    demo_stop();
+}
+
 int main(void)
 {
     test_parts_measured_heap();
@@ -311,5 +373,6 @@ int main(void)
     test_graphics_small_screen();
     test_saved_pixels_rle();
     test_terminal_mode();
+    test_demo();
     return check_exit_code();
 }
