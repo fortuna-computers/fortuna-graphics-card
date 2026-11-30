@@ -4861,7 +4861,7 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 55.88) (xy 162.56 55.88)
+			(xy 140.97 55.88) (xy 179.07 55.88)
 		)
 		(stroke
 			(width 0)
@@ -5121,7 +5121,7 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 58.42) (xy 162.56 58.42)
+			(xy 140.97 58.42) (xy 176.53 58.42)
 		)
 		(stroke
 			(width 0)
@@ -5431,16 +5431,6 @@
 	)
 	(wire
 		(pts
-			(xy 179.07 55.88) (xy 170.18 55.88)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bae6579f-104d-45f2-9e56-4f517caf20fd")
-	)
-	(wire
-		(pts
 			(xy 194.31 71.12) (xy 198.12 71.12)
 		)
 		(stroke
@@ -5528,16 +5518,6 @@
 			(type default)
 		)
 		(uuid "d787d1a6-f82a-49e0-83bd-37027d6961b8")
-	)
-	(wire
-		(pts
-			(xy 176.53 58.42) (xy 170.18 58.42)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "dca0a895-a860-49da-8e28-3a9a69da673a")
 	)
 	(wire
 		(pts
@@ -6242,6 +6222,7 @@
 		(uuid "1e3326d5-9cb0-45b6-a204-82ad39024510")
 		(property "Reference" "R7"
 			(at 170.434 59.436 90)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6303,85 +6284,6 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "R7")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 166.37 58.42 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "1ebfdee9-0f93-4a99-a928-54c592e2da97")
-		(property "Reference" "R8"
-			(at 170.434 56.896 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "100"
-			(at 166.37 58.42 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 166.37 60.198 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 166.37 58.42 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 166.37 58.42 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "528f2905-4633-43a7-a116-979ac6eba26c")
-		)
-		(pin "1"
-			(uuid "5ef0a0c6-ef91-41b1-89f3-a1f70b780d8c")
-		)
-		(instances
-			(project "fortuna-vga"
-				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
-					(reference "R8")
 					(unit 1)
 				)
 			)
@@ -8289,85 +8191,6 @@
 			(project "fortuna-vga"
 				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
 					(reference "#PWR04")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 166.37 55.88 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "b27491eb-7f05-4e8f-b233-18191719318b")
-		(property "Reference" "R9"
-			(at 170.434 54.356 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "100"
-			(at 166.37 55.88 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 166.37 57.658 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 166.37 55.88 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 166.37 55.88 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "171e6e49-4c92-4f5d-a0e4-d3482a0c88e3")
-		)
-		(pin "1"
-			(uuid "d341b3cc-2aba-4853-b5d6-f2a51838e619")
-		)
-		(instances
-			(project "fortuna-vga"
-				(path "/0cd898bb-156c-4a9b-bc8f-bb318137924d"
-					(reference "R9")
 					(unit 1)
 				)
 			)
