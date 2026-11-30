@@ -46,9 +46,10 @@ void memmap_parts(const SysMemory *memory, uint32_t framebuffer, uint32_t arena,
         { "Stacks", 9, memory->stacks },                         // magenta
         { "Framebuffer", 3, framebuffer },                       // blue
         { "Images+fonts", 6, arena_used },                       // lime
-        { "Slots free", 2, arena - arena_used },                 // dark green
         { "Other heap", 12, heap_used - known },                 // orange
-        { "Free heap", 1, memory->heap > heap_used ? memory->heap - heap_used : 0 },   // navy
+        // Free memory last and black, so the bar reads used | free.
+        { "Slots free", BLACK, arena - arena_used },
+        { "Free heap", BLACK, memory->heap > heap_used ? memory->heap - heap_used : 0 },
     };
     memcpy(parts, pile, sizeof pile);
 }

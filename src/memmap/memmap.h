@@ -23,7 +23,8 @@ typedef struct {
 } MemmapPart;
 
 enum {
-    MEMMAP_PARTS = 7,   // program, stacks, framebuffer, images+fonts, slots free, other heap, free heap
+    MEMMAP_PARTS = 7,   // program, stacks, framebuffer, images+fonts, other heap, then the free
+                        // memory, black: slots free, free heap
     MEMMAP_WIDTH = 276,
     MEMMAP_HEIGHT = 84,
 };

@@ -110,8 +110,9 @@ static void test_parts_measured_heap(void)
     memmap_parts(&m, 300, 200, 50, p);
     CHECK(p[0].bytes == 100 && p[1].bytes == 50);   // program, stacks
     CHECK(p[2].bytes == 300);                       // framebuffer
-    CHECK(p[3].bytes == 150 && p[4].bytes == 50);   // images+fonts, slots free
-    CHECK(p[5].bytes == 200);                       // other heap: 700 - 300 - 200
+    CHECK(p[3].bytes == 150 && p[5].bytes == 50);   // images+fonts, slots free
+    CHECK(p[4].bytes == 200);                       // other heap: 700 - 300 - 200
+    CHECK(p[5].color == 0 && p[6].color == 0);      // free memory: black, last
     CHECK(p[6].bytes == 150);                       // free heap
     uint32_t sum = 0;
     for (int i = 0; i < MEMMAP_PARTS; i++)
@@ -125,8 +126,8 @@ static void test_parts_unmeasured_heap(void)
     SysMemory m = { .total = 1000, .program = 100, .stacks = 50, .heap = 850, .heap_used = 0 };
     MemmapPart p[MEMMAP_PARTS];
     memmap_parts(&m, 300, 200, 200, p);
-    CHECK(p[3].bytes == 0 && p[4].bytes == 200);
-    CHECK(p[5].bytes == 0);
+    CHECK(p[3].bytes == 0 && p[5].bytes == 200);
+    CHECK(p[4].bytes == 0);
     CHECK(p[6].bytes == 350);
     // More than the heap (an emulator in 640x480 double buffer): free is 0, not negative.
     memmap_parts(&m, 600, 400, 400, p);
