@@ -41,6 +41,7 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 3.6 Test emulator: PNG and hex-text capture
 - [x] 3.7 WebAssembly output
 - [x] 3.8 Buzzer driving for the audible bell
+- [x] 3.9 Corner dots for the monitor's AUTO adjustment: dark green on each corner pixel that would be black
 
 ### 4. Configuration and storage — [requirements](modules/config-storage.md)
 

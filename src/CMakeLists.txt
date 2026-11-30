@@ -20,6 +20,7 @@ fortuna_warnings(fortuna_glyphs)
 
 add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
+    framebuffer/corner_dots.c
     framebuffer/fps.c
     framebuffer/primitives.c
     framebuffer/scroll.c

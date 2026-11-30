@@ -4,6 +4,7 @@
 #include "reference.h"
 #include "row_text.h"
 
+#include "framebuffer/corner_dots.h"
 #include "framebuffer/framebuffer.h"
 #include "framebuffer/palette.h"
 
@@ -140,6 +141,54 @@ static void test_to_rgb(void)
     fb_free(&fb);
 }
 
+// Rows with the corner dots drawn on, as the outputs do it.
+static void with_dots(const Framebuffer *fb, Framebuffer *screen)
+{
+    CHECK(fb_init(screen, fb->width, fb->height));
+    for (int y = 0; y < fb->height; y++) {
+        uint8_t *row = &screen->pixels[y * screen->stride];
+        memcpy(row, &fb->pixels[y * fb->stride], (size_t)fb->stride);
+        fb_corner_dots_overlay_row(fb, y, row);
+    }
+}
+
+// Black corners turn dark green; other colors and other pixels stay. Odd and
+// even widths (the right corner in a low or high nibble).
+static void test_corner_dots(void)
+{
+    for (int width = 4; width <= 5; width++) {
+        Framebuffer fb, screen;
+        CHECK(fb_init(&fb, width, 3));
+        fb_set_pixel(&fb, (int16_t)(width - 1), 2, 7);   // bottom-right not black
+        uint8_t before[3 * 3];
+        memcpy(before, fb.pixels, (size_t)fb.stride * 3);
+        with_dots(&fb, &screen);
+        CHECK_ROW(&screen, 0, width == 4 ? "2002" : "20002");
+        CHECK_ROW(&screen, 1, width == 4 ? "0000" : "00000");
+        CHECK_ROW(&screen, 2, width == 4 ? "2007" : "20007");
+        CHECK(memcmp(fb.pixels, before, (size_t)fb.stride * 3) == 0);   // never touched
+        fb_free(&screen);
+        fb_free(&fb);
+    }
+
+    // A one-row screen: both rows are row 0; a one-pixel one: one dot.
+    Framebuffer fb, screen;
+    CHECK(fb_init(&fb, 1, 1));
+    with_dots(&fb, &screen);
+    CHECK_ROW(&screen, 0, "2");
+    fb_free(&screen);
+    fb_free(&fb);
+
+    // The screen conversion (emulator windows, test capture) draws them too.
+    CHECK(fb_init(&fb, 2, 2));
+    fb_set_pixel(&fb, 1, 1, 15);
+    uint8_t rgb[2 * 2 * 3];
+    fb_screen_to_rgb(&fb, fb_pointer_frame(&fb), rgb, 3);
+    CHECK(rgb[0] == 0x00 && rgb[1] == 0x3D && rgb[2] == 0x00);    // (0, 0) dark green
+    CHECK(rgb[9] == 0xFA && rgb[10] == 0xFA && rgb[11] == 0xFA);  // (1, 1) white stays
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_hline_alignment();
@@ -152,5 +201,6 @@ int main(void)
     test_pixel_clipping_extremes();
     test_hline_reference();
     test_to_rgb();
+    test_corner_dots();
     return check_exit_code();
 }

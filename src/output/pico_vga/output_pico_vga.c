@@ -29,6 +29,7 @@
 // (GP11, active high) is driven from core 0's timer.
 #include "output/output.h"
 
+#include "framebuffer/corner_dots.h"
 #include "framebuffer/fps.h"
 #include "framebuffer/pointer.h"
 
@@ -88,13 +89,13 @@ static bool mode_ok;
 
 static bool in_vblank(void);
 
-// The row for a screen line, or a copy of it with the FPS overlay and the pointer drawn on (about
+// The row for a screen line, or a copy of it with the FPS overlay, the pointer and the corner dots drawn on (about
 // 2 us of work in the interrupt). Rows are 160 or 320 bytes from a calloc'd buffer, so they copy as whole words.
 static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int line)
 {
     int row = fb->height == SCREEN_LINES ? line : line / 2;
     const uint8_t *src = pixels + (size_t)row * (size_t)fb->stride;
-    if (!fb_pointer_on_row(frame_pointer, row) && !fb_fps_on_row(fb, row))
+    if (!fb_pointer_on_row(frame_pointer, row) && !fb_fps_on_row(fb, row) && !fb_corner_dots_on_row(fb, row))
         return src;
     line_buffer ^= 1;
     uint32_t *dst = line_buffers[line_buffer];
@@ -103,6 +104,7 @@ static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int 
         dst[i] = src32[i];
     fb_fps_overlay_row(fb, row, (uint8_t *)dst);
     fb_pointer_overlay_row(fb, frame_pointer, row, (uint8_t *)dst);
+    fb_corner_dots_overlay_row(fb, row, (uint8_t *)dst);
     return dst;
 }
 

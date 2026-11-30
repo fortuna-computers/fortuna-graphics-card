@@ -6,6 +6,7 @@
 #include "output/output.h"
 #include "output_test.h"
 
+#include "framebuffer/corner_dots.h"
 #include "framebuffer/fps.h"
 #include "framebuffer/palette.h"
 
@@ -96,6 +97,7 @@ bool output_test_save_hex(const char *path)
         memcpy(row, &pixels[y * shown->stride], (size_t)shown->stride);
         fb_fps_overlay_row(shown, y, row);
         fb_pointer_overlay_row(shown, pointer, y, row);
+        fb_corner_dots_overlay_row(shown, y, row);
         for (int x = 0; x < shown->width; x++) {
             uint8_t byte = row[x / 2];
             fputc("0123456789abcdef"[x % 2 == 0 ? byte >> 4 : byte & 0x0F], file);
