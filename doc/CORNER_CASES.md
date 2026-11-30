@@ -25,3 +25,7 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 ## Terminal
 
 - **Pasting a whole screen on the Pico.** A paste goes out with the UART's blocking write, so Core 0 waits until it is sent: about 0.3 s for a full 91x34 screen at 115200 baud (UART input keeps arriving in the RX interrupt's queue meanwhile; SPI isn't used in terminal mode). Fix: a TX queue drained by an interrupt. Lives in: `src/comm/pico2/comm_pico2.c` (`comm_uart_write`), `src/terminal/terminal.c` (`paste`).
+
+## Hardware
+
+- **Two 5 V sources connected at once.** The card can be powered through J3 pin 12 (host), J5 pin 4 (UART) or the Adafruit CH334F hub's USB-C (its USBHOST 5V pin is on +5 V, behind the hub's 2 A polyfuse); all three are wired straight to +5 V. Rule: one source at a time (a charger or power-only cable on the hub's USB-C, never a PC: its D+/D- are the Pico's host lines). Two supplies that are both on usually just let the higher one carry the load. If one side is off, the card powers it backwards (for example, it tries to boot the bench Pi through J3). Fix: 1N5817/SS14 Schottky diodes on J3 pin 12 and J5 pin 4 (anode at the connector, about 0.3 V drop), or jumpers. The hub pin needs no diode: it also feeds the downstream ports. Lives in: `schematic/fortuna-vga.kicad_sch`.
