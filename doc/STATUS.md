@@ -58,10 +58,8 @@
 - Task 7.8 done (2026-11-29): `tiny5` 6x9 font in built-in slot 4 (`FC_FONT_TINY5`), from Tiny5 Mono (SIL OFL, `data/fonts/tiny5-OFL.txt`). Sheet `data/fonts/tiny5.png` + `tiny5.txt`: CP437, the extra-chars.md characters, ã õ Ã Õ (386). `tools/bdf-sheet/bdf-sheet.py` redraws the sheet from the font's BDF (`sources/Tiny5Mono.bdf` in the font's repo). In the setup menu's font list, the skeleton picture, the demo (text page, GUI font list, API pages) and the wasm text doc. Also fixed `test_framebuffer` (corner dots): its stack framebuffers left `edge_frame` uninitialized after task 3.10. Not checked on the Pico yet.
 ## Next
 
-- Pico checks all done on the bench (2026-11-29, Andre): Monitor AUTO edge frame (3.10), settings in flash (4), terminal over UART and its setup menu, host pins and bell, `fortuna-host --spi` echo/defragment, demo frame rates and paintings.
-- Copy and paste (9.12) by hand: `make run` + `make shell`: drag, double/triple click, middle click; in vim (`:set mouse=a`) the same with Shift.
+- Pico checks all done on the bench (2026-11-29, Andre): Monitor AUTO edge frame (3.10), settings in flash (4), terminal over UART and its setup menu, host pins and bell, `fortuna-host --spi` echo/defragment, demo frame rates and paintings. Desktop checks by eye done too (SDL demo, screenshot, bell, copy and paste).
 - wasm, task 11.4 (11.3 ticked 2026-11-29): `make wasm`, `make serve`; check the Pins section, send half a command (checkbox), "Bytes waiting" shows it, Resync clears it and logs; also a setting kept across a reload, the Bell button, echo.
-- On the desktop: `make run SDL_ARGS=--demo` to look at the demo by eye; `make run SDL_ARGS="--scale 1.5"`, click the window, Ctrl+Shift+F12: a `fortuna-*.png` must appear in the project root. Bell: `make run SDL_ARGS=--bell`, and the Bell button on the wasm page (`make serve`).
 - New commands: table entry in `src/comm/commands.c`, handler, `fc_*` builder, a test, the wasm `COMMANDS` entry + `EXPORTED_FUNCTIONS`, the skeleton (`tools/fortuna-host`), and the demo's API reference: an `ApiFunc` in `src/demo/api_*.c`, its place in `index_sections` and `page_defs` (`api_index.c`), `API_PAGES` in `pages.h`.
 - Andre picks the next task. Open: 7.7, 13.6, 14.1-14.4 (sections 15, 16 have no tasks yet).
 
