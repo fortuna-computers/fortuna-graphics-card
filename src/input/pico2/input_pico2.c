@@ -1,6 +1,6 @@
 // Input on the Pico 2: TinyUSB in host mode on the native USB port, with a
 // hub for keyboard and mouse. Ported from fortuna-vga's firmware/usb. Runs on
-// core 1: tuh_init installs the USB interrupt on the core that calls it, and
+// core 1: tusb_rhport_init installs the USB interrupt on the core that calls it, and
 // input_poll (tuh_task) runs the callbacks below there too.
 //
 // Mice are asked for the report protocol (most then send the wheel as well)
@@ -19,6 +19,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <tusb.h>
+
+// TinyUSB 0.18 (the Pico SDK's bundled copy) stops polling a hub's status
+// endpoint after enumerating the devices on it, so unplug/replug goes unseen.
+#if TUSB_VERSION_NUMBER < 2100
+#error "TinyUSB 0.21.0 or later needed: cd ~/pico/pico-sdk/lib/tinyusb && git checkout 0.21.0"
+#endif
 
 // With CFG_TUSB_OS = OPT_OS_NONE, TinyUSB's delays call this; its own
 // definition lives in the TinyUSB BSP (hw/bsp/board.c), which we don't link.
@@ -146,7 +152,8 @@ bool input_start(Framebuffer *fb)
 {
     input_core_init(fb);
     tuh_hid_set_default_protocol(HID_PROTOCOL_REPORT);
-    if (!tuh_init(BOARD_TUH_RHPORT)) {
+    const tusb_rhport_init_t host = { .role = TUSB_ROLE_HOST, .speed = TUSB_SPEED_AUTO };
+    if (!tusb_rhport_init(BOARD_TUH_RHPORT, &host)) {
         fprintf(stderr, "input: cannot start the USB host\n");
         return false;
     }

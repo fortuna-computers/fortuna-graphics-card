@@ -80,7 +80,7 @@ make host     # client library + host tools only (build/host), e.g. on the bench
 
 A native toolchain builds sdl + test; the Emscripten toolchain builds wasm (`if (EMSCRIPTEN)` in `CMakeLists.txt`). Shared settings (C23, `fortuna_warnings()` = `-Wall -Wextra -Wpedantic -Werror`) are in `cmake/fortuna.cmake`. Vendored code lives in `third_party/`. Test outputs (PNG, hex text, `<name>.fail.png` reports) land in `build/pc/tests/`. Reference images are PNGs in `tests/reference/`; `make update-refs` rewrites them (look at them before committing).
 
-Pico 2 (on the bench Pi; Pico SDK in `~/pico/pico-sdk`): a separate Pico SDK project with its own Makefile (adapted from `~/digital-bench/sample/pico/`), run from `platforms/pico2/`:
+Pico 2 (on the bench Pi; Pico SDK in `~/pico/pico-sdk`, with its `lib/tinyusb` checked out at tag 0.21.0): a separate Pico SDK project with its own Makefile (adapted from `~/digital-bench/sample/pico/`), run from `platforms/pico2/`:
 
 ```
 make          # build build/pico2/fortuna.elf (.uf2, .bin)

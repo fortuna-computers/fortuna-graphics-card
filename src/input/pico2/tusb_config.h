@@ -3,6 +3,8 @@
 // firmware/usb/tusb_config.h. The Pico SDK's tinyusb targets set CFG_TUSB_MCU.
 #pragma once
 
+#include <pico.h>   // TinyUSB's RP2040 port uses the SDK's __not_in_flash
+
 #ifndef CFG_TUSB_MCU
 #error CFG_TUSB_MCU must be defined (link tinyusb_host)
 #endif
