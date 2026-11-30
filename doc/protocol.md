@@ -35,7 +35,7 @@ Query command. The response is not sent directly: it goes into the event queue a
 | Total memory | 32 bits | Total RAM, in bytes (520 KB on the Pico 2) |
 | Available memory | 32 bits | Total free memory, in bytes |
 | Largest free block | 32 bits | Largest contiguous free block, in bytes; the biggest upload that fits |
-| Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit 0 = 640x480, bit 1 = 640x240, bit 2 = 320x240; other bits reserved, up to 8 resolutions) |
+| Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit r = resolution code r of the mode-switch byte: bits 0–2 = the 4:3 resolutions, bits 3–5 = the 16:9 ones, reported only while the monitor is set to 16:9 (0x02); other bits reserved, up to 8 resolutions) |
 | Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
 | Maximum SPI clock | 16 bits | In kHz (1200 on the Pico 2: drawing keeps up with the link up to about 1.7 MHz without a busy pin; slower chips report less) |
 
@@ -44,9 +44,18 @@ Query command. The response is not sent directly: it goes into the event queue a
 One parameter byte:
 
 - Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
-- Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240, others reserved. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
+- Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240 (4:3); 3 = 848x480, 4 = 848x240, 5 = 424x240 (16:9); others reserved. Codes 3–5 need the monitor set to 16:9 (0x02); otherwise the switch is rejected like any resolution the output cannot show. On a 16:9 monitor, codes 0–2 are shown pillarboxed: the 4:3 picture centered on an 848x480 signal with 104 black pixels on each side; the framebuffer and its memory are the same as on a 4:3 monitor. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
 - The switch clears the screen. A rejected switch (reserved values, not enough memory) is logged and leaves the card in its previous mode; the host sees the mode in the info query.
-- In terminal mode the card runs only info (0x00), mode switch (0x01), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
+- In terminal mode the card runs only info (0x00), mode switch (0x01), aspect ratio (0x02), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
+
+### Monitor aspect ratio (0x02)
+
+One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
+
+- Tells the card the shape of the monitor. On 4:3 the card sends a 640x480 signal and offers resolutions 0–2; on 16:9 it sends an 848x480 signal and offers 0–5, with 0–2 pillarboxed (see the mode switch).
+- Lasts until reboot. At power-on the card uses the value saved in the setup menu ("Aspect ratio"); later, EDID (task 14.2) gives that power-on default when the monitor reports one. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
+- Takes effect at once, in graphics and terminal mode. While a 4:3 resolution is shown, only the signal changes (pillar bars on or off); the framebuffer, its contents and the slots stay as they are. While a 16:9 resolution is shown, 4:3 is rejected and logged: the host switches to a 4:3 resolution first.
+- The info query shows the result in the resolution capabilities (bits 3–5).
 
 ### Upload
 
