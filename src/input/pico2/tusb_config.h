@@ -9,8 +9,9 @@
 #error CFG_TUSB_MCU must be defined (link tinyusb_host)
 #endif
 
-#define CFG_TUSB_OS OPT_OS_NONE
-#define CFG_TUSB_DEBUG 0
+// CFG_TUSB_OS (OPT_OS_PICO) and CFG_TUSB_DEBUG (0) come from the Pico SDK's
+// tinyusb targets. OPT_OS_NONE stalls TinyUSB master's host driver after the
+// first SETUP on the Pico 2. Debug level 1 is safe; level 2 breaks enumeration.
 #define CFG_TUSB_RHPORT0_MODE OPT_MODE_HOST
 #define BOARD_TUH_RHPORT 0
 

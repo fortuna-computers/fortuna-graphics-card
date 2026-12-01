@@ -15,23 +15,20 @@
 #include "input/input.h"
 #include "input/input_core.h"
 
-#include <pico/time.h>
 #include <stdio.h>
 #include <string.h>
 #include <tusb.h>
 
 // TinyUSB 0.18 (the Pico SDK's bundled copy) stops polling a hub's status
 // endpoint after enumerating the devices on it, so unplug/replug goes unseen.
-#if TUSB_VERSION_NUMBER < 2100
-#error "TinyUSB 0.21.0 or later needed: cd ~/pico/pico-sdk/lib/tinyusb && git checkout 0.21.0"
+// TinyUSB 0.21.0 panics ("buf_ctrl ... already available") when a device
+// behind the hub misses an answer, as a low-speed mouse on the CH334 hub does;
+// master after 0.21.0 fixes it (RX timeout handling in hcd_rp2040.c). Master
+// still says 0.21.0, but only its Pico SDK targets set CFG_TUSB_OS to
+// OPT_OS_PICO, which tells the two apart.
+#if TUSB_VERSION_NUMBER < 2100 || CFG_TUSB_OS != OPT_OS_PICO
+#error "TinyUSB master needed: cd ~/pico/pico-sdk/lib/tinyusb && git fetch origin && git checkout befe85e0e"
 #endif
-
-// With CFG_TUSB_OS = OPT_OS_NONE, TinyUSB's delays call this; its own
-// definition lives in the TinyUSB BSP (hw/bsp/board.c), which we don't link.
-uint32_t tusb_time_millis_api(void)
-{
-    return to_ms_since_boot(get_absolute_time());
-}
 
 // Mounted mouse interfaces; more than one mouse may be plugged in.
 static struct {
@@ -165,6 +162,19 @@ void input_poll(void)
 {
     tuh_task();
     send_leds();
+}
+
+// Every USB device but hubs (TinyUSB doesn't report those here).
+void tuh_mount_cb(uint8_t address)
+{
+    uint16_t vid = 0, pid = 0;
+    tuh_vid_pid_get(address, &vid, &pid);
+    printf("input: USB device %u connected (%04x:%04x)\n", address, vid, pid);
+}
+
+void tuh_umount_cb(uint8_t address)
+{
+    printf("input: USB device %u disconnected\n", address);
 }
 
 static void mount_keyboard(uint8_t address, uint8_t instance)
