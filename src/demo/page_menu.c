@@ -120,7 +120,7 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
     draw_menu(fb, frame, sections, count, selected);
     const Font *small = gfx_fortuna();
     int y = fb->height - small->height - 2;
-    gfx_text(fb, 4, y, small, C_BLUE, "↑ ↓ choose    Enter open");
+    gfx_text(fb, 4, y, small, C_BLUE, "↑ ↓ choose    Enter open    Tab 4:3 / 16:9");
     gfx_text(fb, fb->width - 4 - gfx_text_width(small, "menu"), y, small, C_BLUE, "menu");
 }
 

@@ -55,3 +55,25 @@ static inline bool output_aspect_allowed(OutputAspect aspect, const Framebuffer 
     }
     return true;
 }
+
+// Auto (task 14.2): the monitor's shape from its EDID. The preferred mode
+// comes first: it is a flat panel's native one, and every OS uses it, so a
+// wrong one gets noticed (the screen size is only informative, and the
+// bench monitor gets it wrong). The screen size only when there is no
+// preferred mode. 16:9 from a width/height ratio of 1.5 up (16:10 too), 4:3
+// below (5:4 too). False when the EDID gives neither.
+static inline bool output_aspect_from_edid(const Edid *edid, OutputAspect *out)
+{
+    unsigned w = 0, h = 0;
+    if (edid->has_preferred && edid->preferred.width > 0 && edid->preferred.height > 0) {
+        w = edid->preferred.width;
+        h = edid->preferred.height;
+    } else if (edid->width_cm > 0 && edid->height_cm > 0) {
+        w = edid->width_cm;
+        h = edid->height_cm;
+    } else {
+        return false;
+    }
+    *out = 2 * w >= 3 * h ? OUTPUT_ASPECT_16_9 : OUTPUT_ASPECT_4_3;
+    return true;
+}

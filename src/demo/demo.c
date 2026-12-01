@@ -21,6 +21,7 @@ enum {
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_BACKSPACE = 0x2A,
+    KEY_TAB = 0x2B,
     KEY_SPACE = 0x2C,
     KEY_HOME = 0x4A,
     KEY_PAGE_UP = 0x4B,
@@ -153,6 +154,16 @@ static void turn_page(int delta)
         go_to(demo.section, page);
 }
 
+// Tab on the menu (task 14.6): the monitor's shape, 4:3 or 16:9, until
+// reboot and never saved, like the host's 0x02. The demo's modes are all
+// 4:3 ones, so on 16:9 they show pillarboxed.
+static void toggle_aspect(void)
+{
+    OutputAspect next = output_aspect() == OUTPUT_ASPECT_16_9 ? OUTPUT_ASPECT_4_3 : OUTPUT_ASPECT_16_9;
+    if (output_set_aspect(next))
+        printf("demo: aspect ratio %s (Tab, not saved)\n", next == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
+}
+
 static void menu_key(uint8_t hid)
 {
     int n = COUNT(sections);
@@ -164,6 +175,7 @@ static void menu_key(uint8_t hid)
     case KEY_ENTER:
     case KEY_KP_ENTER:
     case KEY_SPACE: open_section(demo.selected); break;
+    case KEY_TAB: toggle_aspect(); break;
     default:
         if (hid >= KEY_1 && hid <= KEY_9)
             open_section(hid - KEY_1);

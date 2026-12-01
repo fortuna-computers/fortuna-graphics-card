@@ -12,6 +12,7 @@
 #include "fonts/fonts.h"
 #include "fonts/utf8.h"
 #include "keys.h"
+#include "monitor.h"
 #include "selection.h"
 #include "setup.h"
 #include "comm/comm.h"
@@ -108,6 +109,7 @@ const TerminalSettings terminal_default_settings = {
     .inset_rows = 0,
     .inset_cols = 0,
     .aspect = OUTPUT_ASPECT_4_3,
+    .aspect_auto = true,   // the monitor's shape: 4:3 without EDID
 };
 
 static Terminal term;
@@ -505,8 +507,9 @@ static void load_settings(void)
         return;
     loaded = true;
     TerminalSettings s = terminal_default_settings;
-    if (config_load(&s))
-        terminal_set_settings(&s);
+    config_load(&s);
+    monitor_power_on_aspect(&s);
+    terminal_set_settings(&s);
 }
 
 bool terminal_start(Framebuffer *fb, TerminalWrite write)
@@ -764,6 +767,8 @@ static TerminalSettings checked(const TerminalSettings *in)
 {
     const TerminalSettings *d = &terminal_default_settings;
     TerminalSettings s = *in;
+    if (s.aspect_auto)
+        s.aspect = monitor_auto_aspect();
 #define CHECK_FIELD(cond, field)                                                        \
     if (!(cond)) {                                                                      \
         fprintf(stderr, "terminal: setting " #field " out of range (%ld), default used\n", \
@@ -892,7 +897,10 @@ static void open_menu(void)
     term.card_buttons = 0;
     term.menu_open = true;
     term.menu_settings = settings;
-    term.menu_settings.aspect = output_aspect();   // the host may have changed it (0x02)
+    if (output_aspect() != settings.aspect) {      // the host changed it (0x02)
+        term.menu_settings.aspect = output_aspect();
+        term.menu_settings.aspect_auto = false;
+    }
     // Centred on the screen's cells, insets or not: it may cover the insets.
     int screen_rows = term.fb->height / term.font->height;
     int screen_cols = term.fb->width / term.font->width;
@@ -925,7 +933,8 @@ static void close_menu(void)
     fb_edge_frame_show(term.fb, false);
     TerminalSettings chosen = term.menu_settings;
     terminal_set_settings(&chosen);   // a new size restarts the terminal, new insets redraw it
-    config_save(&settings);           // what took effect; written only if changed
+    TerminalSettings stored = monitor_save_choice(&settings);   // the aspect ratio per monitor
+    config_save(&stored);             // what took effect; written only if changed
     if (term.vt != before || term.rows != rows || term.cols != cols)
         return;
     hide_cursor();

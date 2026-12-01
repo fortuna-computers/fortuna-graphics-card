@@ -1,5 +1,7 @@
 #include "setup.h"
 
+#include "monitor.h"
+
 #include "fonts/fonts.h"
 #include "input/layout.h"
 #include "output/aspect.h"
@@ -35,7 +37,6 @@ static const char *const font_names[FONT_BUILTIN_SLOTS] = { "fortuna", "toshiba"
 static const char *const resolution_names[FB_RES_COUNT] = {
     "640x480", "640x240", "320x240", "848x480", "848x240", "424x240",
 };
-static const char *const aspect_names[] = { "4:3", "16:9" };
 
 // The palette's names (framebuffer palette.c).
 static const char *const card_names[16] = {
@@ -125,7 +126,6 @@ static const char *baud_name(int i, char *buf, size_t size)
         return table[i];                                                \
     }
 NAMES(resolution_name, resolution_names)
-NAMES(aspect_name, aspect_names)
 NAMES(cursor_name, cursor_names)
 NAMES(blink_name, blink_names)
 NAMES(bold_name, bold_names)
@@ -169,15 +169,38 @@ static const char *auto_name(int i, char *buf, size_t size)
     return "press AUTO";
 }
 
+// Aspect ratio: 0 = Auto (from the monitor's EDID), 1 = 4:3, 2 = 16:9; saved
+// for the monitor shown on (monitor.h).
+enum { ASPECT_AUTO, ASPECT_4_3, ASPECT_16_9, ASPECT_CHOICES };
+
+static const char *aspect_text(OutputAspect a)
+{
+    return a == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3";
+}
+
+static const char *aspect_name(int i, char *buf, size_t size)
+{
+    if (i == ASPECT_AUTO)
+        snprintf(buf, size, "Auto (%s)", aspect_text(monitor_auto_aspect()));
+    else
+        snprintf(buf, size, "%s", aspect_text(i == ASPECT_16_9 ? OUTPUT_ASPECT_16_9 : OUTPUT_ASPECT_4_3));
+    return buf;
+}
+
 static int get_aspect(const TerminalSettings *s)
 {
-    return (int)s->aspect;
+    if (s->aspect_auto)
+        return ASPECT_AUTO;
+    return s->aspect == OUTPUT_ASPECT_16_9 ? ASPECT_16_9 : ASPECT_4_3;
 }
 
 // Back to 4:3, a 16:9 resolution becomes the 4:3 one with the same rows.
 static void set_aspect(TerminalSettings *s, int i)
 {
-    s->aspect = (OutputAspect)i;
+    s->aspect_auto = i == ASPECT_AUTO;
+    s->aspect = i == ASPECT_AUTO   ? monitor_auto_aspect()
+                : i == ASPECT_16_9 ? OUTPUT_ASPECT_16_9
+                                   : OUTPUT_ASPECT_4_3;
     if (s->aspect == OUTPUT_ASPECT_4_3)
         s->resolution = output_narrow_resolution(s->resolution);
 }
@@ -194,7 +217,7 @@ static void set_baud(TerminalSettings *s, int i)
 
 static const Item items[] = {
     { "Font", FONT_BUILTIN_SLOTS, get_font, set_font, font_name, nullptr },
-    { "Aspect ratio", 2, get_aspect, set_aspect, aspect_name, nullptr },
+    { "Aspect ratio", ASPECT_CHOICES, get_aspect, set_aspect, aspect_name, nullptr },
     { "Resolution", FB_RES_COUNT, get_resolution, set_resolution, resolution_name,
       resolution_offered },
     { "UART speed", sizeof speeds / sizeof speeds[0], get_baud, set_baud, baud_name, nullptr },

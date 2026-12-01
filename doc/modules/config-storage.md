@@ -9,7 +9,8 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](
 
 ## Implementation
 
-- `src/config/config_storage.h` (virtual): keeps one blob of up to 256 bytes. Backends: `pico2/` (last flash sector), `file/` (SDL: `fortuna.cfg`, `--config FILE`), `wasm/` (localStorage), `test/` (RAM, with hooks for tests).
+- `src/config/config_storage.h` (virtual): keeps one blob per area: `CONFIG_AREA_SETTINGS` (up to 256 bytes, the start of the block) and `CONFIG_AREA_MONITORS` (up to 120 bytes, the end of the block, so new settings never reach it). Backends: `pico2/` (last flash sector: settings at its start, monitors in its last 128 bytes; a write erases the sector and programs both back), `file/` (SDL: `fortuna.cfg` and `fortuna.cfg.monitors`, `--config FILE`), `wasm/` (localStorage `fortuna.config` and `fortuna.monitors`), `test/` (RAM, with hooks for tests).
+- Aspect ratio per monitor (task 14.5): `src/config/monitors.c`, format in `config.h`: the setup menu's choice for up to 12 monitors, known by their EDID maker and product codes (every unit of a model has the same panel; serial numbers are often blank), most recently chosen first. Written only when the list changes. The settings' own aspect ratio field (version 3) is the one for monitors without EDID. Power-on rule and the setup item: `src/terminal/monitor.{h,c}`.
 - `src/config/config.h` (shared): `config_load` / `config_save` of `TerminalSettings`; format in the header comment. Adding a setting: append it to `encode_payload` and `decode_payload` in `config.c`, bump `CONFIG_VERSION`, extend `tests/test_config.c`.
 - The terminal loads on its first start and saves when the setup menu closes.
 

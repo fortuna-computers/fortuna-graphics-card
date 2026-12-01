@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include "config_storage.h"
+#include "crc32.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -17,18 +18,6 @@ static const uint8_t magic[4] = { 'F', 'C', 'F', 'G' };
 // What is in storage now, encoded: config_save compares against it.
 static uint8_t stored[CONFIG_STORAGE_MAX];
 static size_t stored_size;
-
-// CRC-32 (IEEE 802.3, as zlib): bitwise, the blob is a few dozen bytes.
-static uint32_t crc32(const uint8_t *data, size_t n)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < n; i++) {
-        crc ^= data[i];
-        for (int bit = 0; bit < 8; bit++)
-            crc = crc & 1 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
-    }
-    return ~crc;
-}
 
 static void put16(uint8_t *p, uint16_t v)
 {
@@ -155,7 +144,7 @@ static size_t encode(const TerminalSettings *s, uint8_t *blob)
     memcpy(blob, magic, sizeof magic);
     put16(blob + 4, CONFIG_VERSION);
     put16(blob + 6, (uint16_t)n);
-    put32(blob + HEADER_SIZE + n, crc32(blob, HEADER_SIZE + n));
+    put32(blob + HEADER_SIZE + n, config_crc32(blob, HEADER_SIZE + n));
     return HEADER_SIZE + n + CRC_SIZE;
 }
 
@@ -173,7 +162,7 @@ static bool valid(const uint8_t *blob, size_t size)
                         "defaults used\n", n, size);
         return false;
     }
-    if (get32(blob + HEADER_SIZE + n) != crc32(blob, HEADER_SIZE + n)) {
+    if (get32(blob + HEADER_SIZE + n) != config_crc32(blob, HEADER_SIZE + n)) {
         fprintf(stderr, "config: stored settings fail the checksum, defaults used\n");
         return false;
     }
@@ -183,7 +172,7 @@ static bool valid(const uint8_t *blob, size_t size)
 bool config_load(TerminalSettings *out)
 {
     uint8_t blob[CONFIG_STORAGE_MAX];
-    size_t size = config_storage_read(blob, sizeof blob);
+    size_t size = config_storage_read(CONFIG_AREA_SETTINGS, blob, sizeof blob);
     bool ok = size > 0 && valid(blob, size);
     if (ok) {
         unsigned version = get16(blob + 4);
@@ -204,7 +193,7 @@ bool config_save(const TerminalSettings *settings)
     size_t size = encode(settings, blob);
     if (size == stored_size && memcmp(blob, stored, size) == 0)
         return true;
-    if (!config_storage_write(blob, size)) {
+    if (!config_storage_write(CONFIG_AREA_SETTINGS, blob, size)) {
         fprintf(stderr, "config: settings not saved\n");
         return false;
     }

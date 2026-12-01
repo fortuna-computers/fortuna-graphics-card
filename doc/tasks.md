@@ -18,9 +18,11 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
 
 - [ ] 14.1 Connect to DDC: VGA pins 12 (SDA) and 15 (SCL) to an I²C pair on the Pico, pull-ups, +5 V on pin 9
-- [ ] 14.2 Read EDID (I²C address 0x50) and find the monitor's aspect ratio
+- [x] 14.2 Read EDID (I²C address 0x50) and find the monitor's aspect ratio
 - [x] 14.3 New 16:9 resolutions, native mode (16:9 signal, full width)
 - [x] 14.4 New 16:9 resolutions, pillar mode (4:3 picture centered on a 16:9 signal, black bars on the sides)
+- [x] 14.5 Aspect ratio per monitor: the setup choice saved for up to 12 monitors (EDID maker + product), at the end of the flash block
+- [x] 14.6 Tab on the demo menu switches 4:3 / 16:9, not saved
 
 ## 15 - Support for surfaces (subframebuffers) - ?
 

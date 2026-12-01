@@ -70,7 +70,7 @@ static size_t seal(uint8_t *blob, size_t n)
 // The blob config_save writes for s.
 static size_t blob_of(const TerminalSettings *s, uint8_t *out)
 {
-    config_storage_test_set(nullptr, 0);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, nullptr, 0);
     TerminalSettings none = terminal_default_settings;
     config_load(&none);              // nothing stored: compares against the defaults
     TerminalSettings other = *s;
@@ -78,7 +78,7 @@ static size_t blob_of(const TerminalSettings *s, uint8_t *out)
     config_save(&other);
     config_save(s);
     size_t size;
-    const uint8_t *blob = config_storage_test_blob(&size);
+    const uint8_t *blob = config_storage_test_blob(CONFIG_AREA_SETTINGS, &size);
     memcpy(out, blob, size);
     return size;
 }
@@ -134,7 +134,7 @@ static void test_terminal_loads_at_first_start(void)
     s.layout = 2;
     s.baud = 9600;
     size_t size = blob_of(&s, blob);
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
 
     start_terminal();
     const TerminalSettings *now = terminal_settings();
@@ -174,7 +174,7 @@ static void test_round_trip(void)
 {
     uint8_t blob[CONFIG_STORAGE_MAX];
     TerminalSettings s = changed_settings();
-    config_storage_test_set(blob, blob_of(&s, blob));
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, blob_of(&s, blob));
     TerminalSettings loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(same(&loaded, &s));
@@ -184,7 +184,7 @@ static void test_round_trip(void)
 
 static void test_nothing_stored(void)
 {
-    config_storage_test_set(nullptr, 0);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, nullptr, 0);
     TerminalSettings s = changed_settings();
     CHECK(!config_load(&s));
     TerminalSettings expected = changed_settings();
@@ -198,7 +198,7 @@ static void test_older_version(void)
     TerminalSettings s = changed_settings();
     blob_of(&s, blob);
     size_t size = seal(blob, 6);   // font, resolution, baud only
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     TerminalSettings loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(loaded.font == 1 && loaded.resolution == FB_RES_640X240 && loaded.baud == 9600);
@@ -209,7 +209,7 @@ static void test_older_version(void)
     blob_of(&s, blob);
     blob[OFS_VERSION] = 1;
     size = seal(blob, V1_PAYLOAD);
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(loaded.layout == 2 && loaded.inset_rows == 0 && loaded.inset_cols == 0);
@@ -218,14 +218,14 @@ static void test_older_version(void)
     blob_of(&s, blob);
     blob[OFS_VERSION] = 2;
     size = seal(blob, V2_PAYLOAD);
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(loaded.inset_cols == 7 && loaded.aspect == OUTPUT_ASPECT_4_3);
 
     // A field cut in the middle is not read.
     size = seal(blob, 4);
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(loaded.font == 1 && loaded.baud == terminal_default_settings.baud);
@@ -241,7 +241,7 @@ static void test_newer_version(void)
     blob[HEADER + V3_PAYLOAD] = 0xAB;   // a field this firmware doesn't know
     blob[HEADER + V3_PAYLOAD + 1] = 0xCD;
     size_t size = seal(blob, V3_PAYLOAD + 2);
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     TerminalSettings loaded = terminal_default_settings;
     CHECK(config_load(&loaded));
     CHECK(same(&loaded, &s));
@@ -254,7 +254,7 @@ static void test_newer_version(void)
 
 static void check_defaults_from(const uint8_t *blob, size_t size)
 {
-    config_storage_test_set(blob, size);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, blob, size);
     TerminalSettings loaded = terminal_default_settings;
     CHECK(!config_load(&loaded));
     CHECK(same(&loaded, &terminal_default_settings));
@@ -289,7 +289,7 @@ static void test_damaged(void)
 
 static void test_save_only_changes(void)
 {
-    config_storage_test_set(nullptr, 0);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, nullptr, 0);
     TerminalSettings s = terminal_default_settings;
     config_load(&s);
     int writes = config_storage_test_writes();
@@ -328,7 +328,7 @@ static void key(uint8_t hid, uint8_t modifiers)
 static void test_menu_saves_on_close(void)
 {
     terminal_set_settings(&terminal_default_settings);
-    config_storage_test_set(nullptr, 0);
+    config_storage_test_set(CONFIG_AREA_SETTINGS, nullptr, 0);
     TerminalSettings d = terminal_default_settings;
     config_load(&d);
     start_terminal();

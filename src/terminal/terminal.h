@@ -94,13 +94,17 @@ typedef struct {
     uint8_t inset_rows;          // cells left empty at the top and at the bottom: 0-5
     uint8_t inset_cols;          // cells left empty at the left and at the right: 0-10
     OutputAspect aspect;         // the monitor's shape, for the whole card (output_set_aspect)
+    bool aspect_auto;            // the setup menu's "Auto": terminal_set_settings takes
+                                 // aspect from the monitor's EDID (not stored in the
+                                 // settings area)
 } TerminalSettings;
 
 enum { TERMINAL_INSET_ROWS_MAX = 5, TERMINAL_INSET_COLS_MAX = 10 };
 
 // Fortuna 7x14, 640x480, 115200 baud, blinking block, bold shifted right,
 // italic in thirds, visual bell, white on black, gray shown sky blue, US
-// keyboard, no insets, 4:3 monitor.
+// keyboard, no insets, aspect ratio Auto (the monitor's shape from its EDID,
+// 4:3 without one).
 extern const TerminalSettings terminal_default_settings;
 
 const TerminalSettings *terminal_settings(void);

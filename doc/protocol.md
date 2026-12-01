@@ -53,7 +53,7 @@ One parameter byte:
 One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 
 - Tells the card the shape of the monitor. On 4:3 the card sends a 640x480 signal and offers resolutions 0–2; on 16:9 it sends an 848x480 signal and offers 0–5, with 0–2 pillarboxed (see the mode switch).
-- Lasts until reboot. At power-on the card uses the value saved in the setup menu ("Aspect ratio"); later, EDID (task 14.2) gives that power-on default when the monitor reports one. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
+- Lasts until reboot. At power-on the card uses the setup menu's choice ("Aspect ratio") saved for that monitor, known by its EDID maker and product codes (task 14.5); Auto, the monitor's shape from its EDID (task 14.2), when it has none; and the value saved for monitors without EDID when the monitor doesn't answer. On the demo's menu, Tab switches between 4:3 and 16:9 the same way, until reboot. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
 - Takes effect at once, in graphics and terminal mode. While a 4:3 resolution is shown, only the signal changes (pillar bars on or off); the framebuffer, its contents and the slots stay as they are. While a 16:9 resolution is shown, 4:3 is rejected and logged: the host switches to a 4:3 resolution first.
 - The info query shows the result in the resolution capabilities (bits 3–5).
 

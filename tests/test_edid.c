@@ -4,6 +4,7 @@
 // or not.
 #include "check.h"
 
+#include "output/aspect.h"
 #include "output/edid.h"
 #include "output/emulator/edid_emulator.h"
 #include "output/output.h"
@@ -104,6 +105,25 @@ static void test_ratio_names(void)
     CHECK(edid_ratio_name(0, 21) == nullptr && edid_ratio_name(37, 0) == nullptr);
 }
 
+// Auto (task 14.2): the preferred mode's shape, the screen size without one.
+static void test_auto_aspect(void)
+{
+    Edid e;
+    OutputAspect a;
+    edid_parse(a1703, &e);
+    CHECK(output_aspect_from_edid(&e, &a) && a == OUTPUT_ASPECT_4_3);   // 1280x1024, not 37x21 cm
+    e.preferred = (EdidMode){ 1440, 900, 60 };                          // 16:10 counts as 16:9
+    CHECK(output_aspect_from_edid(&e, &a) && a == OUTPUT_ASPECT_16_9);
+    e.preferred = (EdidMode){ 1366, 768, 60 };
+    CHECK(output_aspect_from_edid(&e, &a) && a == OUTPUT_ASPECT_16_9);
+    e.preferred = (EdidMode){ 1024, 768, 60 };
+    CHECK(output_aspect_from_edid(&e, &a) && a == OUTPUT_ASPECT_4_3);
+    e.has_preferred = false;                                            // the size: 37x21 cm
+    CHECK(output_aspect_from_edid(&e, &a) && a == OUTPUT_ASPECT_16_9);
+    e.width_cm = 0;
+    CHECK(!output_aspect_from_edid(&e, &a));
+}
+
 static void test_emulator_monitor(void)
 {
     uint8_t raw[EDID_SIZE];
@@ -134,6 +154,7 @@ int main(void)
     test_bad_blocks();
     test_standard_modes();
     test_ratio_names();
+    test_auto_aspect();
     test_emulator_monitor();
     return check_exit_code();
 }

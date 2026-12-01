@@ -6,6 +6,7 @@
 
 #include "comm/comm.h"
 #include "comm_test.h"
+#include "config_storage_test.h"
 #include "demo/demo.h"
 #include "demo/pages.h"
 #include "fortuna_client.h"
@@ -24,6 +25,7 @@ enum {
     KEY_6 = 0x23,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
+    KEY_TAB = 0x2B,
     KEY_PAGE_DOWN = 0x4E,
     KEY_DOWN = 0x51,
     KEY_UP = 0x52,
@@ -312,6 +314,23 @@ static void test_edid_no_answer(void)
     edid_emulator_set_answers(true);
 }
 
+// Tab on the menu (task 14.6) switches the monitor between 4:3 and 16:9
+// (the menu pillarboxed), without saving anything.
+static void test_tab_aspect(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    int writes = config_storage_test_writes();
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
+    key(KEY_TAB);
+    CHECK(output_aspect() == OUTPUT_ASPECT_16_9);
+    CHECK(on_menu() && fb.width == 640);
+    key(KEY_TAB);
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
+    CHECK(config_storage_test_writes() == writes);
+}
+
 static void test_gui(void)
 {
     start_card();
@@ -346,6 +365,7 @@ int main(void)
     test_mouse_navigation();
     test_every_page();
     test_edid_no_answer();
+    test_tab_aspect();
     test_gui();
     demo_stop();
     return check_exit_code();

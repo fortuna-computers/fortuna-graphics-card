@@ -2,6 +2,8 @@
 // remote computer on the UART (comm_test_uart_send / _take) and the user on
 // the keyboard (input_key).
 #include "check.h"
+
+#include "config/config.h"
 #include "reference.h"
 
 #include "comm/comm.h"
@@ -1088,6 +1090,7 @@ static void test_setup_aspect(void)
     CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
     for (int i = ITEM_RESOLUTION; i > ITEM_ASPECT; i--)
         press(KEY_UP);
+    press(KEY_RIGHT);                             // Auto (4:3) -> 4:3
     press(KEY_RIGHT);                             // 16:9
     press(KEY_DOWN);
     press(KEY_RIGHT);                             // 320x240 -> 848x480
@@ -1097,6 +1100,8 @@ static void test_setup_aspect(void)
     CHECK(card.width == 848 && card.height == 480);
     CHECK(terminal_settings()->aspect == OUTPUT_ASPECT_16_9);
     CHECK(info_mode() == 0x03);
+    OutputAspect saved;   // for this monitor (the emulators' FTN 0001), task 14.5
+    CHECK(config_monitor_aspect(&(MonitorId){ "FTN", 1 }, &saved) && saved == OUTPUT_ASPECT_16_9);
 
     // The host can't go back to 4:3 under a 16:9 terminal.
     uint8_t b[2];
