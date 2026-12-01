@@ -38,3 +38,5 @@ The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
 ## 15 - Support for surfaces (subframebuffers) - ?
 
 ## 16 - 3D graphics
+
+## 17 - GUI support (version 2) - to be defined

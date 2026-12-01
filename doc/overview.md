@@ -86,5 +86,6 @@ C code that builds the SPI commands so the host never handles raw bytes (e.g. a 
 
 - Version 2: surface composition — compose every frame or keep a scene drawn in the framebuffer; possibly using X11's damage concept.
 - Version 2: 3D wireframe graphics (see Version 2 commands).
+- Version 2: GUI support (to be defined by Andre).
 - Version 3: audio support. Initial idea: three tone (music) channels, one noise channel, and possibly one wave/sample channel.
 - Future: 8 bits per pixel, configurable palettes with color cycling, proportional fonts.
