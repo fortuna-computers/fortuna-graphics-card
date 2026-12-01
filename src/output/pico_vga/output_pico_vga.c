@@ -39,6 +39,7 @@
 #include "output/output.h"
 
 #include "output/aspect.h"
+#include "ddc.h"
 
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/box_overlay.h"
@@ -441,6 +442,7 @@ bool output_start(Framebuffer *new_fb)
         return false;
     }
 
+    ddc_read_edid();
     fb = new_fb;
     start_bell();
     start_vga();

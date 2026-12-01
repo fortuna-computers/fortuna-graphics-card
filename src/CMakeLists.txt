@@ -39,6 +39,12 @@ target_compile_definitions(fortuna_framebuffer PUBLIC
     FORTUNA_WORK_COUNTERS=$<BOOL:${FORTUNA_WORK_COUNTERS}>)
 fortuna_warnings(fortuna_framebuffer)
 
+# EDID decoding (output/edid.h): the output modules hand out the monitor's
+# raw EDID, this turns it into fields.
+add_library(fortuna_edid STATIC output/edid.c)
+target_include_directories(fortuna_edid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+fortuna_warnings(fortuna_edid)
+
 # The RAM map (Ctrl+Shift+F12): Core 1's, opened by the input core and drawn
 # as a framebuffer box overlay. sysinfo_memory comes from the platform's
 # sysinfo, linked into each target.
@@ -136,10 +142,11 @@ add_library(fortuna_demo STATIC
     demo/api_screen.c
     demo/api_card.c
     demo/api_events.c
-    demo/api_connector.c)
+    demo/api_connector.c
+    demo/page_edid.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_client m)
+    fortuna_fonts fortuna_client fortuna_edid m)
 fortuna_warnings(fortuna_demo)
 
 # libvterm (third_party/libvterm, unmodified): the VT220/xterm state machine

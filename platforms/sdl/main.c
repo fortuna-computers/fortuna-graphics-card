@@ -12,13 +12,14 @@
 // size (default 2 = 1280x960, fractional allowed); the picture is softened
 // horizontally like a VGA monitor's, --sharp shows crisp pixels instead.
 // Ctrl+Shift+F11 saves a screenshot in --screenshot-dir (default: the current directory). --demo
-// starts the demo (0xF0) at once, as if a host had sent it. The setup menu's
+// starts the demo (0xF0) at once, as if a host had sent it. --no-edid plays a
+// monitor that doesn't answer for EDID (the demo's Monitor page). The setup menu's
 // settings are saved in --config (default: fortuna.cfg in the current
 // directory), the emulator's flash.
 //
 //   fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ] [--no-spi-limit]
 //               [--quiet] [--bell] [--scale S] [--sharp] [--screenshot-dir DIR] [--demo]
-//               [--config FILE]
+//               [--config FILE] [--no-edid]
 #include "comm/comm.h"
 #include "comm/dispatch.h"
 #include "comm_sdl.h"
@@ -26,6 +27,7 @@
 #include "demo/demo.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
+#include "output/emulator/edid_emulator.h"
 #include "output/output.h"
 #include "output_sdl.h"
 #include "terminal/setup.h"
@@ -91,6 +93,8 @@ static bool parse_args(int argc, char **argv)
             sharp = true;
         } else if (strcmp(argv[i], "--demo") == 0) {
             demo_at_start = true;
+        } else if (strcmp(argv[i], "--no-edid") == 0) {
+            edid_emulator_set_answers(false);
         } else if (strcmp(argv[i], "--spi-hz") == 0 && i + 1 < argc) {
             char *end;
             unsigned long n = strtoul(argv[++i], &end, 10);
@@ -130,7 +134,7 @@ static bool parse_args(int argc, char **argv)
         } else {
             fprintf(stderr, "usage: fortuna-sdl [--port N] [--uart-port N] [--baud N] [--spi-hz HZ]\n"
                             "                   [--no-spi-limit] [--quiet] [--bell] [--scale S] [--sharp]\n"
-                            "                   [--screenshot-dir DIR] [--demo] [--config FILE]\n");
+                            "                   [--screenshot-dir DIR] [--demo] [--config FILE] [--no-edid]\n");
             return false;
         }
     }

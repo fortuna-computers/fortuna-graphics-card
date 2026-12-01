@@ -1,5 +1,6 @@
 add_executable(fortuna main.c page_glue.c
     ${FORTUNA_SRC}/output/wasm/output_wasm.c
+    ${FORTUNA_SRC}/output/emulator/edid_emulator.c
     ${FORTUNA_SRC}/input/wasm/input_wasm.c
     ${FORTUNA_SRC}/comm/direct/comm_direct.c
     ${FORTUNA_SRC}/comm/wasm/comm_wasm.c

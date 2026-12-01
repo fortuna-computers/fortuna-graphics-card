@@ -2,6 +2,7 @@ find_package(SDL3 REQUIRED CONFIG)
 
 add_executable(fortuna-sdl main.c
     ${FORTUNA_SRC}/output/sdl/output_sdl.c
+    ${FORTUNA_SRC}/output/emulator/edid_emulator.c
     ${FORTUNA_SRC}/input/sdl/input_sdl.c
     ${FORTUNA_SRC}/comm/sdl/comm_sdl.c
     ${FORTUNA_SRC}/sysinfo/emulator/sysinfo_emulator.c

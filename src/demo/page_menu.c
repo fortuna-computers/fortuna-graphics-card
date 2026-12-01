@@ -10,8 +10,8 @@ enum {
     N_STARS = 180,
     LOGO_SX = 5,
     LOGO_SY = 5,
-    MENU_Y = 268,
-    MENU_STEP = 28,
+    MENU_Y = 260,
+    MENU_STEP = 24,
     MENU_X = 150,          // clickable from here to the right edge
     KEY_X = 160,
     NAME_X = 196,

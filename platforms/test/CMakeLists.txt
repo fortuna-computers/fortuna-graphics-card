@@ -14,7 +14,10 @@ fortuna_warnings(fortuna_test_emulator)
 # The settings storage compiles into each test executable: config.c (in
 # fortuna_config, late on the link line) calls it, and nothing else would
 # pull it out of the test emulator's archive.
-target_sources(fortuna_test_emulator INTERFACE ${FORTUNA_SRC}/config/test/config_storage_test.c)
+# Compiled into each test, not the library: called only from libraries
+# linked after it (the demo's Monitor page, the terminal's settings).
+target_sources(fortuna_test_emulator INTERFACE ${FORTUNA_SRC}/config/test/config_storage_test.c
+    ${FORTUNA_SRC}/output/emulator/edid_emulator.c)
 target_include_directories(fortuna_test_emulator PUBLIC ${FORTUNA_SRC}/config/test)
 
 # Vendored code is compiled without our warning flags.

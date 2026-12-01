@@ -63,6 +63,9 @@ extern const DemoPage page_terrain;
 // GUI
 extern const DemoPage page_gui;
 
+// Monitor
+extern const DemoPage page_edid;
+
 // ---- API reference (api_index.c) ---------------------------------------------
 
 // One page per function (two short ones share one), in index order, and

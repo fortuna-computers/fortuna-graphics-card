@@ -10,6 +10,7 @@
 #pragma once
 
 #include "framebuffer/framebuffer.h"
+#include "output/edid.h"
 
 #include <stdint.h>
 
@@ -35,6 +36,13 @@ bool output_set_aspect(OutputAspect aspect);
 // capabilities): 0-2 on 4:3, 0-5 on 16:9. Callable any time, even before
 // output_start.
 uint8_t output_resolutions(void);
+
+// The monitor's EDID block 0 (edid.h decodes it), read once at power-on (on
+// the Pico 2 by output_start, over DDC; the emulators make one up). False
+// when the monitor didn't answer or sent a bad block (logged then): no
+// cable, an old monitor, or a switch or adapter in between. Core 0, after
+// output_start.
+bool output_edid(uint8_t edid[EDID_SIZE]);
 
 // Starts showing fb at its current mode; fb must outlive the output. Call it
 // on Core 1 (on the Pico 2 the video interrupt is installed on the calling

@@ -11,6 +11,7 @@
 #include "fortuna_client.h"
 #include "input/input.h"
 #include "input/input_core.h"
+#include "output/emulator/edid_emulator.h"
 #include "output/output.h"
 
 #include <stdio.h>
@@ -20,6 +21,7 @@ enum {
     KEY_1 = 0x1E,
     KEY_4 = 0x21,
     KEY_5 = 0x22,
+    KEY_6 = 0x23,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_PAGE_DOWN = 0x4E,
@@ -177,7 +179,7 @@ static void test_keyboard_navigation(void)
     run_frames(2);
     CHECK(on_menu());
 
-    key(KEY_5);           // number keys open a section directly; the index
+    key(KEY_6);           // number keys open a section directly; the index
     run_frames(2);        // still shows the last function seen
     CHECK(shown_matches("demo_api_index_echo"));
 }
@@ -187,15 +189,15 @@ static void test_mouse_navigation(void)
     start_card();
     start_demo();
     input_mouse_connected(true);
-    // The pointer starts in the middle; the API reference item is the fifth
+    // The pointer starts in the middle; the API reference item is the sixth
     // on the right.
-    input_mouse_report(150, 150, 0, 0);
+    input_mouse_report(150, 148, 0, 0);
     click();
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
 
     // fc_line, fifth in the Drawing column, at (240, 146).
-    input_mouse_report(-230, -244, 0, 0);
+    input_mouse_report(-230, -242, 0, 0);
     click();
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_07"));
@@ -239,11 +241,14 @@ static void test_every_page(void)
         {
             { &page_gui, "demo_gui" },
         },
+        {
+            { &page_edid, "demo_edid" },
+        },
     };
     start_card();
     start_demo();
     input_keyboard_connected(true);
-    for (int s = 0; s < 4; s++) {
+    for (int s = 0; s < 5; s++) {
         key((uint8_t)(KEY_1 + s));
         for (int p = 0; p < 4 && sections[s][p].page != nullptr; p++) {
             const DemoPage *page = sections[s][p].page;
@@ -259,7 +264,7 @@ static void test_every_page(void)
         CHECK(on_menu());
     }
     // The API reference: its index, then every function page.
-    key(KEY_5);
+    key(KEY_6);
     key(KEY_ENTER);
     for (int p = 0; p < API_PAGES; p++) {
         if (p > 0)
@@ -292,6 +297,21 @@ static void click_at(int x, int y)
 // The GUI desktop with the mouse: drag the Widgets window by its title,
 // tick a check box, pick an accent, close About with its close box and open
 // it again from its icon (double click), then open the menu.
+// The Monitor page when the monitor didn't answer for EDID (the page with
+// the emulators' made-up monitor is in test_every_page).
+static void test_edid_no_answer(void)
+{
+    edid_emulator_set_answers(false);
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    key(KEY_5);
+    run_frames(2);
+    CHECK(fb.resolution == FB_RES_640X480 && !fb_is_double(&fb));
+    CHECK(shown_matches("demo_edid_none"));
+    edid_emulator_set_answers(true);
+}
+
 static void test_gui(void)
 {
     start_card();
@@ -325,6 +345,7 @@ int main(void)
     test_keyboard_navigation();
     test_mouse_navigation();
     test_every_page();
+    test_edid_no_answer();
     test_gui();
     demo_stop();
     return check_exit_code();
