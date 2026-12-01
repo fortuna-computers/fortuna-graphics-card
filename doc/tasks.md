@@ -4,19 +4,6 @@ Features to develop for version 1, grouped by module. Virtual modules are implem
 
 Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resolutions and allocation). Numbers are stable IDs: new tasks are appended at the end of their section and removed tasks keep their number (marked ~~struck~~), so references in commits and notes stay valid. A section keeps its number when it moves to the done file.
 
-## Final modules
-
-### 7. Fonts — [requirements](modules/fonts.md)
-
-- [x] 7.1 In-memory character format
-- [x] 7.2 Text drawing: colors, transparent background, single line
-- [x] 7.3 Unicode range lookup and replacement character
-- [x] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-7)
-- [x] 7.5 FVF loader
-- [x] 7.6 Font slot upload and delete
-- [x] 7.7 Draw missing chars on Fortuna font
-- [x] 7.8 Add a very small font (tiny5 6x9, Tiny5 Mono)
-
 ## 13. Other, bugs
 
 - [x] 13.1 All tools should have the defaults for card and not the emulator (no TCP by default)

@@ -70,6 +70,17 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 6.7 FPS overlay
 - [x] 6.8 Defragmentation of slot memory
 
+### 7. Fonts — [requirements](modules/fonts.md)
+
+- [x] 7.1 In-memory character format
+- [x] 7.2 Text drawing: colors, transparent background, single line
+- [x] 7.3 Unicode range lookup and replacement character
+- [x] 7.4 Built-in fonts: 7x14, 8x16 (slots 0-7)
+- [x] 7.5 FVF loader
+- [x] 7.6 Font slot upload and delete
+- [x] 7.7 Draw missing chars on Fortuna font
+- [x] 7.8 Add a very small font (tiny5 6x9, Tiny5 Mono)
+
 ### 8. Images — [requirements](modules/images.md)
 
 - [x] 8.1 FVB loader, RLE decompressed on upload
