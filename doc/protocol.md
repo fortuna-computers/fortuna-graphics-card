@@ -91,7 +91,7 @@ Event format, the same in every mode:
 | 3 | Info response | the info fields (20 bytes) | 22 bytes |
 | 4 | Echo | the byte sent with 0xF3 | 3 bytes |
 | 5 | Expose | window, part, X, Y (signed), width, height, count (1 byte: Exposes still to come for this window, 0 = last) | 14 bytes |
-| 6 | Configured | window, X, Y (signed), width, height: the geometry the card chose (automatic placement, move by drag) | 12 bytes |
+| 6 | Configured | window, X, Y (signed), width, height: the geometry the card chose (automatic placement, move by drag); after a create, it comes before the window's Exposes | 12 bytes |
 | 7 | Resize requested | window, X, Y, width, height: the rubber band's rectangle at release | 12 bytes |
 | 8 | Frame button | window, button N (1 byte), inside (1 byte: 1 = released inside the zone; 1 at the press); flags bit 4 = pressed / released | 6 bytes |
 | 9 | Focus changed | window (the new focus), previous window | 6 bytes |
