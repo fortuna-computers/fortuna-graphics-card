@@ -19,7 +19,7 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 
 ## Video
 
-- **Demo started from GP10 with a 16:9 monitor saved.** The saved aspect ratio is read when the terminal first starts, and the GP10 demo never starts it, so the demo goes out on the 4:3 signal (stretched on a 16:9 monitor). Fix: read the saved settings at power-on, before the demo. Lives in: `src/terminal/terminal.c` (`load_settings`), `platforms/pico2/main.c`.
+- **Demo started from GP10 on a 16:9 monitor.** The power-on aspect ratio (the setup menu's choice saved for the monitor, or Auto from its EDID) is worked out when the terminal first starts, and the GP10 demo never starts it, so the demo goes out on the 4:3 signal (stretched on a 16:9 monitor). Tab on the demo's menu switches to 16:9 until reboot. Fix: work out the power-on aspect ratio at power-on, before the demo. Lives in: `src/terminal/terminal.c` (`load_settings`), `src/terminal/monitor.c` (`monitor_power_on_aspect`), `platforms/pico2/main.c`.
 - **Host sets 4:3 (0x02) while the saved terminal resolution is 16:9.** Entering terminal mode then uses the 4:3 resolution with the same rows (848x480 -> 640x480, logged), and closing the setup menu saves that. Fix: keep the saved resolution apart from the one in use. Lives in: `src/terminal/terminal.c` (`terminal_start`).
 
 ## Terminal

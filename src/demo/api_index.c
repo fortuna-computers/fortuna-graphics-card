@@ -30,28 +30,29 @@ typedef struct {
     const ApiFunc *funcs[8];
 } IndexSection;
 
-// In reading order, column by column.
+// In reading order, column by column: the same order as the pages, so Page
+// Up / Page Down on a page walk the index from top to bottom.
 static const IndexSection index_sections[] = {
     { "Setup", 0, { &api_fc_info, &api_fc_mode_switch, &api_fc_aspect_ratio } },
-    { "Uploads", 0,
-      { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
-    { "Events", 0,
-      { &api_fc_parser_feed, &api_ev_keyboard, &api_ev_mouse_button, &api_ev_mouse_motion,
-        &api_ev_info, &api_ev_echo } },
-    { "Drawing", 1,
+    { "Drawing", 0,
       { &api_fc_clear, &api_fc_pixel, &api_fc_pixels, &api_fc_pixels_colored, &api_fc_line,
         &api_fc_polyline, &api_fc_circle, &api_fc_rect } },
-    { "Screen", 1, { &api_fc_swap, &api_fc_show_fps, &api_fc_scroll } },
-    { "Text & images", 2,
+    { "Text & images", 1,
       { &api_fc_text, &api_fc_image, &api_fc_image_advanced, &api_fc_raw_pixels } },
+    { "Uploads", 1,
+      { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
+    { "Screen", 1, { &api_fc_swap, &api_fc_show_fps, &api_fc_scroll } },
     { "Card", 2,
       { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_echo,
         &api_fc_demo } },
+    { "Events", 2,
+      { &api_fc_parser_feed, &api_ev_keyboard, &api_ev_mouse_button, &api_ev_mouse_motion,
+        &api_ev_info, &api_ev_echo } },
     { "Hardware", 2, { &api_hw_connector } },
 };
 enum { SECTIONS = sizeof index_sections / sizeof index_sections[0] };
 
-// ---- Pages, in index order --------------------------------------------------------
+// ---- Pages, in index order (column by column) --------------------------------------------------------
 
 typedef struct {
     const char *section;

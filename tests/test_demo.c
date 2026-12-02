@@ -173,9 +173,9 @@ static void test_keyboard_navigation(void)
     key(KEY_ESCAPE);      // back to the index, on that entry
     run_frames(2);
     CHECK(shown_matches("demo_api_index_last"));
-    key(KEY_UP);          // and up from it: fc_demo's page, shared with fc_echo
+    key(KEY_UP);          // and up from it: the last event, the echo answer
     key(KEY_ENTER);
-    CHECK(shown_matches("demo_api_22"));
+    CHECK(shown_matches("demo_api_28"));
     key(KEY_ESCAPE);
     key(KEY_ESCAPE);      // the index, then the menu
     run_frames(2);
@@ -198,8 +198,8 @@ static void test_mouse_navigation(void)
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
 
-    // fc_line, fifth in the Drawing column, at (240, 146).
-    input_mouse_report(-230, -242, 0, 0);
+    // fc_line, fifth in the Drawing section, under Setup, at (40, 222).
+    input_mouse_report(-430, -166, 0, 0);
     click();
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_07"));
