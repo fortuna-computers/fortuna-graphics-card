@@ -3,6 +3,8 @@
 // raises), "focus changed", set focus (0x93), focus when the focused window
 // goes, the implicit grab, the wheel, key releases to their press's window,
 // per-window motion (create flag, 0x96), and 0x2E dropped in GUI mode.
+// Frame zones (task 17.8): zone sets (0x97, 0x98), anchored corners, first
+// match wins, frame-button events.
 #include "check.h"
 
 #include "comm/comm.h"
@@ -445,6 +447,288 @@ static void test_scroll_dropped(void)
     CHECK(pixel(250, 140) == 1 && pixel(250, 160) == 2 && pixel(250, 470) == 0);
 }
 
+// ---- Zones (task 17.8) ---------------------------------------------------------
+
+static void define_zones(uint8_t set, const FcZone *zones, uint8_t count)
+{
+    uint8_t b[3 + 9 * 20];
+    send(b, fc_define_zone_set(b, sizeof b, set, zones, count));
+}
+
+static void zone_set(uint16_t id, uint8_t set)
+{
+    uint8_t b[4];
+    send(b, fc_window_zone_set(b, sizeof b, id, set));
+}
+
+static bool is_frame_button(const FcEvent *ev, uint16_t window, int button, bool pressed,
+                            bool inside)
+{
+    return ev->type == FC_EV_FRAME_BUTTON && ev->window == window && ev->part == FC_PART_FRAME
+           && ev->frame_button.button == button && ev->pressed == pressed
+           && ev->frame_button.inside == inside;
+}
+
+// Set 0 for the 200x150 windows of start(): close (button 0) and maximize
+// (button 1) at the title bar's right, the title bar up to them (move), the
+// bottom-right corner (resize). Window 2's close button is at screen
+// (380..397, 153..169), its maximize button at (360..378, 153..169).
+static const FcZone TITLE_ZONES[] = {
+    { -20, 3, -3, 19, FC_ZONE_BUTTON(0) },
+    { -40, 3, -22, 19, FC_ZONE_BUTTON(1) },
+    { 3, 3, -42, 19, FC_ZONE_MOVE },
+    { -8, -8, 0, 0, FC_ZONE_RESIZE_BOTTOM_RIGHT },
+};
+enum { TITLE_ZONE_COUNT = sizeof TITLE_ZONES / sizeof TITLE_ZONES[0] };
+
+static void start_with_zones(void)
+{
+    start();
+    define_zones(0, TITLE_ZONES, TITLE_ZONE_COUNT);
+    set_focus(2);
+    flush();
+}
+
+// Press and release the left button at (x, y); returns the events.
+static int click(int x, int y, FcEvent *ev)
+{
+    pointer_to(x, y, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    return events(ev, MAX_EVENTS);
+}
+
+static void test_zone_builders_and_parser(void)
+{
+    uint8_t b[32];
+    const FcZone z = { -24, 4, -4, 24, FC_ZONE_BUTTON(3) };
+    CHECK(fc_define_zone_set(b, sizeof b, 2, &z, 1) == 12);
+    const uint8_t want[] = { 0x97, 2, 1, 0xE8, 0xFF, 4, 0, 0xFC, 0xFF, 24, 0, 0x83 };
+    CHECK(memcmp(b, want, sizeof want) == 0);
+    CHECK(fc_define_zone_set(b, 11, 2, &z, 1) == -1);
+    CHECK(fc_define_zone_set(b, sizeof b, 2, nullptr, 0) == 3 && b[2] == 0);
+    CHECK(fc_window_zone_set(b, sizeof b, 0x1234, FC_ZONE_SET_NONE) == 4);
+    CHECK(b[0] == 0x98 && b[1] == 0x34 && b[2] == 0x12 && b[3] == 255);
+    CHECK(fc_window_zone_set(b, 3, 1, 0) == -1);
+
+    const uint8_t bytes[] = { 8, 0x10 | 1, 0x34, 0x12, 5, 1 };
+    FcParser p;
+    fc_parser_init(&p);
+    FcEvent ev;
+    for (size_t i = 0; i + 1 < sizeof bytes; i++)
+        CHECK(!fc_parser_feed(&p, bytes[i], &ev));
+    CHECK(fc_parser_feed(&p, bytes[sizeof bytes - 1], &ev));
+    CHECK(is_frame_button(&ev, 0x1234, 5, true, true) && ev.modifiers == 1);
+}
+
+// A left press on a button zone: "frame button" pressed, then released
+// with inside = 1, and no mouse-button events.
+static void test_frame_button_click(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    int n = click(385, 160, ev);
+    CHECK(n == 2);
+    CHECK(is_frame_button(&ev[0], 2, 0, true, true));
+    CHECK(is_frame_button(&ev[1], 2, 0, false, true));
+    n = click(365, 160, ev);
+    CHECK(n == 2 && is_frame_button(&ev[0], 2, 1, true, true));
+    CHECK(is_frame_button(&ev[1], 2, 1, false, true));
+    // Corners anchored on their own: the zone's last pixel and just past it.
+    CHECK(click(396, 168, ev) == 2 && is_frame_button(&ev[0], 2, 0, true, true));
+    CHECK(click(397, 168, ev) == 2 && ev[0].type == FC_EV_MOUSE_BUTTON);
+    // A press on window 1's button raises and focuses it first.
+    n = click(285, 110, ev);
+    CHECK(n >= 4);
+    CHECK(is_focus(&ev[0], 1, 2));
+    CHECK(is_frame_button(&ev[n - 2], 1, 0, true, true));
+    CHECK(is_frame_button(&ev[n - 1], 1, 0, false, true));
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0);
+}
+
+// Sliding off a button before the release: inside = 0, even over another
+// button. Motion and other buttons go to the frame meanwhile.
+static void test_frame_button_slide_off(void)
+{
+    start_with_zones();
+    motion(2, true);
+    flush();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(385, 160, 1 << INPUT_BUTTON_LEFT);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_motion(&ev[0], 2, FC_PART_FRAME, 185, 10));
+    CHECK(is_frame_button(&ev[1], 2, 0, true, true));
+    pointer_to(365, 160, 1 << INPUT_BUTTON_LEFT);
+    CHECK(events(ev, MAX_EVENTS) == 1 && is_motion(&ev[0], 2, FC_PART_FRAME, 165, 10));
+    buttons(1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT);
+    CHECK(events(ev, MAX_EVENTS) == 1
+          && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_RIGHT, true, 165, 10));
+    buttons(1 << INPUT_BUTTON_RIGHT);
+    CHECK(events(ev, MAX_EVENTS) == 1 && is_frame_button(&ev[0], 2, 0, false, false));
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 1
+          && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_RIGHT, false, 165, 10));
+    // Off and back on before the release: inside.
+    pointer_to(385, 160, 1 << INPUT_BUTTON_LEFT);
+    pointer_to(100, 400, 1 << INPUT_BUTTON_LEFT);
+    pointer_to(386, 161, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 1 && is_frame_button(&ev[0], 2, 0, false, true));
+}
+
+// Presses that aren't a left press on a button zone are mouse events:
+// right and middle presses, move and resize zones (until tasks 17.9 and
+// 17.10), the frame outside every zone, and the client area, which wins
+// over a zone covering it.
+static void test_zones_left_button_only(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(385, 160, 1 << INPUT_BUTTON_RIGHT);
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_RIGHT, true, 185, 10));
+    n = click(250, 160, ev);   // the move zone
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 50, 10));
+    n = click(397, 298, ev);   // the resize corner (in the frame: the client area wins)
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 197, 148));
+    n = click(201, 250, ev);   // left border: no zone
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 1, 100));
+
+    const FcZone everywhere = { 0, 0, 0, 0, FC_ZONE_BUTTON(9) };
+    define_zones(0, &everywhere, 1);
+    flush();
+    n = click(300, 250, ev);
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 97, 80));
+    n = click(201, 250, ev);
+    CHECK(n == 2 && is_frame_button(&ev[0], 2, 9, true, true));
+}
+
+// The first zone that matches wins; a zone that resolves to nothing on a
+// small window is skipped.
+static void test_zone_order_and_empty(void)
+{
+    start();
+    const FcZone zones[] = {
+        { 40, 0, -40, 20, FC_ZONE_BUTTON(1) },   // empty on a window under 80 px wide
+        { 0, 0, 0, 20, FC_ZONE_BUTTON(2) },
+        { 50, 0, 60, 20, FC_ZONE_BUTTON(3) },    // never: button 1 or 2 is before it
+    };
+    define_zones(3, zones, 3);
+    create(3, 400, 300, 60, 50, 3, 0, FRAME);
+    zone_set(2, 3);
+    zone_set(3, 3);
+    set_focus(2);
+    flush();
+    FcEvent ev[MAX_EVENTS];
+    int n = click(255, 160, ev);   // window 2 (200 wide): button 1
+    CHECK(n == 2 && is_frame_button(&ev[0], 2, 1, true, true));
+    n = click(220, 160, ev);       // left of it: button 2
+    CHECK(n == 2 && is_frame_button(&ev[0], 2, 2, true, true));
+    n = click(455, 310, ev);       // window 3 (60 wide): button 1 is empty
+    CHECK(n >= 2 && is_frame_button(&ev[n - 2], 3, 2, true, true));
+    CHECK(is_frame_button(&ev[n - 1], 3, 2, false, true));
+}
+
+// Zone sets: new windows use set 0, a window can use another or none;
+// redefining a set applies at once; bad sets and windows are dropped.
+static void test_zone_sets(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    const FcZone other = { 0, 0, 0, 20, FC_ZONE_BUTTON(7) };
+    define_zones(1, &other, 1);
+    zone_set(2, 1);
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_frame_button(&ev[0], 2, 7, true, true));
+    zone_set(2, FC_ZONE_SET_NONE);
+    flush();
+    CHECK(click(385, 160, ev) == 2 && ev[0].type == FC_EV_MOUSE_BUTTON);
+    zone_set(2, 0);
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_frame_button(&ev[0], 2, 0, true, true));
+    define_zones(0, &other, 1);   // every window on set 0 follows
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_frame_button(&ev[0], 2, 7, true, true));
+    define_zones(0, nullptr, 0);  // an empty set
+    flush();
+    CHECK(click(385, 160, ev) == 2 && ev[0].type == FC_EV_MOUSE_BUTTON);
+
+    // Dropped: set 8, more than 16 zones, a reserved action. Set 0 stays.
+    define_zones(0, TITLE_ZONES, TITLE_ZONE_COUNT);
+    define_zones(8, &other, 1);
+    FcZone many[17];
+    for (int i = 0; i < 17; i++)
+        many[i] = other;
+    define_zones(0, many, 17);
+    const FcZone reserved[] = { other, { 0, 0, 0, 0, 10 } };
+    define_zones(0, reserved, 2);
+    const FcZone zero_action = { 0, 0, 0, 0, 0 };
+    define_zones(0, &zero_action, 1);
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_frame_button(&ev[0], 2, 0, true, true));
+    // After a set too large, the next command still runs: its bytes were read.
+    uint8_t b[4];
+    send(b, fc_echo(b, sizeof b, 0x5A));
+    CHECK(events(ev, MAX_EVENTS) == 1 && ev[0].type == FC_EV_ECHO && ev[0].echo == 0x5A);
+
+    // Window zone set dropped for the root, a popup, an unknown window or set.
+    create(4, 50, 300, 100, 50, 4, FC_WINDOW_POPUP, (FcInsets){});
+    zone_set(0, 0);
+    zone_set(4, 0);
+    zone_set(77, 0);
+    zone_set(2, 8);
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_frame_button(&ev[0], 2, 0, true, true));
+
+    // A window with no frame has no zones; nor a popup.
+    uint8_t ins[16];
+    send(ins, fc_set_insets(ins, sizeof ins, 2, (FcInsets){}));
+    flush();
+    CHECK(click(385, 160, ev) == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true,
+                                                185, 10));
+}
+
+// Entering GUI mode empties every set; outside it the commands are dropped.
+static void test_zone_sets_cleared(void)
+{
+    start_with_zones();
+    uint8_t b[2];
+    send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    define_zones(0, TITLE_ZONES, TITLE_ZONE_COUNT);
+    zone_set(2, 0);
+    send(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI, FC_RESOLUTION_640X480));
+    create(2, 200, 150, 200, 150, 2, 0, FRAME);
+    flush();
+    FcEvent ev[MAX_EVENTS];
+    int n = click(385, 160, ev);
+    CHECK(n >= 2 && ev[n - 2].type == FC_EV_MOUSE_BUTTON);
+}
+
+// The button's window changes while it is held: the release is checked
+// on the window as it is (resized: the zone moved with its right edge);
+// destroyed: the release is dropped.
+static void test_frame_button_window_changes(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(385, 160, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    uint8_t b[16];
+    send(b, fc_configure_window(b, sizeof b, 2, 200, 150, 220, 150));   // button 0 at 400..417
+    flush();
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 1 && is_frame_button(&ev[0], 2, 0, false, false));
+    pointer_to(405, 160, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    destroy(2);
+    flush();
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    // Then presses work again.
+    CHECK(click(285, 110, ev) >= 2);
+}
+
 int main(void)
 {
     test_builder_and_parser();
@@ -456,6 +740,14 @@ int main(void)
     test_implicit_grab();
     test_motion_per_window();
     test_scroll_dropped();
+    test_zone_builders_and_parser();
+    test_frame_button_click();
+    test_frame_button_slide_off();
+    test_zones_left_button_only();
+    test_zone_order_and_empty();
+    test_zone_sets();
+    test_zone_sets_cleared();
+    test_frame_button_window_changes();
     fb_free(&card);
     return check_exit_code();
 }

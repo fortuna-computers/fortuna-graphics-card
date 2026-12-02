@@ -187,3 +187,17 @@ bool gui_set_motion(uint16_t id, bool on);
 
 // Whether a window wants motion events (false for an unknown id).
 bool gui_wants_motion(uint16_t id);
+
+// ---- Zones (zones.h) -------------------------------------------------------
+
+// The zone set a window's frame uses (new normal windows: set 0), or
+// GUI_ZONE_SET_NONE. Returns false, after logging, for the root, a popup,
+// an unknown window or set.
+bool gui_set_zone_set(uint16_t id, uint8_t set);
+
+typedef struct GuiZone GuiZone;
+
+// The first zone of the window's set holding (x, y), in frame coordinates
+// (the press is known to be in the frame); false for none, or a window
+// with no frame or that doesn't exist.
+bool gui_frame_zone(uint16_t window, int x, int y, GuiZone *zone);

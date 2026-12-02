@@ -39,7 +39,7 @@ The protocol was approved on 2026-12-02 and is in protocol.md (17.1). From 17.2 
 - [x] 17.5 Automatic placement (cascade) and default size, "configured" event. Demo: new windows cascade
 - [x] 17.6 Configure (0x92): a move copies the visible pixels and exposes only what shows up; a resize exposes the whole window. Demo: keys to move, maximize and restore the focused window
 - [x] 17.7 Input in GUI mode: hit-test, events tagged with window and part, a press raises and focuses, "focus changed", set focus (0x93, raises), focus when the focused window goes, implicit grab, wheel to the window under the pointer, key releases to their press's window, per-window motion events (create flag, 0x96), 0x2E dropped in GUI mode. Demo: click to raise and focus, active title bar, Alt+Tab in the WM
-- [ ] 17.8 Zones: zone sets (0x97, 0x98), anchored corners, first match wins; frame-button events (press, release with "inside"; left button only). Demo: close, maximize and minimize buttons
+- [x] 17.8 Zones: zone sets (0x97, 0x98), anchored corners, first match wins; frame-button events (press, release with "inside"; left button only). Demo: close, maximize and minimize buttons
 - [ ] 17.9 Move by dragging a move zone: the card drags the window at 60 Hz, "configured" on release, Esc cancels. Demo: drag windows by the title bar
 - [ ] 17.10 Resize by dragging a resize zone: rubber-band video overlay, "resize requested" (x, y, w, h) on release, Esc cancels. Demo: resize by the borders and corners
 - [ ] 17.11 Documentation: the demo's API reference for the GUI commands and events (and the landing/menu text), client-library docs for WMs (swallow a key's release with its press, read the modifier bits)

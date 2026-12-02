@@ -22,7 +22,11 @@
 // that and says "focus changed"; the WM paints the focused title bar navy,
 // the others white), the keys act on the focused window, Alt+Tab or
 // Ctrl+Tab focus the next one (set focus), and a click on a popup closes it
-// (task 17.7).
+// (task 17.7). Title bars have minimize, maximize and close buttons: frame
+// zones the WM defines once (zone set 0), which the card turns into
+// "frame button" events; the WM draws a button pressed at the press and
+// acts on a release inside it. A minimized window is destroyed and waits
+// as a button in the menu bar; a click there creates it again (task 17.8).
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -52,6 +56,12 @@ enum {
     REPEAT_DELAY = 20,                        // frames before a held arrow repeats
     REPEAT_EVERY = 2,                         // frames between repeats
     KEEP_SHOWING = 16,                        // px of a moved window kept on the desk
+    BUTTON_W = 14, BUTTON_H = 12,             // title bar buttons, right to left:
+    BUTTON_TOP = 5, BUTTON_STEP = 16,         // close, maximize, minimize
+    BUTTON_RIGHT = BORDER + 2,                // from the window's right edge
+    BUTTON_CLOSE = 0, BUTTON_MAXIMIZE = 1, BUTTON_MINIMIZE = 2, BUTTONS = 3,
+    TASK_X = 72, TASK_W = 50, TASK_GAP = 4,   // minimized windows in the menu bar
+    TASK_Y = 2, TASK_H = MENU_HEIGHT - 4,
     KEY_TAB = 0x2B,                           // USB HID
     KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52,
 };
@@ -64,6 +74,7 @@ typedef struct {
     uint16_t w, h;
     uint8_t color;
     bool framed;         // app windows: insets on (B toggles)
+    bool minimized;      // destroyed on the card, a button in the menu bar
     bool maximized;      // M; saved: the geometry M restores
     int16_t saved_x, saved_y;
     uint16_t saved_w, saved_h;
@@ -87,6 +98,8 @@ static struct {
     uint16_t held_window;    // the window it moves
     int held_dx, held_dy;
     uint32_t held_since;
+    uint16_t pressed_window;   // a title bar button held down (0: none)
+    int pressed_button;
 } host;
 
 // ---- Commands, run on the card at once ---------------------------------------
@@ -252,9 +265,9 @@ static void paint_panel(Box area)
         "running on the card. It talks to the card",
         "only through the protocol, like a host on",
         "SPI: commands in, events out.",
-        "",
         "N: new window (the card places it)  P: popup",
         "Click: raise and focus  Alt/Ctrl+Tab: next one",
+        "Title bar: minimize, maximize, close buttons",
         "Focused one: X close  B frame off/on  M maximize",
         "Arrows (Shift: 1 px) move it. Click a popup: close",
     };
@@ -265,6 +278,35 @@ static void paint_panel(Box area)
         text(x, y, C_BLACK, FC_TRANSPARENT, lines[i]);
 }
 
+// The k-th minimized window's button in the menu bar, and where they all go.
+static Box task_box(int k)
+{
+    return (Box){ TASK_X + k * (TASK_W + TASK_GAP), TASK_Y, TASK_W, TASK_H };
+}
+
+static Box taskbar(void)
+{
+    return (Box){ TASK_X, 0, MAX_OPEN * (TASK_W + TASK_GAP), MENU_HEIGHT - 1 };
+}
+
+// The minimized windows' buttons inside area, on the menu bar's white.
+static void paint_taskbar(Box area)
+{
+    int k = 0;
+    for (int i = 0; i < host.count; i++) {
+        const AppWindow *w = &host.open[i];
+        if (!w->minimized)
+            continue;
+        Box b = task_box(k++);
+        if (box_empty(intersect(area, b)))
+            continue;
+        rect(b.x, b.y, b.w, b.h, C_BLACK, false);
+        char label[16];
+        snprintf(label, sizeof label, "Win %u", w->number);
+        text(b.x + 4, b.y + 1, C_BLACK, FC_TRANSPARENT, label);
+    }
+}
+
 // The desktop inside area (root coordinates = screen).
 static void paint_desktop(Box area)
 {
@@ -273,6 +315,7 @@ static void paint_desktop(Box area)
     fill_in(area, (Box){ 0, MENU_HEIGHT - 1, host.width, 1 }, C_BLACK);
     if (!box_empty(intersect(area, menu_bar()))) {
         text(8, 3, C_BLACK, FC_TRANSPARENT, "Fortuna");
+        paint_taskbar(area);
         paint_clock();
     }
     Box d = intersect(area, desk());
@@ -295,9 +338,45 @@ static FcInsets insets_of(const AppWindow *w)
 static void hline(int x, int y, int w, uint8_t color) { rect(x, y, w, 1, color, true); }
 static void vline(int x, int y, int h, uint8_t color) { rect(x, y, 1, h, color, true); }
 
+// Title bar button i (BUTTON_CLOSE...) as a frame zone: anchored on the
+// right, so it follows the window's width.
+static FcZone button_zone(int i)
+{
+    int x2 = -BUTTON_RIGHT - i * BUTTON_STEP;
+    return (FcZone){ (int16_t)(x2 - BUTTON_W), BUTTON_TOP, (int16_t)x2, BUTTON_TOP + BUTTON_H,
+                     FC_ZONE_BUTTON(i) };
+}
+
+// A title bar button, in frame coordinates: white with a black glyph,
+// black with a white one while held down.
+static void paint_button(const AppWindow *w, int i)
+{
+    bool pressed = host.pressed_window == w->id && host.pressed_button == i;
+    uint8_t face = pressed ? C_BLACK : C_WHITE, ink = pressed ? C_WHITE : C_BLACK;
+    int x = w->w + button_zone(i).x1, y = BUTTON_TOP;
+    rect(x, y, BUTTON_W, BUTTON_H, face, true);
+    rect(x, y, BUTTON_W, BUTTON_H, C_BLACK, false);
+    uint8_t b[16];
+    switch (i) {
+    case BUTTON_CLOSE:
+        run(b, fc_line(b, sizeof b, (int16_t)(x + 4), (int16_t)(y + 3), (int16_t)(x + 9),
+                       (int16_t)(y + 8), ink));
+        run(b, fc_line(b, sizeof b, (int16_t)(x + 4), (int16_t)(y + 8), (int16_t)(x + 9),
+                       (int16_t)(y + 3), ink));
+        break;
+    case BUTTON_MAXIMIZE:
+        rect(x + 3, y + 2, BUTTON_W - 6, BUTTON_H - 4, ink, false);
+        hline(x + 3, y + 3, BUTTON_W - 6, ink);
+        break;
+    default:   // minimize
+        rect(x + 3, y + BUTTON_H - 4, BUTTON_W - 6, 2, ink, true);
+        break;
+    }
+}
+
 // The WM's decorations, in frame coordinates (the outer corner): a bevelled
 // border and a title bar, navy when the window has the focus, else white,
-// each pixel drawn once.
+// with its buttons; each pixel drawn once, but for the buttons.
 static void paint_frame(const AppWindow *w)
 {
     bool active = w->id == host.focus;
@@ -314,6 +393,8 @@ static void paint_frame(const AppWindow *w)
     char title[40];
     snprintf(title, sizeof title, "Window %u", w->number);
     text(BORDER + 5, BORDER, active ? C_WHITE : C_BLACK, FC_TRANSPARENT, title);
+    for (int i = 0; i < BUTTONS; i++)
+        paint_button(w, i);
 }
 
 // An app's client area: some shapes in its color, which run past its edges
@@ -348,6 +429,18 @@ static void paint_client(const AppWindow *w)
     text(8, y, C_BLACK, C_WHITE, line);   // opaque: covers the old count
 }
 
+// Creates w on the card at its geometry; app windows get the focus.
+static void create_window(const AppWindow *w)
+{
+    uint8_t b[24];
+    run(b, fc_create_window(b, sizeof b, &(FcWindow){
+                                .id = w->id, .x = w->x, .y = w->y, .w = w->w, .h = w->h,
+                                .background = w->popup ? C_YELLOW : C_WHITE,
+                                .flags = w->popup ? FC_WINDOW_POPUP : 0, .insets = insets_of(w) }));
+    if (!w->popup)   // creating doesn't move the focus: the WM gives it
+        run(b, fc_set_focus(b, sizeof b, w->id));
+}
+
 static void open_window(bool popup)
 {
     if (host.count == MAX_OPEN) {
@@ -369,19 +462,14 @@ static void open_window(bool popup)
         .framed = !popup,
     };
     host.open[host.count++] = w;
-    uint8_t b[24];
-    run(b, fc_create_window(b, sizeof b, &(FcWindow){
-                                .id = w.id, .x = w.x, .y = w.y, .w = w.w, .h = w.h,
-                                .background = popup ? C_YELLOW : C_WHITE,
-                                .flags = popup ? FC_WINDOW_POPUP : 0, .insets = insets_of(&w) }));
-    if (!popup)   // creating doesn't move the focus: the WM gives it
-        run(b, fc_set_focus(b, sizeof b, w.id));
+    create_window(&w);
 }
 
+// An open window on the card (minimized ones aren't).
 static AppWindow *find_window(uint16_t id)
 {
     for (int i = 0; i < host.count; i++)
-        if (host.open[i].id == id)
+        if (host.open[i].id == id && !host.open[i].minimized)
             return &host.open[i];
     return nullptr;
 }
@@ -455,6 +543,37 @@ static void close_window(AppWindow *w)
     host.count--;
 }
 
+// The minimize button: the window goes from the card (which gives the
+// focus to the topmost one left) to a button in the menu bar.
+static void minimize(AppWindow *w)
+{
+    uint8_t b[4];
+    run(b, fc_destroy_window(b, sizeof b, w->id));
+    w->minimized = true;
+    paint_desktop(taskbar());
+}
+
+// A click on its button in the menu bar: the window comes back where it
+// was, under a new id (events for the old one may still be on their way),
+// raised and focused.
+static void restore(AppWindow *w)
+{
+    w->minimized = false;
+    w->id = host.next_id++;
+    create_window(w);
+    paint_desktop(taskbar());
+}
+
+// The minimized window whose menu bar button holds (x, y), or null.
+static AppWindow *task_at(int x, int y)
+{
+    int k = 0;
+    for (int i = 0; i < host.count; i++)
+        if (host.open[i].minimized && inside(task_box(k++), x, y))
+            return &host.open[i];
+    return nullptr;
+}
+
 // Alt+Tab, Ctrl+Tab: the next app window after the focused one, in the
 // order they were opened, raised and focused (set focus).
 static void focus_next(void)
@@ -465,7 +584,7 @@ static void focus_next(void)
             at = i;
     for (int k = 1; k <= host.count; k++) {
         const AppWindow *w = &host.open[(at + k + host.count) % host.count];
-        if (!w->popup) {
+        if (!w->popup && !w->minimized) {
             uint8_t b[4];
             run(b, fc_set_focus(b, sizeof b, w->id));
             return;
@@ -526,12 +645,50 @@ static void key(const FcEvent *ev)
 }
 
 // A press on a popup closes it; the card has raised the window pressed
-// (and focused it unless it's a popup) before this comes.
+// (and focused it unless it's a popup) before this comes. A left press on
+// the desktop's menu bar restores the minimized window there.
 static void button(const FcEvent *ev)
 {
+    if (!ev->pressed)
+        return;
+    if (ev->window == 0) {
+        AppWindow *w = ev->mouse_button.button == FC_BUTTON_LEFT
+                           ? task_at(ev->mouse_button.x, ev->mouse_button.y)
+                           : nullptr;
+        if (w != nullptr)
+            restore(w);
+        return;
+    }
     AppWindow *w = find_window(ev->window);
-    if (ev->pressed && w != nullptr && w->popup)
+    if (w != nullptr && w->popup)
         close_window(w);
+}
+
+// A title bar button: drawn pressed at the press; at the release drawn
+// as before, and acted on only if the pointer is still inside it.
+static void frame_button(const FcEvent *ev)
+{
+    AppWindow *w = app_window(ev->window);
+    int i = ev->frame_button.button;
+    if (w == nullptr || i >= BUTTONS)
+        return;
+    target_part(w->id, FC_PART_FRAME);
+    if (ev->pressed) {
+        host.pressed_window = w->id;
+        host.pressed_button = i;
+        paint_button(w, i);
+        return;
+    }
+    host.pressed_window = 0;
+    paint_button(w, i);
+    if (!ev->frame_button.inside)
+        return;
+    if (i == BUTTON_CLOSE)
+        close_window(w);
+    else if (i == BUTTON_MAXIMIZE)
+        toggle_maximize(w);
+    else
+        minimize(w);
 }
 
 // ---- Events ----------------------------------------------------------------------
@@ -543,9 +700,14 @@ static void start_gui(const FcInfo *info)
 {
     bool wide = info->resolutions_single & FC_RES_848X480;
     host.width = wide ? 848 : 640;
-    uint8_t b[2];
+    uint8_t b[64];
     run(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI,
                           wide ? FC_RESOLUTION_848X480 : FC_RESOLUTION_640X480));
+    // Zone set 0, which new windows use: the title bar buttons.
+    FcZone zones[BUTTONS];
+    for (int i = 0; i < BUTTONS; i++)
+        zones[i] = button_zone(i);
+    run(b, fc_define_zone_set(b, sizeof b, 0, zones, BUTTONS));
 }
 
 static void handle(const FcEvent *ev)
@@ -560,6 +722,10 @@ static void handle(const FcEvent *ev)
     }
     if (ev->type == FC_EV_MOUSE_BUTTON) {
         button(ev);
+        return;
+    }
+    if (ev->type == FC_EV_FRAME_BUTTON) {
+        frame_button(ev);
         return;
     }
     if (ev->type == FC_EV_FOCUS_CHANGED) {

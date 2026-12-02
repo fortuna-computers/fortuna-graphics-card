@@ -256,6 +256,54 @@ int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part);
 // Dropped (logged by the card) for the root, a popup or an unknown window.
 int fc_set_insets(uint8_t *buf, size_t max, uint16_t window, FcInsets insets);
 
+// A frame zone (GUI mode): a rectangle on a window's frame, in frame
+// coordinates (the window's outer corner), and what a left press there does.
+// Each coordinate is anchored on its own, so zones follow the window's size:
+// x1, y1 >= 0 count from the left/top, < 0 from the right/bottom; x2, y2
+// (exclusive) > 0 count from the left/top, <= 0 from the right/bottom
+// (0 = the edge). With a 20 px title bar and a 4 px border: title bar
+// (4, 4)-(-44, 24), close button (-24, 4)-(-4, 24), bottom-right corner
+// (-8, -8)-(0, 0).
+typedef struct {
+    int16_t x1, y1, x2, y2;
+    uint8_t action;       // FC_ZONE_*
+} FcZone;
+
+enum {
+    FC_ZONE_MOVE = 1,     // the card drags the window (task 17.9)
+    FC_ZONE_RESIZE_TOP = 2,   // the card resizes it (task 17.10): an edge...
+    FC_ZONE_RESIZE_BOTTOM = 3,
+    FC_ZONE_RESIZE_LEFT = 4,
+    FC_ZONE_RESIZE_RIGHT = 5,
+    FC_ZONE_RESIZE_TOP_LEFT = 6,   // ...or a corner
+    FC_ZONE_RESIZE_TOP_RIGHT = 7,
+    FC_ZONE_RESIZE_BOTTOM_LEFT = 8,
+    FC_ZONE_RESIZE_BOTTOM_RIGHT = 9,
+    FC_ZONE_SETS = 8,          // zone sets 0-7
+    FC_ZONE_MAX = 16,          // zones per set
+    FC_ZONE_SET_NONE = 255,    // fc_window_zone_set: no zones
+};
+
+// Button N (0-127): a FC_EV_FRAME_BUTTON event at the press and at the release.
+#define FC_ZONE_BUTTON(n) ((uint8_t)(0x80 + (n)))
+
+// Define zone set (0x97), GUI mode: set (0-7) gets these zones (up to 16,
+// 0 = none), replacing the ones it had; every window using it follows at
+// once. A left press in a window's frame is checked against its set's zones
+// in order, the first match winning; zones that resolve to nothing on a
+// small window are skipped. Presses in the client area, presses that hit no
+// zone, and right or middle presses go out as mouse-button events. Until
+// tasks 17.9 and 17.10, move and resize zones do too. Entering GUI mode
+// empties every set. Dropped (logged by the card) for a set past 7, more
+// than 16 zones, or a reserved action.
+int fc_define_zone_set(uint8_t *buf, size_t max, uint8_t set, const FcZone *zones,
+                       uint8_t count);
+
+// Window zone set (0x98), GUI mode: the zone set (0-7, or FC_ZONE_SET_NONE)
+// the window's frame uses. New normal windows use set 0. Dropped (logged by
+// the card) for the root, a popup, an unknown window or set.
+int fc_window_zone_set(uint8_t *buf, size_t max, uint16_t id, uint8_t set);
+
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
 // is connected; a hidden pointer stays hidden across mouse hot-plug and mode
 // switches. The card moves it by itself, from the mouse; the image is fixed.
@@ -282,6 +330,7 @@ typedef enum {
     FC_EV_ECHO = 4,
     FC_EV_EXPOSE = 5,      // GUI mode only
     FC_EV_CONFIGURED = 6,  // GUI mode only
+    FC_EV_FRAME_BUTTON = 8,    // GUI mode only
     FC_EV_FOCUS_CHANGED = 9,   // GUI mode only
     // Not from the card: a first byte of a type this library can't parse
     // (yet). One byte was consumed; the stream is probably out of sync.
@@ -344,6 +393,16 @@ typedef struct {
     uint16_t w, h;         // outer size, frame included
 } FcConfigured;
 
+// A left press on a button zone (GUI mode), and its release (FcEvent.pressed).
+// Mouse events don't come for that press and release; motion events and
+// other buttons pressed meanwhile come as usual, to the frame. A window
+// manager draws the pressed look on the press and acts only on a release
+// inside the zone, so sliding off cancels.
+typedef struct {
+    uint8_t button;        // N of FC_ZONE_BUTTON(N)
+    bool inside;           // the release: the pointer still in the zone (true at the press)
+} FcFrameButton;
+
 // The focus moved (GUI mode) to FcEvent.window: a mouse press, set focus,
 // or the focused window destroyed. Before the Exposes the change causes.
 typedef struct {
@@ -374,10 +433,12 @@ typedef struct {
     FcEventType type;
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
-    uint16_t window;       // keyboard, mouse, Expose and configured events: their window (0
+    uint16_t window;       // keyboard, mouse, Expose, configured and frame-button events:
+                           // their window (0
                            // outside GUI mode: the screen); focus changed: the new
                            // focus; 0 for the others
-    FcPart part;           // mouse and Expose events: the part of the window;
+    FcPart part;           // mouse and Expose events: the part of the window (frame
+                           // buttons: frame);
                            // client for the others
     union {
         FcKey key;         // FC_EV_KEYBOARD
@@ -387,6 +448,7 @@ typedef struct {
         uint8_t echo;      // FC_EV_ECHO
         FcExpose expose;   // FC_EV_EXPOSE
         FcConfigured configured;   // FC_EV_CONFIGURED
+        FcFrameButton frame_button;   // FC_EV_FRAME_BUTTON
         FcFocusChanged focus_changed;   // FC_EV_FOCUS_CHANGED
         uint8_t error_byte;   // FC_EV_ERROR
     };

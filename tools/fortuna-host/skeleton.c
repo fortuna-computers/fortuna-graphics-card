@@ -78,6 +78,12 @@ static void print_input_event(const FcEvent *ev)
         printf("  configured window %u: %d,%d %ux%u (chosen by the card)\n", ev->window, c->x,
                c->y, c->w, c->h);
         return;
+    } else if (ev->type == FC_EV_FRAME_BUTTON) {
+        printf("  frame button %u %s in window %u", ev->frame_button.button,
+               !ev->pressed                 ? (ev->frame_button.inside ? "released inside"
+                                                                       : "released outside")
+                                            : "pressed",
+               ev->window);
     } else if (ev->type == FC_EV_FOCUS_CHANGED) {
         printf("  focus changed: window %u (was %u)\n", ev->window, ev->focus_changed.previous);
         return;
@@ -780,11 +786,14 @@ static bool step_buffered_animation(const Link *link, int seconds)
 // Input in GUI mode (task 17.7), live, on the windows the GUI steps left:
 // a click raises and focuses a window (popups are only raised), keys go to
 // the focused window, and every event is printed with its window and part
-// (window 2 also gets motion events, 0x96). Ends on Esc or after `seconds`.
+// (window 2 also gets motion events, 0x96). A click on a close box (frame
+// button 0, task 17.8) released inside it closes that window, as a window
+// manager would. Ends on Esc or after `seconds`.
 static bool step_gui_input(const Link *link, int seconds)
 {
     printf("\n== GUI input: for %d s or until Esc; click the windows (raised and focused), "
-           "type, hold a button and drag out of a window (the grab)\n", seconds);
+           "type, hold a button and drag out of a window (the grab), click a close box "
+           "(press, slide off and release to cancel)\n", seconds);
     uint8_t cmd[8];
     int len = fc_motion_events(cmd, sizeof cmd, 2, true);
     print_bytes("send:", cmd, (size_t)len);
@@ -797,12 +806,25 @@ static bool step_gui_input(const Link *link, int seconds)
     while (now_seconds() < end && !quit) {
         if (!link->transfer(idle, rx, sizeof idle))
             return false;
+        // Closes are sent after the chunk is parsed: the bytes received
+        // with them come after these.
+        uint8_t close[sizeof rx];
+        size_t closes = 0;
         FcEvent ev;
         for (size_t i = 0; i < sizeof rx; i++)
             if (fc_parser_feed(&stream, rx[i], &ev)) {
                 print_input_event(&ev);
                 quit |= ev.type == FC_EV_KEYBOARD && ev.pressed && ev.key.hid == 0x29;   // Esc
+                if (ev.type == FC_EV_FRAME_BUTTON && !ev.pressed && ev.frame_button.inside
+                    && ev.frame_button.button == 0)
+                    closes += (size_t)fc_destroy_window(close + closes, sizeof close - closes,
+                                                        ev.window);
             }
+        if (closes > 0) {
+            print_bytes("send:", close, closes);
+            if (!send_commands(link, close, closes))
+                return false;
+        }
         pause_seconds(0.01);
     }
     return true;

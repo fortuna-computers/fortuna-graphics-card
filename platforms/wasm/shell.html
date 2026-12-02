@@ -199,6 +199,13 @@
     { name: "Mouse-motion events", opcode: 0x96, fn: "fc_motion_events",
       params: [{ name: "window", type: "u16", default: 0 }, { name: "on", type: "bool", default: 1 }],
       doc: "Turns mouse-motion events on or off for a window (off at start; flag 2 at create turns them on). They go to the window and part under the pointer, or to the window pressed while a button is held. In graphics mode the screen is window 0, the only one; others are dropped. Button and wheel events are always sent. Move the mouse over the screen to see them." },
+    { name: "Define zone set", opcode: 0x97, fn: "fc_define_zone_set",
+      params: [{ name: "set", type: "u8", default: 0 },
+               { name: "zones", type: "zones", default: "-20,3,-3,19,128 -40,3,-22,19,129 3,3,-42,19,1" }],
+      doc: "GUI mode: zone set 0-7 gets these zones (up to 16; none = an empty set), replacing what it had; every window using it follows at once. A zone is a rectangle on a window's frame, in frame coordinates, each coordinate anchored on its own: x1, y1 from the left/top when >= 0, from the right/bottom when < 0; x2, y2 (exclusive) from the left/top when > 0, from the right/bottom when <= 0 (0 = the edge), so zones follow the window's size. Action: 1 move, 2-9 resize (top, bottom, left, right, top-left, top-right, bottom-left, bottom-right), 128 + N button N. A left press in the frame is checked against the window's zones in order (first match wins; zones empty on a small window are skipped): on a button, the card sends Frame button N at the press and at the release, saying whether the pointer is still inside. Other presses, and (until they work) move and resize zones, are mouse events. New normal windows use set 0; entering GUI mode empties every set. Dropped (logged) for a set past 7, more than 16 zones, a reserved action, or outside GUI mode. The defaults: buttons 0 and 1 at the right of a 20 px title bar, the rest of it a move zone." },
+    { name: "Window zone set", opcode: 0x98, fn: "fc_window_zone_set",
+      params: [{ name: "id", type: "u16", default: 1 }, { name: "set", type: "u8", default: 0 }],
+      doc: "GUI mode: the zone set (0-7, 255 = none) the window's frame uses. Dropped (logged) for the root, a popup, an unknown window or set, or outside GUI mode." },
     { name: "Demo", opcode: 0xF0, fn: "fc_demo", params: [],
       doc: "Starts the card's built-in demo and API reference: it takes over the card until reset (the Reset button), ignores every command sent after it and answers nothing. Use the keyboard (click the screen first) or the mouse. The page sends it when it loads." },
     { name: "Mouse pointer", opcode: 0xF2, fn: "fc_pointer",
@@ -213,9 +220,11 @@
 
   const RANGES = { u8: [0, 255], u16: [0, 65535], i16: [-32768, 32767], bool: [0, 1] };
   // List types: fields per entry and the C struct written for each.
+  // Each entry: i16 fields first (count i16), then u8 fields.
   const LISTS = {
-    points: { fields: ["x", "y"], size: 4 },             // FcPoint
-    pixels: { fields: ["x", "y", "color"], size: 6 },    // FcPixel
+    points: { fields: ["x", "y"], i16: 2, size: 4, max: 65535 },             // FcPoint
+    pixels: { fields: ["x", "y", "color"], i16: 2, size: 6, max: 65535 },    // FcPixel
+    zones: { fields: ["x1", "y1", "x2", "y2", "action"], i16: 4, size: 10, max: 255 },   // FcZone
   };
   const BUILD_MAX = 1024;   // room for a command, plus the size of any file or hex bytes
   const SHOW_MAX = 256;     // bytes shown in the byte view
@@ -301,29 +310,32 @@
     const values = [];
     for (const entry of entries) {
       const nums = entry.split(",").map(Number);
-      const [lo, hi] = RANGES.i16;   // x and y
+      const [lo, hi] = RANGES.i16;
       if (nums.length !== list.fields.length || !nums.every(Number.isInteger)
-          || nums.slice(0, 2).some((n) => n < lo || n > hi)
-          || (p.type === "pixels" && (nums[2] < 0 || nums[2] > 255)))
+          || nums.slice(0, list.i16).some((n) => n < lo || n > hi)
+          || nums.slice(list.i16).some((n) => n < 0 || n > 255))
         return { error: p.name + ": '" + entry + "' is not " + list.fields.join(",") };
       values.push(nums);
     }
-    if (values.length > 65535)
-      return { error: p.name + ": at most 65535 entries" };
+    if (values.length > list.max)
+      return { error: p.name + ": at most " + list.max + " entries" };
     return { value: values };
   }
 
-  // Writes a list into the wasm heap as FcPoint/FcPixel structs (layout
+  // Writes a list into the wasm heap as FcPoint/FcPixel/FcZone structs (layout
   // checked in page_glue.c); returns the pointer, to be freed by the caller.
   function writeList(type, values) {
     const size = LISTS[type].size;
     const ptr = Module._malloc(Math.max(1, values.length * size));
     const view = new DataView(Module.HEAPU8.buffer);
+    const i16 = LISTS[type].i16;
     values.forEach((v, i) => {
-      view.setInt16(ptr + i * size, v[0], true);
-      view.setInt16(ptr + i * size + 2, v[1], true);
-      if (type === "pixels")
-        view.setUint8(ptr + i * size + 4, v[2]);
+      v.forEach((n, f) => {
+        if (f < i16)
+          view.setInt16(ptr + i * size + 2 * f, n, true);
+        else
+          view.setUint8(ptr + i * size + 2 * i16 + (f - i16), n);
+      });
     });
     return ptr;
   }

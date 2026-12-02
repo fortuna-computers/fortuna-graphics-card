@@ -13,6 +13,7 @@ enum {
     MOUSE_MOTION_SIZE = 14,
     EXPOSE_SIZE = 14,
     CONFIGURED_SIZE = 12,
+    FRAME_BUTTON_SIZE = 6,
     FOCUS_CHANGED_SIZE = 6,
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
@@ -336,6 +337,35 @@ int fc_set_insets(uint8_t *buf, size_t max, uint16_t window, FcInsets insets)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_define_zone_set(uint8_t *buf, size_t max, uint8_t set, const FcZone *zones,
+                       uint8_t count)
+{
+    enum { ZONE_BYTES = 9 };
+    size_t n = 3 + (size_t)count * ZONE_BYTES;
+    if (buf == nullptr || max < n || (zones == nullptr && count > 0))
+        return -1;
+    buf[0] = 0x97;
+    buf[1] = set;
+    buf[2] = count;
+    uint8_t *p = &buf[3];
+    for (uint8_t i = 0; i < count; i++) {
+        p = put_i16(p, zones[i].x1);
+        p = put_i16(p, zones[i].y1);
+        p = put_i16(p, zones[i].x2);
+        p = put_i16(p, zones[i].y2);
+        *p++ = zones[i].action;
+    }
+    return (int)n;
+}
+
+int fc_window_zone_set(uint8_t *buf, size_t max, uint16_t id, uint8_t set)
+{
+    uint8_t cmd[4] = { 0x98 };
+    put_u16(&cmd[1], id);
+    cmd[3] = set;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_pointer(uint8_t *buf, size_t max, bool show)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
@@ -396,6 +426,7 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_ECHO: return ECHO_SIZE;
     case FC_EV_EXPOSE: return EXPOSE_SIZE;
     case FC_EV_CONFIGURED: return CONFIGURED_SIZE;
+    case FC_EV_FRAME_BUTTON: return FRAME_BUTTON_SIZE;
     case FC_EV_FOCUS_CHANGED: return FOCUS_CHANGED_SIZE;
     default:         return 0;
     }
@@ -482,6 +513,11 @@ static void decode(const uint8_t *e, FcEvent *out)
             .w = get_u16(&e[8]),
             .h = get_u16(&e[10]),
         };
+        break;
+    case FC_EV_FRAME_BUTTON:
+        out->window = get_u16(&e[2]);
+        out->part = FC_PART_FRAME;
+        out->frame_button = (FcFrameButton){ .button = e[4], .inside = e[5] != 0 };
         break;
     case FC_EV_FOCUS_CHANGED:
         out->window = get_u16(&e[2]);

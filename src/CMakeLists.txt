@@ -101,7 +101,7 @@ fortuna_warnings(fortuna_comm)
 
 
 # GUI module: GUI mode's window table (doc/modules/gui.md).
-add_library(fortuna_gui STATIC gui/windows.c gui/region.c)
+add_library(fortuna_gui STATIC gui/windows.c gui/region.c gui/zones.c)
 target_include_directories(fortuna_gui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_gui PUBLIC fortuna_framebuffer)
 target_compile_definitions(fortuna_gui PUBLIC FORTUNA_GUI_MAX_WINDOWS=${FORTUNA_GUI_MAX_WINDOWS})

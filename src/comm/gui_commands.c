@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "events.h"
 #include "gui/windows.h"
+#include "gui/zones.h"
 #include "input_events.h"
 
 #include <stdio.h>
@@ -227,4 +228,66 @@ void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
     } else {
         input_events_set_motion(on);
     }
+}
+
+// 0x97: set, count, then each zone: x1, y1, x2, y2, action. The zones are
+// collected as they arrive (a stream, so a count past the maximum is still
+// read whole) and the set is replaced at the end, when all are known good.
+enum { ZONE_BYTES = 9 };
+
+static struct {
+    uint8_t set;
+    uint8_t count;
+    uint8_t bytes[FORTUNA_GUI_MAX_ZONES * ZONE_BYTES];
+    size_t received;
+} zone_set;
+
+void cmd_define_zone_set(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    zone_set.set = params[0];
+    zone_set.count = params[1];
+    zone_set.received = 0;
+}
+
+uint32_t cmd_define_zone_set_len(const uint8_t *params)
+{
+    return (uint32_t)params[1] * ZONE_BYTES;
+}
+
+void cmd_define_zone_set_data(Framebuffer *fb, const uint8_t *data, size_t n)
+{
+    (void)fb;
+    for (size_t i = 0; i < n; i++, zone_set.received++)
+        if (zone_set.received < sizeof zone_set.bytes)
+            zone_set.bytes[zone_set.received] = data[i];
+}
+
+void cmd_define_zone_set_end(Framebuffer *fb)
+{
+    (void)fb;
+    if (!gui_active()) {
+        fprintf(stderr, "comm: define zone set %u dropped: not in GUI mode\n", zone_set.set);
+        return;
+    }
+    GuiZone zones[FORTUNA_GUI_MAX_ZONES];
+    int count = zone_set.count;
+    for (int i = 0; i < count && i < FORTUNA_GUI_MAX_ZONES; i++) {
+        const uint8_t *z = &zone_set.bytes[i * ZONE_BYTES];
+        zones[i] = (GuiZone){ get_i16(&z[0]), get_i16(&z[2]), get_i16(&z[4]), get_i16(&z[6]),
+                              z[8] };
+    }
+    gui_zones_define(zone_set.set, zones, count);   // checks count, set and actions
+}
+
+// 0x98: id, set (255: none).
+void cmd_window_zone_set(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: window zone set (window %u) dropped: not in GUI mode\n", window);
+        return;
+    }
+    gui_set_zone_set(window, params[2]);
 }

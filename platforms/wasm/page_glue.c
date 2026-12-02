@@ -15,6 +15,7 @@
 // (writeList in shell.html), so it relies on this layout.
 static_assert(sizeof(FcPoint) == 4 && offsetof(FcPoint, y) == 2);
 static_assert(sizeof(FcPixel) == 6 && offsetof(FcPixel, y) == 2 && offsetof(FcPixel, color) == 4);
+static_assert(sizeof(FcZone) == 10 && offsetof(FcZone, y2) == 6 && offsetof(FcZone, action) == 8);
 
 // Advanced image (0x2A) for the page: FcImageOptions as plain arguments,
 // so the page needn't write the struct into the heap.
@@ -170,6 +171,14 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
                ev->window, c->x, c->y, c->w, c->h);
         break;
     }
+    case FC_EV_FRAME_BUTTON:
+        append(out, max, len, "frame button %u %s in window %u", ev->frame_button.button,
+               !ev->pressed ? (ev->frame_button.inside ? "released inside" : "released outside")
+                            : "pressed",
+               ev->window);
+        append_modifiers(out, max, len, ev->modifiers);
+        append(out, max, len, "\n");
+        break;
     case FC_EV_FOCUS_CHANGED:
         append(out, max, len, "focus changed: window %u (was %u)\n", ev->window,
                ev->focus_changed.previous);

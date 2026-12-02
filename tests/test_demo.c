@@ -444,6 +444,65 @@ static void test_gui(void)
     CHECK(!gui_active());
 }
 
+// Moves the pointer to (x, y) with these buttons held, and lets the demo run.
+static void mouse_to(int x, int y, uint8_t buttons)
+{
+    input_mouse_report((int16_t)(x - fb.pointer.x), (int16_t)(y - fb.pointer.y), 0, buttons);
+    run_frames(3);
+}
+
+// Task 17.8: the title bar buttons are frame zones (zone set 0); the WM
+// draws one pressed at the press and acts on a release inside it. Window 1
+// sits at 24,24, 260x160: minimize at 233..246, maximize at 249..262, close
+// at 265..278, all at y 29..40 on screen.
+static void test_gui_buttons(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    key(KEY_N);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);       // the title bar, focused
+    CHECK(fb_get_pixel(&fb, 266, 32) == 15);     // the close button's face
+    CHECK(shown_matches("demo_gui_buttons"));
+
+    // Pressed: drawn black; slid off and released: nothing happens.
+    mouse_to(266, 32, 1);
+    CHECK(fb_get_pixel(&fb, 266, 32) == 0);
+    mouse_to(150, 120, 1);
+    mouse_to(150, 120, 0);
+    CHECK(fb_get_pixel(&fb, 266, 32) == 15 && fb_get_pixel(&fb, 30, 30) == 1);
+
+    // Maximize, and back (its button is then at 605..618 on screen).
+    click_at(255, 35);
+    run_frames(2);
+    CHECK(fb_get_pixel(&fb, 0, 20) == 0 && fb_get_pixel(&fb, 1, 21) == 15);
+    CHECK(fb_get_pixel(&fb, 622, 26) == 15 && fb_get_pixel(&fb, 580, 30) == 1);
+    click_at(610, 30);
+    run_frames(2);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1 && fb_get_pixel(&fb, 300, 30) != 1);
+
+    // Minimize: the window goes, a button in the menu bar brings it back.
+    click_at(240, 35);
+    run_frames(2);
+    CHECK(fb_get_pixel(&fb, 30, 30) != 1 && fb_get_pixel(&fb, 30, 30) != 15);   // the desktop
+    CHECK(fb_get_pixel(&fb, 72, 2) == 0);        // the menu bar button's border
+    CHECK(shown_matches("demo_gui_minimized"));
+    click_at(90, 10);
+    run_frames(2);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);       // back, focused
+    CHECK(fb_get_pixel(&fb, 72, 2) == 15);       // its menu bar button gone
+
+    // Close.
+    click_at(270, 35);
+    run_frames(2);
+    CHECK(fb_get_pixel(&fb, 30, 30) != 1 && fb_get_pixel(&fb, 30, 30) != 15);
+    key(KEY_ESCAPE);
+    CHECK(on_menu());
+}
+
 // On a 16:9 monitor the GUI page's WM asks the card (info query) and runs
 // GUI mode at 848x480, without pillar bars; the desktop spans the width.
 static void test_gui_wide(void)
@@ -478,6 +537,7 @@ int main(void)
     test_edid_no_answer();
     test_tab_aspect();
     test_gui();
+    test_gui_buttons();
     test_gui_wide();
     demo_stop();
     return check_exit_code();

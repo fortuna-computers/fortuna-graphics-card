@@ -46,6 +46,10 @@ Constraints that shape the design: RAM is scarce (a 640x480 4 bpp framebuffer is
 - Zones live in **zone sets**: `FORTUNA_GUI_ZONE_SETS` sets (8) of up to `FORTUNA_GUI_MAX_ZONES` zones (16). The WM defines a set once per window style (normal, dialog, tool window) and points each window at one. New normal windows use set 0; popups and the root have none. Redefining a set applies at once to every window using it.
 - A zone is given by two corners in frame coordinates, each coordinate anchored on its own: start (x1, y1) ≥ 0 counts from the left/top and < 0 from the right/bottom; end (x2, y2), exclusive, > 0 counts from the left/top and ≤ 0 from the right/bottom (0 = the edge). So zones stay correct when a window resizes, and can stretch (a title bar up to the buttons). Example on a window with a 20 px title bar and a 4 px border: title bar = (4, 4)–(-44, 24), close button = (-24, 4)–(-4, 24), bottom-right corner = (-8, -8)–(0, 0).
 - Zones are checked in list order and the first match wins. A zone that resolves to empty on a tiny window is ignored. Zones apply only to left-button presses in the frame; the client area always wins.
+- Zone sets are emptied on entering GUI mode; window zone set (0x98) is dropped for the root and popups (Andre, task 17.8).
+- A frame button's release is checked against the zone as it was at the press, on the window's frame as it is at the release (a resize moves an anchored zone; a window that lost its frame is "outside"; a destroyed window's release is dropped). While the left button holds it, the implicit grab works as usual: motion and other buttons go to the frame as mouse events (Andre, task 17.8).
+- Until tasks 17.9 and 17.10, a left press on a move or resize zone goes out as an ordinary mouse-button event in frame coordinates (Andre, task 17.8).
+- Code: `src/gui/zones.{h,c}` (sets, anchored resolution, first match), `gui_set_zone_set` and `gui_frame_zone` in the window table, frame-button routing in `src/comm/input_events.c`, 0x97/0x98 in `src/comm/gui_commands.c`. Done in task 17.8.
 
 ## Input and focus
 

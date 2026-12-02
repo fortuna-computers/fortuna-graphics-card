@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "events.h"
 #include "gui/windows.h"
+#include "gui/zones.h"
 #include "input/input_core.h"
 
 #include <stdint.h>
@@ -63,8 +64,8 @@ typedef struct {
 } Target;
 
 // GUI mode: the window and part a held mouse button was pressed on (the
-// implicit grab) and each held key's window, so releases go where their
-// presses went.
+// implicit grab), the frame button the left button holds, and each held
+// key's window, so releases go where their presses went.
 enum { HELD_KEYS = 16 };   // 6 keys of a boot keyboard plus 8 modifiers, with room
 
 static struct {
@@ -72,6 +73,8 @@ static struct {
     bool grab_lost;        // the grab's window went away: its events are dropped
     uint16_t grab_window;
     GuiPart grab_part;
+    bool on_zone_button;   // the left press hit a button zone: its release says "inside"
+    GuiZone zone_button;   // as it was at the press (the set may change meanwhile)
     struct {
         uint8_t hid;
         uint16_t window;
@@ -164,6 +167,9 @@ static bool button_target(const InputEvent *ev, Target *t)
         gui_in.grab_lost = false;
         gui_in.grab_window = t->window;
         gui_in.grab_part = t->part;
+        gui_in.on_zone_button = ev->button == INPUT_BUTTON_LEFT && t->part == GUI_PART_FRAME
+                                && gui_frame_zone(t->window, t->x, t->y, &gui_in.zone_button)
+                                && gui_in.zone_button.action >= GUI_ZONE_BUTTON;
     }
     if (!gui_in.grabbed) {   // a release whose press came before GUI mode
         *t = hit_target(ev);
@@ -204,11 +210,42 @@ static void send_key(const InputEvent *ev)
     event_push(e, len);
 }
 
+// Frame button (type 8): window, button N, inside (1 at the press; at the
+// release, whether the pointer is still in the zone, on the window's
+// frame as it is now).
+static void send_frame_button(const InputEvent *ev, const Target *t)
+{
+    bool inside = true;
+    if (!ev->pressed) {
+        GuiRect frame = gui_part_area(t->window, GUI_PART_FRAME);
+        inside = gui_zone_contains(&gui_in.zone_button, frame.w, frame.h, t->x, t->y);
+    }
+    uint8_t e[EVENT_FRAME_BUTTON_SIZE];
+    e[0] = EVENT_FRAME_BUTTON;
+    e[1] = event_flags(ev->pressed, ev->modifiers);
+    put_u16(&e[2], t->window);
+    e[4] = (uint8_t)(gui_in.zone_button.action - GUI_ZONE_BUTTON);
+    e[5] = inside;
+    event_push(e, sizeof e);
+}
+
 static void send_button(const InputEvent *ev)
 {
     Target t = screen_target(ev);
-    if (gui_active() && !button_target(ev, &t))
-        return;
+    if (gui_active()) {
+        bool ok = button_target(ev, &t);
+        // A left press on a button zone, and its release, are frame-button
+        // events; other buttons meanwhile go to the grab as usual.
+        if (ev->button == INPUT_BUTTON_LEFT && gui_in.on_zone_button) {
+            if (!ev->pressed)
+                gui_in.on_zone_button = false;
+            if (ok)
+                send_frame_button(ev, &t);
+            return;
+        }
+        if (!ok)
+            return;
+    }
     uint8_t e[BUTTON_EVENT_SIZE];
     e[0] = EVENT_MOUSE_BUTTON;
     e[1] = event_flags(ev->pressed, ev->modifiers);

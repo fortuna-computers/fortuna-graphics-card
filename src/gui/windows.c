@@ -1,6 +1,7 @@
 #include "windows.h"
 
 #include "region.h"
+#include "zones.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@ typedef struct {
     uint8_t background;
     uint8_t flags;
     GuiInsets insets;
+    uint8_t zone_set;     // GUI_ZONE_SET_NONE: no zones
 } Window;
 
 static struct {
@@ -187,10 +189,12 @@ void gui_enter(Framebuffer *fb, const GuiReports *reports)
     gui.fb = fb;
     gui.report = *reports;
     gui.cascade = FORTUNA_GUI_CASCADE_STEP;
+    gui_zones_clear();
     gui.stack[0] = (Window){
         .id = GUI_ROOT,
         .rect = { 0, 0, (uint16_t)fb->width, (uint16_t)fb->height },
         .background = GUI_ROOT_BACKGROUND,
+        .zone_set = GUI_ZONE_SET_NONE,
     };
     gui.count = 1;
     gui.has_target = true;
@@ -280,7 +284,8 @@ bool gui_create(const GuiWindowSpec *spec)
     for (int i = gui.count; i > at; i--)
         gui.stack[i] = gui.stack[i - 1];
     GuiRect rect = place(spec->rect);
-    gui.stack[at] = (Window){ spec->id, rect, spec->background, spec->flags, spec->insets };
+    gui.stack[at] = (Window){ spec->id, rect, spec->background, spec->flags, spec->insets,
+                              spec->flags & GUI_FLAG_POPUP ? GUI_ZONE_SET_NONE : 0 };
     gui.count++;
     const GuiInsets *in = &spec->insets;
     bool chosen = memcmp(&rect, &spec->rect, sizeof rect) != 0;
@@ -562,4 +567,31 @@ bool gui_wants_motion(uint16_t id)
 {
     int at = find(id);
     return at >= 0 && (gui.stack[at].flags & GUI_FLAG_MOTION) != 0;
+}
+
+bool gui_set_zone_set(uint16_t id, uint8_t set)
+{
+    int at = find(id);
+    const char *why = at < 0                       ? "no such window"
+                      : at == 0                    ? "the root has no zones"
+                      : is_popup(&gui.stack[at])   ? "a popup has no zones"
+                      : set >= FORTUNA_GUI_ZONE_SETS && set != GUI_ZONE_SET_NONE
+                          ? "no such set"
+                          : nullptr;
+    if (why != nullptr) {
+        fprintf(stderr, "gui: zone set %u for window %u dropped: %s\n", set, id, why);
+        return false;
+    }
+    gui.stack[at].zone_set = set;
+    printf("gui: window %u uses zone set %u\n", id, set);
+    return true;
+}
+
+bool gui_frame_zone(uint16_t window, int x, int y, GuiZone *zone)
+{
+    int at = find(window);
+    if (at < 0 || !has_frame(&gui.stack[at]))
+        return false;
+    const Window *w = &gui.stack[at];
+    return gui_zones_find(w->zone_set, w->rect.w, w->rect.h, x, y, zone);
 }

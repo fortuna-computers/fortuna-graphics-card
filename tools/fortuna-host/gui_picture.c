@@ -45,6 +45,18 @@ static void outline(Out *o, int w, int h)
 // thin border.
 static const FcInsets FRAME = { .top = 18, .left = 3, .bottom = 3, .right = 3 };
 
+// The close box at the title bar's right (task 17.8): frame button 0 in
+// zone set 0, which new windows use. Its corners count from the right, so
+// it follows the window's width.
+enum { CLOSE_W = 14, CLOSE_H = 13, CLOSE_RIGHT = 3, CLOSE_TOP = 3 };
+
+static void define_zones(Out *o)
+{
+    const FcZone close = { -(CLOSE_RIGHT + CLOSE_W), CLOSE_TOP, -CLOSE_RIGHT,
+                           CLOSE_TOP + CLOSE_H, FC_ZONE_BUTTON(0) };
+    add(o, fc_define_zone_set(AT(o), 0, &close, 1));
+}
+
 // Decorations in a window's frame (frame coordinates: the outer corner).
 // The bar runs over the whole window: the card keeps it out of the client.
 static void paint_frame(Out *o, uint16_t window, int w, int h, const char *title)
@@ -53,6 +65,13 @@ static void paint_frame(Out *o, uint16_t window, int w, int h, const char *title
     add(o, fc_rect(AT(o), 0, 0, (uint16_t)w, (uint16_t)h, 3, true));
     outline(o, w, h);
     text(o, 6, 2, 15, title);
+    int x = w - CLOSE_RIGHT - CLOSE_W;
+    add(o, fc_rect(AT(o), (int16_t)x, CLOSE_TOP, CLOSE_W, CLOSE_H, 15, true));
+    add(o, fc_rect(AT(o), (int16_t)x, CLOSE_TOP, CLOSE_W, CLOSE_H, 0, false));
+    add(o, fc_line(AT(o), (int16_t)(x + 3), CLOSE_TOP + 3, (int16_t)(x + CLOSE_W - 4),
+                   CLOSE_TOP + CLOSE_H - 4, 0));
+    add(o, fc_line(AT(o), (int16_t)(x + 3), CLOSE_TOP + CLOSE_H - 4, (int16_t)(x + CLOSE_W - 4),
+                   CLOSE_TOP + 3, 0));
 }
 
 static void paint_root(Out *o)
@@ -104,6 +123,7 @@ static void create(Out *o, uint16_t id, int x, int y, int w, int h, uint8_t back
 int gui_picture_build(uint8_t *buf, size_t max)
 {
     Out o = { buf, max, 0, false };
+    define_zones(&o);
     paint_root(&o);
 
     create(&o, WINDOW_1, 40, 40, 300, 200, 7, 0, FRAME);
