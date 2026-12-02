@@ -39,6 +39,14 @@ int page_create_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t
     return fc_create_window(buf, max, &window);
 }
 
+// Set insets (0x95) for the page: FcInsets as plain arguments.
+EMSCRIPTEN_KEEPALIVE
+int page_set_insets(uint8_t *buf, size_t max, uint16_t window, uint16_t top, uint16_t left,
+                    uint16_t bottom, uint16_t right)
+{
+    return fc_set_insets(buf, max, window, (FcInsets){ top, left, bottom, right });
+}
+
 static FcParser parser;
 
 // Appends formatted text to out (capacity max, current length *len);

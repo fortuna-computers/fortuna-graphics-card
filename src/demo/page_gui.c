@@ -7,8 +7,11 @@
 // root is exposed (the card filled it with black first) and keeps a clock
 // in the menu bar (task 17.2). N opens an app window, P a popup, X closes
 // the newest; each window is repainted on its Exposes, and the card clips
-// the painting to what shows (task 17.3). Until the card places windows
-// (17.5) the WM staggers them itself.
+// the painting to what shows (task 17.3). App windows have a frame (insets):
+// the WM paints the title bar and border into it, the app its client area;
+// B takes the newest app window's frame off or puts it back with set insets
+// (task 17.4). Until the card places windows (17.5) the WM staggers them
+// itself.
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -26,11 +29,12 @@ enum {
     CLOCK_RIGHT = WIDTH - 10,
     CLOCK_WIDTH = 12 * 7,                     // "Up 99:59:59" and a space, 7 px each
     PANEL_X = 120,
-    PANEL_Y = 240,
+    PANEL_Y = 232,
     PANEL_W = 400,
-    PANEL_H = 176,
+    PANEL_H = 192,
     MAX_OPEN = 8,                             // windows open at once
-    TITLE_H = 18,
+    TITLE_H = 20,                             // frame insets: title bar, border
+    BORDER = 3,
     APP_W = 260, APP_H = 160,
     POPUP_W = 180, POPUP_H = 70,
     STAGGER = 6,                              // positions before starting over
@@ -43,7 +47,9 @@ typedef struct {
     int16_t x, y;
     uint16_t w, h;
     uint8_t color;
+    bool framed;         // app windows: insets on (B toggles)
     unsigned exposes;    // Expose events for it
+    uint8_t parts;       // parts exposed in the current batch (1 << FcPart)
 } AppWindow;
 
 static struct {
@@ -68,10 +74,15 @@ static void run(const uint8_t *bytes, int n)
     comm_local_send(bytes, (size_t)n);
 }
 
-static void target(uint16_t window)
+static void target_part(uint16_t window, FcPart part)
 {
     uint8_t b[4];
-    run(b, fc_set_target(b, sizeof b, window, FC_PART_CLIENT));
+    run(b, fc_set_target(b, sizeof b, window, part));
+}
+
+static void target(uint16_t window)
+{
+    target_part(window, FC_PART_CLIENT);
 }
 
 static void rect(int x, int y, int w, int h, uint8_t color, bool filled)
@@ -126,8 +137,9 @@ static void paint_panel(void)
         "only through the protocol, like a host on",
         "SPI: commands in, events out.",
         "",
-        "N: new window   P: popup   X: close the newest",
-        "Each window is repainted when it shows again.",
+        "N: new window  P: popup  X: close the newest",
+        "B: newest window's frame off / on",
+        "The WM paints frames, apps their client areas.",
     };
     int x = PANEL_X + 16, y = PANEL_Y + 12;
     text(x, y, C_NAVY, FC_TRANSPARENT, "GUI mode");
@@ -156,32 +168,64 @@ static void paint_desktop(void)
 
 // ---- Windows -------------------------------------------------------------------
 
-// An app window: a title strip and some shapes in its color, which run past
-// its edges (the card clips them). Popups: a yellow note.
-static void paint_window(const AppWindow *w)
+static FcInsets insets_of(const AppWindow *w)
+{
+    if (!w->framed)
+        return (FcInsets){};
+    return (FcInsets){ .top = TITLE_H, .left = BORDER, .bottom = BORDER, .right = BORDER };
+}
+
+static void hline(int x, int y, int w, uint8_t color) { rect(x, y, w, 1, color, true); }
+static void vline(int x, int y, int h, uint8_t color) { rect(x, y, 1, h, color, true); }
+
+// The WM's decorations, in frame coordinates (the outer corner): a bevelled
+// border and a navy title bar. Filling the whole window is fine: the card
+// keeps frame drawing out of the client area.
+static void paint_frame(const AppWindow *w)
+{
+    target_part(w->id, FC_PART_FRAME);
+    rect(0, 0, w->w, w->h, C_BLUE, true);
+    rect(0, 0, w->w, w->h, C_BLACK, false);
+    hline(1, 1, w->w - 2, C_WHITE);
+    vline(1, 1, w->h - 2, C_WHITE);
+    hline(1, w->h - 2, w->w - 2, C_NAVY);
+    vline(w->w - 2, 1, w->h - 2, C_NAVY);
+    rect(BORDER, BORDER, w->w - 2 * BORDER, TITLE_H - BORDER - 1, C_NAVY, true);
+    char title[40];
+    snprintf(title, sizeof title, "Window %u", w->number);
+    text(BORDER + 5, BORDER, C_WHITE, FC_TRANSPARENT, title);
+}
+
+// An app's client area: some shapes in its color, which run past its edges
+// (the card clips them). Popups: a yellow note.
+static void paint_client(const AppWindow *w)
 {
     target(w->id);
-    char title[40];
+    FcInsets in = insets_of(w);
+    int cw = w->w - in.left - in.right, ch = w->h - in.top - in.bottom;
+    char line[40];
     if (w->popup) {
-        rect(0, 0, w->w, w->h, C_BLACK, false);
-        snprintf(title, sizeof title, "Popup %u", w->number);
-        text(8, 8, C_BLACK, FC_TRANSPARENT, title);
+        rect(0, 0, cw, ch, C_BLACK, false);
+        snprintf(line, sizeof line, "Popup %u", w->number);
+        text(8, 8, C_BLACK, FC_TRANSPARENT, line);
         text(8, 26, C_BLACK, FC_TRANSPARENT, "Stays above windows");
-        snprintf(title, sizeof title, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
-        text(8, 44, C_NAVY, FC_TRANSPARENT, title);
+        snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+        text(8, 44, C_NAVY, FC_TRANSPARENT, line);
         return;
     }
     uint8_t b[16];
-    run(b, fc_circle(b, sizeof b, (int16_t)(w->w - 30), (int16_t)(w->h - 20), 70, w->color, true));
+    run(b, fc_circle(b, sizeof b, (int16_t)(cw - 30), (int16_t)(ch - 20), 70, w->color, true));
     for (int i = 0; i < 6; i++)
-        run(b, fc_line(b, sizeof b, (int16_t)(-40 + 24 * i), (int16_t)w->h, (int16_t)(60 + 24 * i),
-                       TITLE_H, w->color));
-    rect(0, 0, w->w, TITLE_H, C_NAVY, true);
-    snprintf(title, sizeof title, "Window %u", w->number);
-    text(6, 2, C_WHITE, FC_TRANSPARENT, title);
-    rect(0, 0, w->w, w->h, C_BLACK, false);
-    snprintf(title, sizeof title, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
-    text(8, TITLE_H + 8, C_BLACK, FC_TRANSPARENT, title);
+        run(b, fc_line(b, sizeof b, (int16_t)(-40 + 24 * i), (int16_t)ch, (int16_t)(60 + 24 * i),
+                       0, w->color));
+    int y = 8;
+    if (!w->framed) {   // no title bar: the app names itself
+        snprintf(line, sizeof line, "Window %u, no frame", w->number);
+        text(8, y, C_BLACK, FC_TRANSPARENT, line);
+        y += 18;
+    }
+    snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+    text(8, y, C_BLACK, FC_TRANSPARENT, line);
 }
 
 static void open_window(bool popup)
@@ -202,13 +246,29 @@ static void open_window(bool popup)
         .w = popup ? POPUP_W : APP_W,
         .h = popup ? POPUP_H : APP_H,
         .color = colors[k % sizeof colors],
+        .framed = !popup,
     };
     host.open[host.count++] = w;
     uint8_t b[24];
     run(b, fc_create_window(b, sizeof b, &(FcWindow){
                                 .id = w.id, .x = w.x, .y = w.y, .w = w.w, .h = w.h,
                                 .background = popup ? C_YELLOW : C_WHITE,
-                                .flags = popup ? FC_WINDOW_POPUP : 0 }));
+                                .flags = popup ? FC_WINDOW_POPUP : 0, .insets = insets_of(&w) }));
+}
+
+// B: the newest app window's frame off or back on. The card exposes the
+// whole window again, and the Exposes say which parts to repaint.
+static void toggle_frame(void)
+{
+    for (int i = host.count - 1; i >= 0; i--) {
+        AppWindow *w = &host.open[i];
+        if (w->popup)
+            continue;
+        w->framed = !w->framed;
+        uint8_t b[16];
+        run(b, fc_set_insets(b, sizeof b, w->id, insets_of(w)));
+        return;
+    }
 }
 
 static void close_newest(void)
@@ -233,7 +293,8 @@ static void handle(const FcEvent *ev)
 {
     if (ev->type != FC_EV_EXPOSE)
         return;
-    // Exposes for one window come in a row: repaint once, at the last.
+    // Exposes for one window come in a row: repaint the parts they name
+    // once, at the last.
     if (ev->window == 0) {
         host.exposes++;
         host.last = ev->expose;
@@ -245,8 +306,14 @@ static void handle(const FcEvent *ev)
     if (w == nullptr)
         return;   // closed meanwhile
     w->exposes++;
-    if (ev->expose.count == 0)
-        paint_window(w);
+    w->parts |= (uint8_t)(1u << ev->part);
+    if (ev->expose.count > 0)
+        return;
+    if (w->parts & (1u << FC_PART_FRAME))
+        paint_frame(w);
+    if (w->parts & (1u << FC_PART_CLIENT))
+        paint_client(w);
+    w->parts = 0;
 }
 
 static void read_events(void)
@@ -287,6 +354,7 @@ static void input(const InputEvent *ev)
     case 'n': case 'N': open_window(false); break;
     case 'p': case 'P': open_window(true); break;
     case 'x': case 'X': close_newest(); break;
+    case 'b': case 'B': toggle_frame(); break;
     default: break;
     }
 }

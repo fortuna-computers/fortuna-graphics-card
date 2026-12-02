@@ -9,8 +9,9 @@
 // framebuffer's clip; whatever shows up again (create, destroy) is filled
 // with the window's background and reported to repaint.
 //
-// Task 17.3: windows have no frame yet (insets come in 17.4): a window is
-// all client area, and its frame part is empty.
+// Each window's insets split it into a frame (the ring the host's window
+// manager decorates) and a client area (the application's); exposures and
+// drawing go to one part at a time, in that part's coordinates.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
@@ -45,12 +46,19 @@ typedef struct {
     uint16_t w, h;
 } GuiRect;
 
+// Frame widths around the client area. All 0: no frame. Larger than the
+// window: the client area is empty and the frame is the whole window.
+typedef struct {
+    uint16_t top, left, bottom, right;
+} GuiInsets;
+
 // What a new window is (create).
 typedef struct {
     uint16_t id;
     GuiRect rect;          // outer rectangle on screen
     uint8_t background;    // GUI_BACKGROUND_NONE: not filled
     uint8_t flags;         // GUI_FLAG_POPUP, GUI_FLAG_MOTION
+    GuiInsets insets;      // all 0 for a popup (the caller checks)
 } GuiWindowSpec;
 
 // An area of a window that needs repainting, already filled with the
@@ -78,6 +86,11 @@ bool gui_create(const GuiWindowSpec *spec);
 // leaves no target. Returns false, after logging, for the root or an
 // unknown id.
 bool gui_destroy(uint16_t id);
+
+// Gives a window new insets; the whole window is exposed again (both
+// parts, filled with its background). Returns false, after logging, for the
+// root, a popup or an unknown id. The same insets again change nothing.
+bool gui_set_insets(uint16_t id, GuiInsets insets);
 
 // The ids of the windows, root first, bottom to top (up to max); returns
 // how many.

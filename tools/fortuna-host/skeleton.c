@@ -498,13 +498,15 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
-// GUI windows (task 17.3): create (0x90) and destroy (0x91), drawing
-// clipped to what each window shows, and the Exposes they bring, printed
+// GUI windows (tasks 17.3, 17.4): create (0x90) and destroy (0x91), frames
+// drawn through set target on the frame, set insets (0x95), drawing clipped
+// to each part and to what shows, and the Exposes they bring, printed
 // (an echo marks their end). Same bytes as tests/reference/skeleton_gui.png.
 static bool step_gui_windows(const Link *link)
 {
-    printf("\n== create window (0x90), destroy window (0x91): two windows and a popup, "
-           "drawing clipped; a window passes by, the host repaints what it uncovered\n");
+    printf("\n== create window (0x90), destroy window (0x91), set insets (0x95): two framed "
+           "windows and a popup, drawing clipped; window 2 gets its frame late; a window "
+           "passes by, the host repaints what it uncovered\n");
     uint8_t cmd[2048];
     int len = gui_picture_build(cmd, sizeof cmd);
     if (len < 0 || !send_commands(link, cmd, (size_t)len))

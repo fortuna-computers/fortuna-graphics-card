@@ -2,7 +2,9 @@
 // with the mode switch, the root and its Expose, set target (0x94) and
 // drawing through the target (task 17.2); the local command entry point
 // the demo's built-in host uses (comm_local.h); create and destroy (0x90,
-// 0x91), stacking, clipping to what shows, and Exposes (task 17.3).
+// 0x91), stacking, clipping to what shows, and Exposes (task 17.3); frame
+// and client through insets, set target on the frame, set insets (0x95)
+// (task 17.4).
 #include "check.h"
 
 #include "comm/comm.h"
@@ -146,12 +148,28 @@ static int drain(FcEvent *events, int max)
     return take_events(events, max);
 }
 
+static bool is_part_expose(const FcEvent *ev, uint16_t window, FcPart part, int x, int y, int w,
+                           int h, int count)
+{
+    return ev->type == FC_EV_EXPOSE && ev->window == window && ev->part == part
+           && ev->expose.x == x && ev->expose.y == y && ev->expose.w == w && ev->expose.h == h
+           && ev->expose.count == count;
+}
+
 static bool is_expose(const FcEvent *ev, uint16_t window, int x, int y, int w, int h,
                       int count)
 {
-    return ev->type == FC_EV_EXPOSE && ev->window == window && ev->part == FC_PART_CLIENT
-           && ev->expose.x == x && ev->expose.y == y && ev->expose.w == w && ev->expose.h == h
-           && ev->expose.count == count;
+    return is_part_expose(ev, window, FC_PART_CLIENT, x, y, w, h, count);
+}
+
+// The total area of n Exposes, all of window's part.
+static int exposed_area(const FcEvent *ev, int n, uint16_t window, FcPart part)
+{
+    int area = 0;
+    for (int i = 0; i < n; i++)
+        if (ev[i].type == FC_EV_EXPOSE && ev[i].window == window && ev[i].part == part)
+            area += ev[i].expose.w * ev[i].expose.h;
+    return area;
 }
 
 // GUI mode at 640x480 with the root's Expose read.
@@ -210,6 +228,13 @@ static void test_builders(void)
     CHECK(fc_set_target(b, sizeof b, 0x1234, FC_PART_FRAME) == 4);
     CHECK(b[0] == 0x94 && b[1] == 0x34 && b[2] == 0x12 && b[3] == 1);
     CHECK(fc_set_target(b, 3, 0, FC_PART_CLIENT) == -1);
+
+    CHECK(fc_set_insets(c, sizeof c, 0x0102, (FcInsets){ .top = 0x0304, .left = 5, .bottom = 6,
+                                                         .right = 0x0708 }) == 11);
+    static const uint8_t insets_bytes[11] = { 0x95, 0x02, 0x01, 0x04, 0x03, 5, 0, 6, 0,
+                                              0x08, 0x07 };
+    CHECK(memcmp(c, insets_bytes, sizeof insets_bytes) == 0);
+    CHECK(fc_set_insets(c, 10, 1, (FcInsets){}) == -1);
 }
 
 // Entering GUI mode: the root fills the screen with black and the card
@@ -395,7 +420,7 @@ static void test_create_and_draw(void)
     send(b, fc_clear(b, sizeof b, 3));
     CHECK(area_is(100, 50, 200, 100, 3) && screen_pixel(99, 49) == 0);
 
-    set_target(7, FC_PART_FRAME);   // no frame before insets (task 17.4)
+    set_target(7, FC_PART_FRAME);   // no insets, no frame
     send(b, fc_clear(b, sizeof b, 6));
     CHECK(area_is(100, 50, 200, 100, 3));
 }
@@ -515,10 +540,133 @@ static void test_dropped_commands(void)
     create((FcWindow){ .id = 1, .x = 20, .y = 0, .w = 10, .h = 10, .background = 6 });   // in use
     CHECK(drain(ev, 8) == 1 && screen_pixel(20, 0) == 0);
 
-    // Insets wait for task 17.4: the window is created, all client area.
-    create((FcWindow){ .id = 2, .x = 40, .y = 0, .w = 10, .h = 10, .background = 6,
-                       .insets = { 1, 1, 1, 1 } });
-    CHECK(drain(ev, 8) == 1 && is_expose(&ev[0], 2, 0, 0, 10, 10, 0));
+}
+
+static void set_insets(uint16_t window, FcInsets insets)
+{
+    uint8_t b[16];
+    send(b, fc_set_insets(b, sizeof b, window, insets));
+}
+
+// A window with insets: its client area first, then its frame (the ring
+// around it, four pieces), each in its own coordinates, both filled. Each
+// part is a target of its own: client drawing starts at the client's
+// corner, frame drawing at the window's, and neither touches the other.
+static void test_frame_and_client(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 5, .x = 100, .y = 50, .w = 200, .h = 100, .background = 15,
+                       .insets = { .top = 20, .left = 4, .bottom = 4, .right = 4 } });
+    FcEvent ev[8];
+    CHECK(drain(ev, 8) == 5);
+    CHECK(is_expose(&ev[0], 5, 0, 0, 192, 76, 4));
+    for (int i = 1; i < 5; i++)
+        CHECK(ev[i].part == FC_PART_FRAME && ev[i].expose.count == 4 - i);
+    CHECK(exposed_area(ev, 5, 5, FC_PART_FRAME) == 200 * 100 - 192 * 76);
+    CHECK(area_is(100, 50, 200, 100, 15));
+
+    set_target(5, FC_PART_CLIENT);
+    uint8_t b[2];
+    send(b, fc_clear(b, sizeof b, 3));
+    CHECK(area_is(104, 70, 192, 76, 3));
+    CHECK(area_is(100, 50, 200, 20, 15) && area_is(100, 146, 200, 4, 15));
+    rect(0, 0, 1, 1, 9);
+    CHECK(screen_pixel(104, 70) == 9);
+    rect(-5, -5, 300, 2, 9);   // above the client area: in the frame, not drawn
+    CHECK(area_is(100, 50, 200, 20, 15));
+
+    set_target(5, FC_PART_FRAME);
+    rect(0, 0, 200, 100, 6);   // the whole window: only the frame changes
+    CHECK(area_is(100, 50, 200, 20, 6) && area_is(100, 50, 4, 100, 6));
+    CHECK(area_is(296, 50, 4, 100, 6) && area_is(100, 146, 200, 4, 6));
+    CHECK(screen_pixel(104, 70) == 9 && area_is(105, 70, 191, 76, 3));
+    send(b, fc_clear(b, sizeof b, 7));   // clear fills the frame only
+    CHECK(area_is(100, 50, 200, 20, 7) && area_is(105, 70, 191, 76, 3));
+    CHECK(screen_pixel(99, 49) == 0 && screen_pixel(300, 150) == 0);
+}
+
+// A window going away exposes both parts of the window below, each in its
+// own coordinates; a covered frame isn't drawn into.
+static void test_covered_frame(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 100, .h = 100, .background = 1,
+                       .insets = { .top = 20 } });
+    create((FcWindow){ .id = 2, .x = 0, .y = 0, .w = 50, .h = 50, .background = 2 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    set_target(1, FC_PART_FRAME);
+    uint8_t b[2];
+    send(b, fc_clear(b, sizeof b, 5));
+    CHECK(screen_pixel(10, 10) == 2 && screen_pixel(60, 10) == 5 && screen_pixel(60, 30) == 1);
+
+    destroy(2);
+    CHECK(drain(ev, 8) == 2);
+    CHECK(is_expose(&ev[0], 1, 0, 0, 50, 30, 1));
+    CHECK(is_part_expose(&ev[1], 1, FC_PART_FRAME, 0, 0, 50, 20, 0));
+    CHECK(area_is(0, 0, 50, 50, 1));
+}
+
+// Set insets exposes the whole window again, both parts, filled; the
+// target follows the new client corner. Insets larger than the window
+// leave only a frame; insets 0 only a client area.
+static void test_set_insets(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 3, .x = 10, .y = 10, .w = 60, .h = 40, .background = 4 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    set_target(3, FC_PART_CLIENT);
+    uint8_t b[2];
+    send(b, fc_clear(b, sizeof b, 9));
+
+    set_insets(3, (FcInsets){ .top = 10, .left = 2, .bottom = 2, .right = 2 });
+    CHECK(drain(ev, 8) == 5);
+    CHECK(is_expose(&ev[0], 3, 0, 0, 56, 28, 4));
+    CHECK(exposed_area(ev, 5, 3, FC_PART_FRAME) == 60 * 40 - 56 * 28);
+    CHECK(ev[4].expose.count == 0);
+    CHECK(area_is(10, 10, 60, 40, 4));   // refilled
+    rect(0, 0, 1, 1, 9);
+    CHECK(screen_pixel(12, 20) == 9 && screen_pixel(10, 10) == 4);
+
+    set_insets(3, (FcInsets){ .top = 10, .left = 2, .bottom = 2, .right = 2 });   // the same
+    CHECK(drain(ev, 8) == 0 && screen_pixel(12, 20) == 9);
+
+    set_insets(3, (FcInsets){ .top = 30, .bottom = 10 });   // no room for a client area
+    CHECK(drain(ev, 8) == 1 && is_part_expose(&ev[0], 3, FC_PART_FRAME, 0, 0, 60, 40, 0));
+    send(b, fc_clear(b, sizeof b, 9));   // the client area is empty: nothing drawn
+    CHECK(area_is(10, 10, 60, 40, 4));
+    set_target(3, FC_PART_FRAME);
+    send(b, fc_clear(b, sizeof b, 8));
+    CHECK(area_is(10, 10, 60, 40, 8));
+
+    set_insets(3, (FcInsets){});   // no frame left
+    CHECK(drain(ev, 8) == 1 && is_expose(&ev[0], 3, 0, 0, 60, 40, 0));
+    send(b, fc_clear(b, sizeof b, 9));
+    CHECK(area_is(10, 10, 60, 40, 4));
+    CHECK(info_mode() == 0x30);
+}
+
+// Set insets is dropped for the root, a popup, an unknown window and
+// outside GUI mode; a create with insets on a popup too.
+static void test_set_insets_dropped(void)
+{
+    start_card();
+    set_insets(0, (FcInsets){ .top = 5 });
+    CHECK(info_mode() == 0x10);
+
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 50, .h = 50, .background = 1,
+                       .flags = FC_WINDOW_POPUP });
+    FcEvent ev[8];
+    drain(ev, 8);
+    set_insets(0, (FcInsets){ .top = 5 });
+    set_insets(1, (FcInsets){ .top = 5 });
+    set_insets(2, (FcInsets){ .top = 5 });
+    CHECK(drain(ev, 8) == 0);
+    set_target(0, FC_PART_FRAME);
+    rect(0, 0, 640, 480, 6);
+    CHECK(screen_pixel(100, 100) == 0 && info_mode() == 0x30);
 }
 
 // The table holds FORTUNA_GUI_MAX_WINDOWS, root included.
@@ -604,6 +752,10 @@ int main(void)
     test_destroy_exposes_below();
     test_destroy_drops_events();
     test_dropped_commands();
+    test_frame_and_client();
+    test_covered_frame();
+    test_set_insets();
+    test_set_insets_dropped();
     test_table_full();
     test_many_pieces_one_expose();
     test_exposes_never_lost();

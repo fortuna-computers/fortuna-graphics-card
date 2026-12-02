@@ -257,6 +257,7 @@ static const Command commands[256] = {
     [0x90] = { .name = "create window", .param_len = 20, .run = cmd_create_window },
     [0x91] = { .name = "destroy window", .param_len = 2, .run = cmd_destroy_window },
     [0x94] = { .name = "set target", .param_len = 3, .run = cmd_set_target },
+    [0x95] = { .name = "set insets", .param_len = 10, .run = cmd_set_insets },
     [0x96] = { .name = "motion events", .param_len = 3, .run = cmd_motion_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },

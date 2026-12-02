@@ -222,8 +222,16 @@ int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id);
 // this part of the window, in that part's coordinates, clipped to it.
 // Entering GUI mode targets the root's client area (the whole screen; the
 // root's frame is empty). A window that doesn't exist leaves no target:
-// drawing is dropped until the next set target.
+// drawing is dropped until the next set target. Client coordinates start at
+// the client area's corner, frame coordinates at the window's outer corner;
+// frame drawing never touches the client area.
 int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part);
+
+// Set insets (0x95), GUI mode: the window's frame widths change, and the
+// whole window, frame and client area, is filled with its background and
+// exposed again. Insets larger than the window leave no client area.
+// Dropped (logged by the card) for the root, a popup or an unknown window.
+int fc_set_insets(uint8_t *buf, size_t max, uint16_t window, FcInsets insets);
 
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
 // is connected; a hidden pointer stays hidden across mouse hot-plug and mode

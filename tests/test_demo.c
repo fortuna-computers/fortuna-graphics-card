@@ -28,6 +28,7 @@ enum {
     KEY_N = 0x11,
     KEY_P = 0x13,
     KEY_X = 0x1B,
+    KEY_B = 0x05,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_TAB = 0x2B,
@@ -341,7 +342,7 @@ static void test_gui(void)
     key(KEY_N);
     key(KEY_P);
     key(KEY_N);
-    CHECK(fb_get_pixel(&fb, 45, 55) == 1);     // window 1's title strip
+    CHECK(fb_get_pixel(&fb, 45, 55) == 1);     // window 1's title bar (its frame)
     CHECK(fb_get_pixel(&fb, 80, 85) == 1);     // window 2's, over window 1
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);  // the popup
     CHECK(fb_get_pixel(&fb, 250, 200) == 12);  // window 2's disc
@@ -350,6 +351,15 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 250, 200) == 5);   // window 1's disc, repainted
     CHECK(fb_get_pixel(&fb, 301, 231) == 2);   // the desktop
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);
+
+    // Task 17.4: B takes the newest app window's frame off (set insets),
+    // and puts it back; the WM and the app repaint the parts exposed.
+    key(KEY_B);
+    CHECK(fb_get_pixel(&fb, 45, 55) == 15);    // client area now, white
+    CHECK(fb_get_pixel(&fb, 250, 200) == 5);
+    key(KEY_B);
+    CHECK(fb_get_pixel(&fb, 45, 55) == 1);
+    CHECK(fb_get_pixel(&fb, 41, 51) == 15);    // the bevel's highlight
     CHECK(rx[0] == 0xFF);
 
     key(KEY_ESCAPE);

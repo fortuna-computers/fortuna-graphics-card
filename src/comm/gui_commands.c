@@ -83,6 +83,12 @@ void gui_commands_enter(Framebuffer *fb)
     gui_enter(fb, send_expose);
 }
 
+// Insets in the protocol's order: top, left, bottom, right.
+static GuiInsets get_insets(const uint8_t *p)
+{
+    return (GuiInsets){ get_u16(&p[0]), get_u16(&p[2]), get_u16(&p[4]), get_u16(&p[6]) };
+}
+
 // 0x90: id, x, y, width, height, background, flags, insets top, left,
 // bottom, right.
 void cmd_create_window(Framebuffer *fb, const uint8_t *params)
@@ -95,12 +101,9 @@ void cmd_create_window(Framebuffer *fb, const uint8_t *params)
         .background = params[10],
         .flags = params[11],
     };
-    uint16_t insets[4];
-    bool has_insets = false;
-    for (int i = 0; i < 4; i++) {
-        insets[i] = get_u16(&params[12 + 2 * i]);
-        has_insets |= insets[i] != 0;
-    }
+    spec.insets = get_insets(&params[12]);
+    bool has_insets = (spec.insets.top | spec.insets.left | spec.insets.bottom
+                       | spec.insets.right) != 0;
     const char *why = nullptr;
     if (!gui_active())
         why = "not in GUI mode";
@@ -118,10 +121,6 @@ void cmd_create_window(Framebuffer *fb, const uint8_t *params)
         fprintf(stderr, "comm: create window %u dropped: %s\n", spec.id, why);
         return;
     }
-    if (has_insets)
-        fprintf(stderr, "comm: window %u: insets %u,%u,%u,%u ignored until task 17.4 "
-                        "(all client area)\n", spec.id, insets[0], insets[1], insets[2],
-                insets[3]);
     gui_create(&spec);
 }
 
@@ -136,6 +135,19 @@ void cmd_destroy_window(Framebuffer *fb, const uint8_t *params)
     }
     if (gui_destroy(window))
         events_drop_window(window);
+}
+
+// 0x95: id, insets top, left, bottom, right. The whole window is exposed
+// again.
+void cmd_set_insets(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: set insets (window %u) dropped: not in GUI mode\n", window);
+        return;
+    }
+    gui_set_insets(window, get_insets(&params[2]));
 }
 
 // 0x94: window, part. Outside GUI mode there are no windows to target.

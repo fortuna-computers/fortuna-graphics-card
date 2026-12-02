@@ -13,3 +13,4 @@ void gui_commands_enter(Framebuffer *fb);
 void cmd_create_window(Framebuffer *fb, const uint8_t *params);    // 0x90
 void cmd_destroy_window(Framebuffer *fb, const uint8_t *params);   // 0x91
 void cmd_set_target(Framebuffer *fb, const uint8_t *params);       // 0x94
+void cmd_set_insets(Framebuffer *fb, const uint8_t *params);       // 0x95

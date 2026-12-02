@@ -3,14 +3,16 @@
 #include "region.h"
 
 #include <stdio.h>
+#include <string.h>
 
-// A window. Task 17.3: no insets yet, so the client area is the whole
-// window and the frame is empty.
+// A window: its outer rectangle (frame included) and the insets that split
+// it into frame and client area.
 typedef struct {
     uint16_t id;
-    GuiRect rect;         // outer rectangle, frame included, on screen
+    GuiRect rect;         // outer rectangle on screen
     uint8_t background;
     uint8_t flags;
+    GuiInsets insets;
 } Window;
 
 static struct {
@@ -24,20 +26,56 @@ static struct {
     uint16_t target_window;
     GuiPart target_part;
     Region target_region;   // the target part's visible region, the fb's clip
-    Region exposed;         // scratch: what a change shows of one window
+    Region exposed[2];      // scratch: what a change shows of one window, per part
 } gui;
 
 static int max_int(int a, int b) { return a > b ? a : b; }
 static int min_int(int a, int b) { return a < b ? a : b; }
 
 // The part of a rectangle that is on screen.
-static FbRect on_screen(GuiRect r)
+static FbRect on_screen(int x, int y, int w, int h)
 {
     FbRect box = {
-        (int16_t)max_int(r.x, 0), (int16_t)max_int(r.y, 0),
-        (int16_t)min_int(r.x + r.w, gui.fb->width), (int16_t)min_int(r.y + r.h, gui.fb->height),
+        (int16_t)max_int(x, 0), (int16_t)max_int(y, 0),
+        (int16_t)min_int(x + w, gui.fb->width), (int16_t)min_int(y + h, gui.fb->height),
     };
     return rect_empty(box) ? (FbRect){} : box;
+}
+
+static FbRect window_box(const Window *w)
+{
+    return on_screen(w->rect.x, w->rect.y, w->rect.w, w->rect.h);
+}
+
+static bool has_frame(const Window *w)
+{
+    return (w->insets.top | w->insets.left | w->insets.bottom | w->insets.right) != 0;
+}
+
+// The client area's size; 0 by 0 when the insets leave no room.
+static GuiRect client_size(const Window *w)
+{
+    int cw = w->rect.w - w->insets.left - w->insets.right;
+    int ch = w->rect.h - w->insets.top - w->insets.bottom;
+    if (cw <= 0 || ch <= 0)
+        return (GuiRect){};
+    return (GuiRect){ 0, 0, (uint16_t)cw, (uint16_t)ch };
+}
+
+static FbRect client_box(const Window *w)
+{
+    GuiRect size = client_size(w);
+    if (size.w == 0)
+        return (FbRect){};
+    return on_screen(w->rect.x + w->insets.left, w->rect.y + w->insets.top, size.w, size.h);
+}
+
+// Where a part's (0, 0) is on screen: the client area's corner or the
+// window's outer one.
+static void part_origin(const Window *w, GuiPart part, int *x, int *y)
+{
+    *x = w->rect.x + (part == GUI_PART_CLIENT ? w->insets.left : 0);
+    *y = w->rect.y + (part == GUI_PART_CLIENT ? w->insets.top : 0);
 }
 
 static int find(uint16_t id)
@@ -48,14 +86,23 @@ static int find(uint16_t id)
     return -1;
 }
 
-// What window i shows of `within` (screen): within minus every window above.
-static void visible(int i, FbRect within, Region *out)
+// What a part of window i shows of `within` (screen): the part minus every
+// window above. The frame is the window minus its client area.
+static void visible(int i, GuiPart part, FbRect within, Region *out)
 {
-    region_set(out, rect_intersect(on_screen(gui.stack[i].rect), within));
+    const Window *w = &gui.stack[i];
+    FbRect client = client_box(w);
+    if (part == GUI_PART_CLIENT) {
+        region_set(out, rect_intersect(client, within));
+    } else {
+        region_set(out, has_frame(w) ? rect_intersect(window_box(w), within) : (FbRect){});
+        if (out->count > 0 && !rect_empty(client))
+            region_subtract(out, client);   // a box minus a box inside it: 4 pieces at most
+    }
     for (int j = i + 1; j < gui.count && out->count > 0; j++)
-        if (!region_subtract(out, on_screen(gui.stack[j].rect)))
+        if (!region_subtract(out, window_box(&gui.stack[j])))
             fprintf(stderr, "gui: window %u shows in too many pieces; some of it stays blank\n",
-                    gui.stack[i].id);
+                    w->id);
 }
 
 // The target part's visible region becomes the framebuffer's clip, with the
@@ -63,41 +110,64 @@ static void visible(int i, FbRect within, Region *out)
 static void update_clip(void)
 {
     int i = gui.has_target ? find(gui.target_window) : -1;
-    if (i < 0 || gui.target_part == GUI_PART_FRAME) {
-        // No target, or a frame (empty until insets, task 17.4).
+    if (i < 0) {
         gui.target_region.count = 0;
         fb_set_clip(gui.fb, 0, 0, gui.target_region.boxes, 0);
         return;
     }
     const Window *w = &gui.stack[i];
-    visible(i, on_screen(w->rect), &gui.target_region);
-    fb_set_clip(gui.fb, w->rect.x, w->rect.y, gui.target_region.boxes, gui.target_region.count);
+    int x, y;
+    part_origin(w, gui.target_part, &x, &y);
+    visible(i, gui.target_part, window_box(w), &gui.target_region);
+    fb_set_clip(gui.fb, (int16_t)x, (int16_t)y, gui.target_region.boxes,
+                gui.target_region.count);
 }
 
-// Window i shows `area` (screen region) again: fill it with the background,
-// then report it in the client's coordinates, one rectangle per box, or one
-// around them all past GUI_EXPOSE_RECTS.
-static void expose(int i, const Region *area)
+static void fill(const Region *area, uint8_t color)
 {
-    if (area->count == 0)
-        return;
+    for (int k = 0; k < area->count; k++) {
+        const FbRect *b = &area->boxes[k];
+        fb_fill_rect(gui.fb, b->left, b->top, (uint16_t)(b->right - b->left),
+                     (uint16_t)(b->bottom - b->top), color);
+    }
+}
+
+// How many Exposes a part's exposed area takes: one per box, or one around
+// them all past GUI_EXPOSE_RECTS.
+static int expose_count(const Region *area)
+{
+    return area->count > GUI_EXPOSE_RECTS ? 1 : area->count;
+}
+
+// Window i shows what it has of `within` (screen) again: fill it with the
+// background, then report it, client area first, then frame, each in its
+// part's coordinates; the count runs down over both parts.
+static void expose(int i, FbRect within)
+{
     const Window *w = &gui.stack[i];
+    Region *parts = gui.exposed;
+    visible(i, GUI_PART_CLIENT, within, &parts[GUI_PART_CLIENT]);
+    visible(i, GUI_PART_FRAME, within, &parts[GUI_PART_FRAME]);
+    int left = expose_count(&parts[GUI_PART_CLIENT]) + expose_count(&parts[GUI_PART_FRAME]);
+    if (left == 0)
+        return;
     if (w->background != GUI_BACKGROUND_NONE) {
         fb_clip_none(gui.fb);
-        for (int k = 0; k < area->count; k++) {
-            const FbRect *b = &area->boxes[k];
-            fb_fill_rect(gui.fb, b->left, b->top, (uint16_t)(b->right - b->left),
-                         (uint16_t)(b->bottom - b->top), w->background);
-        }
+        fill(&parts[GUI_PART_CLIENT], w->background);
+        fill(&parts[GUI_PART_FRAME], w->background);
     }
-    FbRect whole = region_bounds(area);
-    bool merged = area->count > GUI_EXPOSE_RECTS;
-    int n = merged ? 1 : area->count;
-    for (int k = 0; k < n; k++) {
-        const FbRect *b = merged ? &whole : &area->boxes[k];
-        GuiRect r = { (int16_t)(b->left - w->rect.x), (int16_t)(b->top - w->rect.y),
-                      (uint16_t)(b->right - b->left), (uint16_t)(b->bottom - b->top) };
-        gui.expose(w->id, GUI_PART_CLIENT, r, (uint8_t)(n - 1 - k));
+    for (int p = GUI_PART_CLIENT; p <= GUI_PART_FRAME; p++) {
+        const Region *area = &parts[p];
+        int ox, oy;
+        part_origin(w, (GuiPart)p, &ox, &oy);
+        FbRect whole = region_bounds(area);
+        bool merged = area->count > GUI_EXPOSE_RECTS;
+        for (int k = 0; k < expose_count(area); k++) {
+            const FbRect *b = merged ? &whole : &area->boxes[k];
+            GuiRect r = { (int16_t)(b->left - ox), (int16_t)(b->top - oy),
+                          (uint16_t)(b->right - b->left), (uint16_t)(b->bottom - b->top) };
+            gui.expose(w->id, (GuiPart)p, r, (uint8_t)--left);
+        }
     }
 }
 
@@ -116,8 +186,7 @@ void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn)
     gui.target_window = GUI_ROOT;
     gui.target_part = GUI_PART_CLIENT;
     printf("gui: GUI mode %dx%d, root created\n", fb->width, fb->height);
-    visible(0, on_screen(gui.stack[0].rect), &gui.exposed);
-    expose(0, &gui.exposed);
+    expose(0, window_box(&gui.stack[0]));
     update_clip();
 }
 
@@ -157,13 +226,14 @@ bool gui_create(const GuiWindowSpec *spec)
             at--;
     for (int i = gui.count; i > at; i--)
         gui.stack[i] = gui.stack[i - 1];
-    gui.stack[at] = (Window){ spec->id, spec->rect, spec->background, spec->flags };
+    gui.stack[at] = (Window){ spec->id, spec->rect, spec->background, spec->flags, spec->insets };
     gui.count++;
-    printf("gui: window %u created at %d,%d %ux%u%s\n", spec->id, spec->rect.x, spec->rect.y,
-           spec->rect.w, spec->rect.h, spec->flags & GUI_FLAG_POPUP ? " (popup)" : "");
+    const GuiInsets *in = &spec->insets;
+    printf("gui: window %u created at %d,%d %ux%u, insets %u,%u,%u,%u%s\n", spec->id,
+           spec->rect.x, spec->rect.y, spec->rect.w, spec->rect.h, in->top, in->left, in->bottom,
+           in->right, spec->flags & GUI_FLAG_POPUP ? " (popup)" : "");
 
-    visible(at, on_screen(spec->rect), &gui.exposed);
-    expose(at, &gui.exposed);
+    expose(at, window_box(&gui.stack[at]));
     update_clip();
     return true;
 }
@@ -176,7 +246,7 @@ bool gui_destroy(uint16_t id)
                 id == GUI_ROOT ? "the root stays" : "no such window");
         return false;
     }
-    FbRect gone = on_screen(gui.stack[at].rect);
+    FbRect gone = window_box(&gui.stack[at]);
     for (int i = at; i + 1 < gui.count; i++)
         gui.stack[i] = gui.stack[i + 1];
     gui.count--;
@@ -187,10 +257,33 @@ bool gui_destroy(uint16_t id)
     }
 
     // The windows that were below it, topmost first, get what it uncovers.
-    for (int i = at - 1; i >= 0; i--) {
-        visible(i, gone, &gui.exposed);
-        expose(i, &gui.exposed);
+    for (int i = at - 1; i >= 0; i--)
+        expose(i, gone);
+    update_clip();
+    return true;
+}
+
+bool gui_set_insets(uint16_t id, GuiInsets insets)
+{
+    int at = find(id);
+    const char *why = id == GUI_ROOT ? "the root has no frame"
+                      : at < 0       ? "no such window"
+                      : (gui.stack[at].flags & GUI_FLAG_POPUP) ? "a popup has no frame"
+                                                               : nullptr;
+    if (why != nullptr) {
+        fprintf(stderr, "gui: set insets on window %u dropped: %s\n", id, why);
+        return false;
     }
+    Window *w = &gui.stack[at];
+    if (memcmp(&w->insets, &insets, sizeof insets) == 0) {
+        printf("gui: window %u: insets %u,%u,%u,%u again, nothing to do\n", id, insets.top,
+               insets.left, insets.bottom, insets.right);
+        return true;
+    }
+    w->insets = insets;
+    printf("gui: window %u: insets %u,%u,%u,%u, exposed again\n", id, insets.top, insets.left,
+           insets.bottom, insets.right);
+    expose(at, window_box(w));
     update_clip();
     return true;
 }
@@ -206,9 +299,14 @@ int gui_window_ids(uint16_t *ids, int max)
 GuiRect gui_part_area(uint16_t window, GuiPart part)
 {
     int i = find(window);
-    if (i < 0 || part != GUI_PART_CLIENT)
+    if (i < 0)
         return (GuiRect){};
-    return (GuiRect){ 0, 0, gui.stack[i].rect.w, gui.stack[i].rect.h };
+    const Window *w = &gui.stack[i];
+    if (part == GUI_PART_CLIENT)
+        return client_size(w);
+    if (part == GUI_PART_FRAME && has_frame(w))
+        return (GuiRect){ 0, 0, w->rect.w, w->rect.h };
+    return (GuiRect){};
 }
 
 bool gui_set_target(uint16_t window, GuiPart part)

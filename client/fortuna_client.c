@@ -304,6 +304,17 @@ int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_set_insets(uint8_t *buf, size_t max, uint16_t window, FcInsets insets)
+{
+    uint8_t cmd[11] = { 0x95 };
+    uint8_t *p = put_u16(&cmd[1], window);
+    p = put_u16(p, insets.top);
+    p = put_u16(p, insets.left);
+    p = put_u16(p, insets.bottom);
+    put_u16(p, insets.right);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_pointer(uint8_t *buf, size_t max, bool show)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);

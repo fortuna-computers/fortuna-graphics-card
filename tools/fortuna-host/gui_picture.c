@@ -31,9 +31,9 @@ static void text(Out *o, int x, int y, uint8_t fg, const char *s)
                    (uint16_t)strlen(s)));
 }
 
-static void target(Out *o, uint16_t window)
+static void target(Out *o, uint16_t window, FcPart part)
 {
-    add(o, fc_set_target(AT(o), window, FC_PART_CLIENT));
+    add(o, fc_set_target(AT(o), window, part));
 }
 
 static void outline(Out *o, int w, int h)
@@ -41,27 +41,54 @@ static void outline(Out *o, int w, int h)
     add(o, fc_rect(AT(o), 0, 0, (uint16_t)w, (uint16_t)h, 0, false));
 }
 
+// Frame widths the "window manager" gives app windows: a title bar and a
+// thin border.
+static const FcInsets FRAME = { .top = 18, .left = 3, .bottom = 3, .right = 3 };
+
+// Decorations in a window's frame (frame coordinates: the outer corner).
+// The bar runs over the whole window: the card keeps it out of the client.
+static void paint_frame(Out *o, uint16_t window, int w, int h, const char *title)
+{
+    target(o, window, FC_PART_FRAME);
+    add(o, fc_rect(AT(o), 0, 0, (uint16_t)w, (uint16_t)h, 3, true));
+    outline(o, w, h);
+    text(o, 6, 2, 15, title);
+}
+
 static void paint_root(Out *o)
 {
-    target(o, 0);
+    target(o, 0, FC_PART_CLIENT);
     add(o, fc_clear(AT(o), 1));
-    text(o, 8, 4, 15, "GUI mode: windows clip what they draw (task 17.3)");
+    text(o, 8, 4, 15, "GUI mode: windows clip what they draw; frames hold the decorations");
 }
 
-// A disc much larger than the window: only its middle shows.
+// A disc much larger than the client area: only its middle shows.
 static void paint_window_1(Out *o)
 {
-    target(o, WINDOW_1);
-    add(o, fc_circle(AT(o), 150, 110, 140, 2, true));
-    outline(o, 300, 200);
-    text(o, 8, 6, 15, "Window 1");
+    paint_frame(o, WINDOW_1, 300, 200, "Window 1");
+    target(o, WINDOW_1, FC_PART_CLIENT);
+    add(o, fc_circle(AT(o), 147, 90, 140, 2, true));
 }
 
-static void create(Out *o, uint16_t id, int x, int y, int w, int h, uint8_t background, uint8_t flags)
+static void paint_window_2(Out *o, bool framed)
+{
+    if (framed)
+        paint_frame(o, WINDOW_2, 280, 220, "Window 2: insets set later");
+    target(o, WINDOW_2, FC_PART_CLIENT);
+    for (int i = 0; i < 12; i++)   // stripes running out of the window
+        add(o, fc_line(AT(o), (int16_t)(-100 + 40 * i), 260, (int16_t)(40 * i), -40,
+                       (uint8_t)(8 + i % 4)));
+    if (!framed)
+        text(o, 8, 6, 0, "Window 2, no frame yet");
+}
+
+static void create(Out *o, uint16_t id, int x, int y, int w, int h, uint8_t background,
+                   uint8_t flags, FcInsets insets)
 {
     add(o, fc_create_window(AT(o), &(FcWindow){ .id = id, .x = (int16_t)x, .y = (int16_t)y,
                                                 .w = (uint16_t)w, .h = (uint16_t)h,
-                                                .background = background, .flags = flags }));
+                                                .background = background, .flags = flags,
+                                                .insets = insets }));
 }
 
 int gui_picture_build(uint8_t *buf, size_t max)
@@ -69,27 +96,27 @@ int gui_picture_build(uint8_t *buf, size_t max)
     Out o = { buf, max, 0, false };
     paint_root(&o);
 
-    create(&o, WINDOW_1, 40, 40, 300, 200, 7, 0);
+    create(&o, WINDOW_1, 40, 40, 300, 200, 7, 0, FRAME);
     paint_window_1(&o);
 
-    // The popup comes first, yet window 2 (normal) goes below it.
-    create(&o, POPUP, 420, 260, 170, 90, 14, FC_WINDOW_POPUP);
-    target(&o, POPUP);
+    // The popup comes first, yet window 2 (normal) goes below it. Popups
+    // have no frame.
+    create(&o, POPUP, 420, 260, 170, 90, 14, FC_WINDOW_POPUP, (FcInsets){});
+    target(&o, POPUP, FC_PART_CLIENT);
     outline(&o, 170, 90);
     text(&o, 10, 8, 0, "Popup: always above");
     text(&o, 10, 26, 0, "normal windows");
 
-    create(&o, WINDOW_2, 220, 150, 280, 220, 15, 0);
-    target(&o, WINDOW_2);
-    for (int i = 0; i < 12; i++)   // stripes running out of the window
-        add(&o, fc_line(AT(&o), (int16_t)(-100 + 40 * i), 260, (int16_t)(40 * i), -40,
-                        (uint8_t)(8 + i % 4)));
-    outline(&o, 280, 220);
-    text(&o, 8, 6, 0, "Window 2");
+    // Window 2 starts without a frame; set insets (0x95) gives it one and
+    // exposes all of it again, so the host repaints both parts.
+    create(&o, WINDOW_2, 220, 150, 280, 220, 15, 0, (FcInsets){});
+    paint_window_2(&o, false);
+    add(&o, fc_set_insets(AT(&o), WINDOW_2, FRAME));
+    paint_window_2(&o, true);
 
     // A window passing by: its destroy uncovers parts of window 1 and of the
     // root, which the card fills with their backgrounds and asks to repaint.
-    create(&o, PASSING, 10, 180, 120, 120, 5, 0);
+    create(&o, PASSING, 10, 180, 120, 120, 5, 0, FRAME);
     add(&o, fc_destroy_window(AT(&o), PASSING));
     paint_root(&o);
     paint_window_1(&o);
