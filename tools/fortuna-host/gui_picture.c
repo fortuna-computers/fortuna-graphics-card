@@ -23,7 +23,7 @@ static void add(Out *o, int n)
 
 #define AT(o) ((o)->buf + (o)->len), ((o)->max - (o)->len)
 
-enum { WINDOW_1 = 1, WINDOW_2 = 2, POPUP = 3, PASSING = 4 };
+enum { WINDOW_1 = 1, WINDOW_2 = 2, POPUP = 3, PASSING = 4, CASCADE_1 = 5, CASCADE_2 = 6 };
 
 static void text(Out *o, int x, int y, uint8_t fg, const char *s)
 {
@@ -120,6 +120,19 @@ int gui_picture_build(uint8_t *buf, size_t max)
     add(&o, fc_destroy_window(AT(&o), PASSING));
     paint_root(&o);
     paint_window_1(&o);
+
+    // Two windows placed by the card (task 17.5): they cascade from the
+    // top-left, at (24, 24) and (48, 48) after entering GUI mode; their
+    // size is the host's, so it can paint them without waiting for the
+    // "configured" events.
+    static const char *const cascade_titles[] = { "Placed by the card", "Placed next" };
+    for (int i = 0; i < 2; i++) {
+        uint16_t id = (uint16_t)(CASCADE_1 + i);
+        create(&o, id, FC_PLACE_AUTO, FC_PLACE_AUTO, 170, 60, 11, 0, FRAME);
+        paint_frame(&o, id, 170, 60, cascade_titles[i]);
+        target(&o, id, FC_PART_CLIENT);
+        text(&o, 8, 10, 0, i == 0 ? "at 24,24" : "at 48,48");
+    }
 
     return o.full ? -1 : (int)o.len;
 }

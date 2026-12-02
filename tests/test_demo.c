@@ -338,12 +338,13 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 2, 30) == 2 && fb_get_pixel(&fb, 4, 24) == 4);
 
     // Task 17.3: N opens a window, P a popup (above every window), X closes
-    // the newest; what it uncovers is repainted.
+    // the newest; what it uncovers is repainted. Task 17.5: the card places
+    // the windows, cascading: window 1 at 24,24, window 2 at 48,48.
     key(KEY_N);
     key(KEY_P);
     key(KEY_N);
-    CHECK(fb_get_pixel(&fb, 45, 55) == 1);     // window 1's title bar (its frame)
-    CHECK(fb_get_pixel(&fb, 80, 85) == 1);     // window 2's, over window 1
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);     // window 1's title bar (its frame)
+    CHECK(fb_get_pixel(&fb, 60, 55) == 1);     // window 2's, over window 1
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);  // the popup
     CHECK(fb_get_pixel(&fb, 250, 200) == 12);  // window 2's disc
     CHECK(shown_matches("demo_gui_windows"));
@@ -353,18 +354,18 @@ static void test_gui(void)
     uint64_t drawn = fb.pixels_drawn;
     key(KEY_X);
     CHECK(fb.pixels_drawn - drawn < 3 * 260 * 160);
-    CHECK(fb_get_pixel(&fb, 250, 200) == 5);   // window 1's disc, repainted
-    CHECK(fb_get_pixel(&fb, 301, 231) == 2);   // the desktop
+    CHECK(fb_get_pixel(&fb, 250, 160) == 5);   // window 1's disc, repainted
+    CHECK(fb_get_pixel(&fb, 301, 201) == 2);   // the desktop
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);
 
     // Task 17.4: B takes the newest app window's frame off (set insets),
     // and puts it back; the WM and the app repaint the parts exposed.
     key(KEY_B);
-    CHECK(fb_get_pixel(&fb, 45, 55) == 15);    // client area now, white
-    CHECK(fb_get_pixel(&fb, 250, 200) == 5);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 15);    // client area now, white
+    CHECK(fb_get_pixel(&fb, 250, 160) == 5);
     key(KEY_B);
-    CHECK(fb_get_pixel(&fb, 45, 55) == 1);
-    CHECK(fb_get_pixel(&fb, 41, 51) == 15);    // the bevel's highlight
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);
+    CHECK(fb_get_pixel(&fb, 25, 25) == 15);    // the bevel's highlight
     CHECK(rx[0] == 0xFF);
 
     key(KEY_ESCAPE);

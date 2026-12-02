@@ -22,6 +22,12 @@
 #define FORTUNA_GUI_MAX_WINDOWS 32
 #endif
 
+// Placement by the card: each new window a step down and right of the
+// previous one (gui.md § Automatic placement).
+#ifndef FORTUNA_GUI_CASCADE_STEP
+#define FORTUNA_GUI_CASCADE_STEP 24
+#endif
+
 static_assert(FORTUNA_GUI_MAX_WINDOWS >= 1 && FORTUNA_GUI_MAX_WINDOWS <= 255,
               "FORTUNA_GUI_MAX_WINDOWS counts the root and must fit the info query's byte");
 
@@ -30,6 +36,7 @@ enum {
     GUI_ROOT_BACKGROUND = 0,   // black; no command can change it
     GUI_BACKGROUND_NONE = 255, // the card doesn't fill exposed areas
     GUI_EXPOSE_RECTS = 4,      // more for one part: one rectangle around them all
+    GUI_PLACE_AUTO = -32768,   // x and y both: the card places the window
 };
 
 // Window flags (create): the protocol's bits.
@@ -55,7 +62,8 @@ typedef struct {
 // What a new window is (create).
 typedef struct {
     uint16_t id;
-    GuiRect rect;          // outer rectangle on screen
+    GuiRect rect;          // outer rectangle on screen; x = y = GUI_PLACE_AUTO:
+                           // the card places it, w = h = 0: the default size
     uint8_t background;    // GUI_BACKGROUND_NONE: not filled
     uint8_t flags;         // GUI_FLAG_POPUP, GUI_FLAG_MOTION
     GuiInsets insets;      // all 0 for a popup (the caller checks)
@@ -66,10 +74,15 @@ typedef struct {
 // come for that window (0 = last); one window's come in a row.
 typedef void (*GuiExposeFn)(uint16_t window, GuiPart part, GuiRect area, uint8_t count);
 
+// The geometry the card chose for a window (placement, default size),
+// reported before its exposures.
+typedef void (*GuiConfiguredFn)(uint16_t window, GuiRect rect);
+
 // Enters GUI mode on fb (already switched to its resolution): creates the
 // root (the whole screen, insets 0), fills it with its background, targets
-// its client area and reports one exposure for it through expose.
-void gui_enter(Framebuffer *fb, GuiExposeFn expose);
+// its client area and reports one exposure for it through expose. The
+// cascade of placed windows starts again at the top-left.
+void gui_enter(Framebuffer *fb, GuiExposeFn expose, GuiConfiguredFn configured);
 
 // Destroys every window (any mode switch). Does nothing outside GUI mode.
 void gui_leave(void);
@@ -77,7 +90,11 @@ void gui_leave(void);
 bool gui_active(void);
 
 // Creates a window on top of its layer (popups above normal windows) and
-// exposes what shows of it. Returns false, after logging, when the id is 0
+// exposes what shows of it. When the spec asks for placement by the card
+// or the default size, the chosen geometry is reported first (configured):
+// the default size is half the screen each way; placed windows cascade from
+// (step, step), a step down and right each, starting again at (step, step)
+// when the next one would leave the screen. Returns false, after logging, when the id is 0
 // or in use, or the table is full. Byte-level checks (flags, sizes) are the
 // caller's.
 bool gui_create(const GuiWindowSpec *spec);

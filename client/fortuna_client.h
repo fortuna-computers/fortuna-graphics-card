@@ -210,7 +210,9 @@ typedef struct {
 // (popups above normal windows) and gets Exposes for what shows of it. The
 // focus doesn't move. Dropped (logged by the card) when the id is 0 or in
 // use, the table is full (FcInfo.max_windows), only one of w and h is 0, or
-// a popup has insets.
+// a popup has insets. When the card chose the position (FC_PLACE_AUTO,
+// cascading from the top-left) or the size (half the screen each way), a
+// FC_EV_CONFIGURED event with the geometry comes before the Exposes.
 int fc_create_window(uint8_t *buf, size_t max, const FcWindow *window);
 
 // Destroy window (0x91), GUI mode: the window disappears, its events still
@@ -258,6 +260,7 @@ typedef enum {
     FC_EV_INFO = 3,
     FC_EV_ECHO = 4,
     FC_EV_EXPOSE = 5,      // GUI mode only
+    FC_EV_CONFIGURED = 6,  // GUI mode only
     // Not from the card: a first byte of a type this library can't parse
     // (yet). One byte was consumed; the stream is probably out of sync.
     FC_EV_ERROR = 0xFF,
@@ -311,6 +314,14 @@ typedef struct {
     uint8_t count;
 } FcExpose;
 
+// The geometry the card chose for a window (GUI mode): its position and
+// size when created with FC_PLACE_AUTO or a size of 0 x 0 (before the
+// window's Exposes). Not sent back for the host's own configure.
+typedef struct {
+    int16_t x, y;          // outer corner on screen
+    uint16_t w, h;         // outer size, frame included
+} FcConfigured;
+
 enum { FC_OUTPUT_VGA = 0, FC_OUTPUT_DVI = 1, FC_OUTPUT_EMULATOR = 2 };
 
 typedef struct {
@@ -335,7 +346,7 @@ typedef struct {
     FcEventType type;
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
-    uint16_t window;       // keyboard, mouse and Expose events: their window (0
+    uint16_t window;       // keyboard, mouse, Expose and configured events: their window (0
                            // outside GUI mode: the screen); 0 for the others
     FcPart part;           // mouse and Expose events: the part of the window;
                            // client for the others
@@ -346,6 +357,7 @@ typedef struct {
         FcInfo info;       // FC_EV_INFO
         uint8_t echo;      // FC_EV_ECHO
         FcExpose expose;   // FC_EV_EXPOSE
+        FcConfigured configured;   // FC_EV_CONFIGURED
         uint8_t error_byte;   // FC_EV_ERROR
     };
 } FcEvent;

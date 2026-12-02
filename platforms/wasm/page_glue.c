@@ -164,6 +164,12 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
                part_name(ev->part), e->x, e->y, e->w, e->h, e->count);
         break;
     }
+    case FC_EV_CONFIGURED: {
+        const FcConfigured *c = &ev->configured;
+        append(out, max, len, "configured window %u: %d,%d %ux%u (chosen by the card)\n",
+               ev->window, c->x, c->y, c->w, c->h);
+        break;
+    }
     case FC_EV_ERROR:
         append(out, max, len, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         break;

@@ -73,6 +73,11 @@ static void print_input_event(const FcEvent *ev)
         printf("  expose window %u %s: %d,%d %ux%u, %u more\n", ev->window, part_name(ev->part),
                e->x, e->y, e->w, e->h, e->count);
         return;
+    } else if (ev->type == FC_EV_CONFIGURED) {
+        const FcConfigured *c = &ev->configured;
+        printf("  configured window %u: %d,%d %ux%u (chosen by the card)\n", ev->window, c->x,
+               c->y, c->w, c->h);
+        return;
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;
@@ -112,10 +117,10 @@ static void pause_1ms(void)
 }
 
 // Sends cmd, then clocks idle bytes until an event of the wanted type
-// arrives. Other events are printed and skipped. (No interrupt pin yet, so
-// this polls.)
+// arrives. Other events are printed and skipped; show prints the wanted
+// one too, in its place among them. (No interrupt pin yet, so this polls.)
 static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
-                             FcEventType wanted, FcEvent *out)
+                             FcEventType wanted, FcEvent *out, bool show)
 {
     print_bytes("send:", cmd, len);
     uint8_t rx[READ_CHUNK];
@@ -132,6 +137,8 @@ static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
             if (!fc_parser_feed(&stream, rx[i], out))
                 continue;
             if (out->type == wanted) {
+                if (show)
+                    print_input_event(out);
                 skip_events(rx + i + 1, n - i - 1);   // the rest of this transfer
                 return true;
             }
@@ -182,7 +189,7 @@ static bool step_info(const Link *link)
     uint8_t cmd[8];
     int len = fc_info(cmd, sizeof cmd);
     FcEvent ev;
-    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev, false))
         return false;
 
     const FcInfo *i = &ev.info;
@@ -210,7 +217,7 @@ static bool step_echo(const Link *link)
     uint8_t cmd[4];
     int len = fc_echo(cmd, sizeof cmd, 0x5A);
     FcEvent ev;
-    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
         return false;
     printf("  sent 0x5A, got 0x%02X back: %s\n", ev.echo, ev.echo == 0x5A ? "ok" : "WRONG");
     return ev.echo == 0x5A;
@@ -302,7 +309,7 @@ static bool step_resync(const Link *link)
     uint8_t cmd[4];
     len = fc_echo(cmd, sizeof cmd, 0xA5);
     FcEvent ev;
-    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
         return false;
     printf("  sent 0xA5, got 0x%02X back: %s\n", ev.echo, ev.echo == 0xA5 ? "ok" : "WRONG");
     return ev.echo == 0xA5;
@@ -319,7 +326,7 @@ static bool memory_info(const Link *link, const char *label, FcInfo *info)
     uint8_t cmd[8];
     int len = fc_info(cmd, sizeof cmd);
     FcEvent ev;
-    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev, false))
         return false;
     *info = ev.info;
     printf("  %-18s available %lu, largest free block %lu bytes\n", label,
@@ -366,7 +373,7 @@ static bool switch_mode(const Link *link, FcMode mode, FcResolution resolution)
         return false;
     len = fc_info(cmd, sizeof cmd);
     FcEvent ev;
-    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev, false))
         return false;
     if (ev.info.mode != mode || ev.info.resolution != resolution) {
         fprintf(stderr, "the card rejected the mode switch (it runs mode %u, resolution %u)\n",
@@ -434,7 +441,7 @@ static bool read_info(const Link *link, FcInfo *info)
     uint8_t cmd[8];
     int len = fc_info(cmd, sizeof cmd);
     FcEvent ev;
-    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev))
+    if (len < 0 || !command_and_wait(link, cmd, (size_t)len, FC_EV_INFO, &ev, false))
         return false;
     *info = ev.info;
     return true;
@@ -498,6 +505,45 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
+// Placement by the card and the default size (task 17.5): a framed window
+// created with neither position nor size; the card answers "configured"
+// (the next place in the cascade, half the screen) before its Exposes, and
+// the host paints the frame to that size.
+static bool step_gui_default_size(const Link *link)
+{
+    printf("\n== create window (0x90) placed by the card, default size: \"configured\" "
+           "first, then the host paints to that size\n");
+    enum { WINDOW = 7 };
+    static const FcInsets frame = { .top = 18, .left = 3, .bottom = 3, .right = 3 };
+    uint8_t cmd[512];
+    int len = fc_create_window(cmd, sizeof cmd,
+                               &(FcWindow){ .id = WINDOW, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO,
+                                            .background = 15, .insets = frame });
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_CONFIGURED, &ev, true))
+        return false;
+    const FcConfigured *c = &ev.configured;
+    if (ev.window != WINDOW || c->w == 0 || c->h == 0) {
+        fprintf(stderr, "configured: window %u %ux%u, expected window %u with a size\n",
+                ev.window, c->w, c->h, WINDOW);
+        return false;
+    }
+    len = fc_set_target(cmd, sizeof cmd, WINDOW, FC_PART_FRAME);
+    len += fc_rect(cmd + len, sizeof cmd - (size_t)len, 0, 0, c->w, c->h, 1, true);
+    len += fc_rect(cmd + len, sizeof cmd - (size_t)len, 0, 0, c->w, c->h, 0, false);
+    char title[48];
+    snprintf(title, sizeof title, "Default size %ux%u at %d,%d", c->w, c->h, c->x, c->y);
+    len += fc_text(cmd + len, sizeof cmd - (size_t)len, 6, 2, FC_FONT_FORTUNA, 15,
+                   FC_TRANSPARENT, title, (uint16_t)strlen(title));
+    len += fc_set_target(cmd + len, sizeof cmd - (size_t)len, WINDOW, FC_PART_CLIENT);
+    len += fc_circle(cmd + len, sizeof cmd - (size_t)len, (int16_t)((c->w - 6) / 2),
+                     (int16_t)((c->h - 21) / 2), 60, 9, true);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    pause_seconds(MODE_SHOW_SECONDS);
+    return true;
+}
+
 // GUI windows (tasks 17.3, 17.4): create (0x90) and destroy (0x91), frames
 // drawn through set target on the frame, set insets (0x95), drawing clipped
 // to each part and to what shows, and the Exposes they bring, printed
@@ -513,10 +559,10 @@ static bool step_gui_windows(const Link *link)
         return false;
     len = fc_echo(cmd, sizeof cmd, 0x17);
     FcEvent ev;
-    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
         return false;
     pause_seconds(MODE_SHOW_SECONDS);
-    return true;
+    return step_gui_default_size(link);
 }
 
 // GUI mode (task 17.2): the mode switch's root and its Expose, then the
@@ -536,9 +582,8 @@ static bool step_gui(const Link *link)
     uint8_t cmd[512];
     int len = fc_mode_switch(cmd, sizeof cmd, FC_MODE_GUI, FC_RESOLUTION_640X480);
     FcEvent ev;
-    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_EXPOSE, &ev))
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_EXPOSE, &ev, true))
         return false;
-    print_input_event(&ev);
 
     printf("\n== set target (0x94): the root's client area, the whole screen\n");
     len = fc_set_target(cmd, sizeof cmd, 0, FC_PART_CLIENT);

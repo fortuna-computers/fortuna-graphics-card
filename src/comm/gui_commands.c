@@ -77,10 +77,23 @@ static void send_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t cou
         push_expose(window, part, area, count);
 }
 
+// Configured (type 6): window, x, y, width, height. Comes before the
+// window's Exposes, so a host knows the size it paints for.
+static void send_configured(uint16_t window, GuiRect rect)
+{
+    uint8_t e[EVENT_CONFIGURED_SIZE] = { EVENT_CONFIGURED, event_flags(false, 0) };
+    put_u16(&e[2], window);
+    put_u16(&e[4], (uint16_t)rect.x);
+    put_u16(&e[6], (uint16_t)rect.y);
+    put_u16(&e[8], rect.w);
+    put_u16(&e[10], rect.h);
+    event_push(e, sizeof e);
+}
+
 void gui_commands_enter(Framebuffer *fb)
 {
     batch.left = 0;
-    gui_enter(fb, send_expose);
+    gui_enter(fb, send_expose, send_configured);
 }
 
 // Insets in the protocol's order: top, left, bottom, right.
@@ -109,11 +122,7 @@ void cmd_create_window(Framebuffer *fb, const uint8_t *params)
         why = "not in GUI mode";
     else if (spec.flags & ~(GUI_FLAG_POPUP | GUI_FLAG_MOTION))
         why = "reserved flag bits set";
-    else if (spec.rect.x == INT16_MIN && spec.rect.y == INT16_MIN)
-        why = "placement by the card comes with task 17.5";
-    else if (spec.rect.w == 0 && spec.rect.h == 0)
-        why = "the default size comes with task 17.5";
-    else if (spec.rect.w == 0 || spec.rect.h == 0)
+    else if ((spec.rect.w == 0) != (spec.rect.h == 0))
         why = "only one of width and height is 0";
     else if ((spec.flags & GUI_FLAG_POPUP) && has_insets)
         why = "a popup has no frame (insets must be 0)";

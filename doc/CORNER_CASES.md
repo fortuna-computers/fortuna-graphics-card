@@ -25,6 +25,8 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 ## GUI mode
 
 - **A window's visible area needs more than 64 rectangles.** Visible regions are computed into a 64-rectangle scratch buffer; when an odd pile of overlapping windows needs more, rectangles are merged without ever covering another window, so a few visible pixels of that window go undrawn until its next Expose. Fix: a bigger `GUI_REGION_BOXES`, or X11-style banded regions. Lives in: `src/gui/region.c`.
+- **A window placed by the card is larger than the screen minus the cascade step.** It goes at the cascade's start (step, step) anyway and runs off the right or bottom edge; the WM can configure it (task 17.6). Fix: place it at (0, 0), or shrink it to fit. Lives in: `src/gui/windows.c` (`place`).
+- **A "configured" event lost to a full event queue.** It is not an Expose, so a full queue drops it like any other event (oldest first); a host that sent a default size then doesn't know the window's size until it asks again (nothing answers that yet). Needs about 600 events unread. Fix: keep "configured" like Exposes (never dropped). Lives in: `src/comm/gui_commands.c`, `src/comm/events.c`.
 
 ## Terminal
 

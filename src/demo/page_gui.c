@@ -11,8 +11,9 @@
 // the painting to what shows (task 17.3). App windows have a frame (insets):
 // the WM paints the title bar and border into it, the app its client area;
 // B takes the newest app window's frame off or puts it back with set insets
-// (task 17.4). Until the card places windows (17.5) the WM staggers them
-// itself.
+// (task 17.4). The card places app windows, cascading from the top-left,
+// and says where with a "configured" event (task 17.5); the WM places the
+// popups itself.
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -37,14 +38,14 @@ enum {
     BORDER = 3,
     APP_W = 260, APP_H = 160,
     POPUP_W = 180, POPUP_H = 70,
-    STAGGER = 6,                              // positions before starting over
+    STAGGER = 6,                              // popup positions before starting over
 };
 
 typedef struct {
     uint16_t id;
     bool popup;
     unsigned number;     // "Window 3"
-    int16_t x, y;
+    int16_t x, y;        // apps: where the card placed it ("configured")
     uint16_t w, h;
     uint8_t color;
     bool framed;         // app windows: insets on (B toggles)
@@ -228,8 +229,8 @@ static void paint_panel(Box area)
         "only through the protocol, like a host on",
         "SPI: commands in, events out.",
         "",
-        "N: new window  P: popup  X: close the newest",
-        "B: newest window's frame off / on",
+        "N: new window (the card places it)  P: popup",
+        "X: close the newest  B: its frame off / on",
         "The WM paints frames, apps their client areas.",
     };
     int x = p.x + 16, y = PANEL_Y + 12;
@@ -333,8 +334,8 @@ static void open_window(bool popup)
         .id = host.next_id++,
         .popup = popup,
         .number = k + 1,
-        .x = (int16_t)(popup ? 400 - 30 * step : 40 + 36 * step),
-        .y = (int16_t)(popup ? 60 + 24 * step : 50 + 28 * step),
+        .x = (int16_t)(popup ? 400 - 30 * step : FC_PLACE_AUTO),
+        .y = (int16_t)(popup ? 60 + 24 * step : FC_PLACE_AUTO),
         .w = popup ? POPUP_W : APP_W,
         .h = popup ? POPUP_H : APP_H,
         .color = colors[k % sizeof colors],
@@ -397,6 +398,14 @@ static void handle(const FcEvent *ev)
 {
     if (ev->type == FC_EV_INFO && host.width == 0) {
         start_gui(&ev->info);
+        return;
+    }
+    if (ev->type == FC_EV_CONFIGURED) {
+        AppWindow *w = find_window(ev->window);
+        if (w != nullptr) {
+            w->x = ev->configured.x;
+            w->y = ev->configured.y;
+        }
         return;
     }
     if (ev->type != FC_EV_EXPOSE)

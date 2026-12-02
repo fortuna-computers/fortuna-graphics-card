@@ -28,7 +28,8 @@ Constraints that shape the design: RAM is scarce (a 640x480 4 bpp framebuffer is
 
 - Create with x = y = -32768 means "place it for me". The card cascades from the top-left: the first window at (step, step), each next one a step down and right (step = `FORTUNA_GUI_CASCADE_STEP`, e.g. 24 px); when a window would leave the screen, the cascade starts again at the top-left.
 - w = h = 0 means a default size: half the screen in each direction.
-- When the card chose the position or the size, it sends a "configured" event with the final geometry. WM-driven placement is for later.
+- When the card chose the position or the size, it sends a "configured" event with the final geometry, before the window's Exposes (so the host knows the size it paints for). WM-driven placement is for later.
+- The cascade is a running position, not a search for free space: windows given a position and destroys don't move it, popups placed by the card take the next place too, and it starts again at (step, step) on every entry into GUI mode. Only x = y = -32768 asks for placement; one of them alone is an ordinary position. A window too large to fit even at (step, step) goes there and runs off the screen (CORNER_CASES). Done in task 17.5.
 
 ## Frame, client, insets, targets
 

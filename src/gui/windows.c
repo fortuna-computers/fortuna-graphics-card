@@ -19,6 +19,8 @@ static struct {
     bool active;
     Framebuffer *fb;
     GuiExposeFn expose;
+    GuiConfiguredFn configured;
+    int cascade;            // where the next placed window's corner goes (x = y)
     // Bottom to top: the root, normal windows, then popups.
     Window stack[FORTUNA_GUI_MAX_WINDOWS];
     int count;
@@ -171,11 +173,13 @@ static void expose(int i, FbRect within)
     }
 }
 
-void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn)
+void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn, GuiConfiguredFn configured_fn)
 {
     gui.active = true;
     gui.fb = fb;
     gui.expose = expose_fn;
+    gui.configured = configured_fn;
+    gui.cascade = FORTUNA_GUI_CASCADE_STEP;
     gui.stack[0] = (Window){
         .id = GUI_ROOT,
         .rect = { 0, 0, (uint16_t)fb->width, (uint16_t)fb->height },
@@ -206,6 +210,23 @@ bool gui_active(void)
     return gui.active;
 }
 
+// The default size and the cascade (gui_create). A window too large to fit
+// even at the cascade's start goes there anyway and runs off the screen.
+static GuiRect place(GuiRect rect)
+{
+    if (rect.w == 0 && rect.h == 0)
+        rect = (GuiRect){ rect.x, rect.y, (uint16_t)(gui.fb->width / 2),
+                          (uint16_t)(gui.fb->height / 2) };
+    if (rect.x == GUI_PLACE_AUTO && rect.y == GUI_PLACE_AUTO) {
+        int at = gui.cascade;
+        if (at + rect.w > gui.fb->width || at + rect.h > gui.fb->height)
+            at = FORTUNA_GUI_CASCADE_STEP;
+        rect.x = rect.y = (int16_t)at;
+        gui.cascade = at + FORTUNA_GUI_CASCADE_STEP;
+    }
+    return rect;
+}
+
 bool gui_create(const GuiWindowSpec *spec)
 {
     if (spec->id == GUI_ROOT || find(spec->id) >= 0) {
@@ -226,12 +247,16 @@ bool gui_create(const GuiWindowSpec *spec)
             at--;
     for (int i = gui.count; i > at; i--)
         gui.stack[i] = gui.stack[i - 1];
-    gui.stack[at] = (Window){ spec->id, spec->rect, spec->background, spec->flags, spec->insets };
+    GuiRect rect = place(spec->rect);
+    gui.stack[at] = (Window){ spec->id, rect, spec->background, spec->flags, spec->insets };
     gui.count++;
     const GuiInsets *in = &spec->insets;
-    printf("gui: window %u created at %d,%d %ux%u, insets %u,%u,%u,%u%s\n", spec->id,
-           spec->rect.x, spec->rect.y, spec->rect.w, spec->rect.h, in->top, in->left, in->bottom,
-           in->right, spec->flags & GUI_FLAG_POPUP ? " (popup)" : "");
+    bool chosen = memcmp(&rect, &spec->rect, sizeof rect) != 0;
+    printf("gui: window %u created at %d,%d %ux%u%s, insets %u,%u,%u,%u%s\n", spec->id, rect.x,
+           rect.y, rect.w, rect.h, chosen ? " (chosen by the card)" : "", in->top, in->left,
+           in->bottom, in->right, spec->flags & GUI_FLAG_POPUP ? " (popup)" : "");
+    if (chosen)
+        gui.configured(spec->id, rect);
 
     expose(at, window_box(&gui.stack[at]));
     update_clip();

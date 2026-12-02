@@ -12,6 +12,7 @@ enum {
     MOUSE_BUTTON_SIZE = 10,
     MOUSE_MOTION_SIZE = 14,
     EXPOSE_SIZE = 14,
+    CONFIGURED_SIZE = 12,
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
               && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE
@@ -374,6 +375,7 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_INFO: return INFO_SIZE;
     case FC_EV_ECHO: return ECHO_SIZE;
     case FC_EV_EXPOSE: return EXPOSE_SIZE;
+    case FC_EV_CONFIGURED: return CONFIGURED_SIZE;
     default:         return 0;
     }
 }
@@ -449,6 +451,15 @@ static void decode(const uint8_t *e, FcEvent *out)
             .w = get_u16(&e[9]),
             .h = get_u16(&e[11]),
             .count = e[13],
+        };
+        break;
+    case FC_EV_CONFIGURED:
+        out->window = get_u16(&e[2]);
+        out->configured = (FcConfigured){
+            .x = (int16_t)get_u16(&e[4]),
+            .y = (int16_t)get_u16(&e[6]),
+            .w = get_u16(&e[8]),
+            .h = get_u16(&e[10]),
         };
         break;
     default:

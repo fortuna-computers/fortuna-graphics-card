@@ -4,7 +4,8 @@
 // the demo's built-in host uses (comm_local.h); create and destroy (0x90,
 // 0x91), stacking, clipping to what shows, and Exposes (task 17.3); frame
 // and client through insets, set target on the frame, set insets (0x95)
-// (task 17.4).
+// (task 17.4); placement by the card, the default size and "configured"
+// (task 17.5).
 #include "check.h"
 
 #include "comm/comm.h"
@@ -524,10 +525,9 @@ static void test_dropped_commands(void)
     create((FcWindow){ .id = 0, .x = 0, .y = 0, .w = 10, .h = 10, .background = 5 });
     create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 10, .h = 10, .background = 5,
                        .flags = 1 << 2 });
-    create((FcWindow){ .id = 1, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 10, .h = 10,
-                       .background = 5 });
-    create((FcWindow){ .id = 1, .x = 0, .y = 0, .background = 5 });
     create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 10, .background = 5 });
+    create((FcWindow){ .id = 1, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .h = 10,
+                       .background = 5 });
     create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 10, .h = 10, .background = 5,
                        .flags = FC_WINDOW_POPUP, .insets = { .top = 2 } });
     destroy(0);
@@ -540,6 +540,94 @@ static void test_dropped_commands(void)
     create((FcWindow){ .id = 1, .x = 20, .y = 0, .w = 10, .h = 10, .background = 6 });   // in use
     CHECK(drain(ev, 8) == 1 && screen_pixel(20, 0) == 0);
 
+}
+
+static bool is_configured(const FcEvent *ev, uint16_t window, int x, int y, int w, int h)
+{
+    return ev->type == FC_EV_CONFIGURED && ev->window == window && ev->configured.x == x
+           && ev->configured.y == y && ev->configured.w == w && ev->configured.h == h;
+}
+
+// Placed by the card: "configured" with the geometry, then the Expose; the
+// window really is there.
+static void test_placement(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 100, .h = 50,
+                       .background = 4 });
+    FcEvent ev[8];
+    CHECK(drain(ev, 8) == 2);
+    CHECK(is_configured(&ev[0], 1, 24, 24, 100, 50));
+    CHECK(is_expose(&ev[1], 1, 0, 0, 100, 50, 0));
+    CHECK(area_is(24, 24, 100, 50, 4) && screen_pixel(23, 24) == 0 && screen_pixel(124, 24) == 0);
+
+    // The cascade goes on whatever the windows in between: given positions
+    // don't move it, and neither does a destroy.
+    create((FcWindow){ .id = 2, .x = 300, .y = 10, .w = 20, .h = 20, .background = 2 });
+    CHECK(drain(ev, 8) == 1 && ev[0].type == FC_EV_EXPOSE);   // no configured
+    destroy(1);
+    drain(ev, 8);
+    create((FcWindow){ .id = 3, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 100, .h = 50,
+                       .background = 3, .insets = { .top = 10 } });
+    CHECK(drain(ev, 8) == 3 && is_configured(&ev[0], 3, 48, 48, 100, 50));
+    CHECK(is_part_expose(&ev[1], 3, FC_PART_CLIENT, 0, 0, 100, 40, 1));   // the frame: the bar
+    CHECK(is_part_expose(&ev[2], 3, FC_PART_FRAME, 0, 0, 100, 10, 0));
+    create((FcWindow){ .id = 4, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 10, .h = 10,
+                       .flags = FC_WINDOW_POPUP });
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 4, 72, 72, 10, 10));
+
+    // Only one of x and y at -32768 is a position like any other.
+    create((FcWindow){ .id = 5, .x = FC_PLACE_AUTO, .y = 0, .w = 10, .h = 10 });
+    CHECK(drain(ev, 8) == 0);   // off the screen: nothing shows, nothing to expose
+    CHECK(gui_part_area(5, GUI_PART_CLIENT).w == 10);
+}
+
+// The cascade starts again at the top-left when the next window would leave
+// the screen, and on entering GUI mode again. A window too large even there
+// goes there anyway.
+static void test_placement_wraps(void)
+{
+    start_gui();
+    FcEvent ev[8];
+    int y = 0;
+    for (uint16_t id = 1; id <= 20; id++) {
+        create((FcWindow){ .id = id, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 400, .h = 200,
+                           .background = FC_BACKGROUND_NONE });
+        drain(ev, 8);
+        CHECK(ev[0].type == FC_EV_CONFIGURED && ev[0].configured.x == ev[0].configured.y);
+        y = ev[0].configured.y;
+        if (id == 10)
+            CHECK(y == 240);   // 240 + 200 = 440: fits the 480 rows; 400 wide: 640
+        if (id == 11)
+            CHECK(y == 24);    // 264 + 400 = 664 > 640: back to the start
+    }
+    CHECK(y == 24 * 10);
+
+    start_gui();
+    create((FcWindow){ .id = 1, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 20, .h = 20 });
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 1, 24, 24, 20, 20));
+    create((FcWindow){ .id = 2, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO, .w = 700, .h = 20 });
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 2, 24, 24, 700, 20));
+    CHECK(is_expose(&ev[1], 2, 0, 0, 616, 20, 0));   // what is on the screen
+}
+
+// w = h = 0: half the screen each way, at the given position or placed.
+static void test_default_size(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 10, .y = 20, .background = 6 });
+    FcEvent ev[8];
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 1, 10, 20, 320, 240));
+    CHECK(is_expose(&ev[1], 1, 0, 0, 320, 240, 0));
+    CHECK(area_is(10, 20, 320, 240, 6) && screen_pixel(330, 20) == 0);
+    create((FcWindow){ .id = 2, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO });
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 2, 24, 24, 320, 240));
+
+    start_card();
+    switch_mode(FC_MODE_GUI, FC_RESOLUTION_320X240);
+    drain(ev, 8);
+    create((FcWindow){ .id = 1, .x = FC_PLACE_AUTO, .y = FC_PLACE_AUTO });
+    CHECK(drain(ev, 8) == 2 && is_configured(&ev[0], 1, 24, 24, 160, 120));
 }
 
 static void set_insets(uint16_t window, FcInsets insets)
@@ -759,6 +847,9 @@ int main(void)
     test_table_full();
     test_many_pieces_one_expose();
     test_exposes_never_lost();
+    test_placement();
+    test_placement_wraps();
+    test_default_size();
     comm_stop();
     output_stop();
     fb_free(&card);

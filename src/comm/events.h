@@ -26,9 +26,10 @@ enum {
     EVENT_INFO = 3,
     EVENT_ECHO = 4,
     EVENT_EXPOSE = 5,
+    EVENT_CONFIGURED = 6,
 };
 
-enum { EVENT_EXPOSE_SIZE = 14 };
+enum { EVENT_EXPOSE_SIZE = 14, EVENT_CONFIGURED_SIZE = 12 };
 
 // Window parts (mouse and Expose events).
 enum { EVENT_PART_CLIENT = 0, EVENT_PART_FRAME = 1 };
