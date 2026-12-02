@@ -11,7 +11,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](
 - Pico 2 pins: SPI0 peripheral, GP2 SCK, GP3 TX (host MISO), GP4 RX (host MOSI), GP5 CSn; GP6 interrupt, GP12 resync, GP13 busy; VSync = VGA VSYNC (GP17).
 - UART default: 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit); speed can be changed in the setup menu.
 - Maximum SPI clock: reported by each card in the info query (in kHz); 1.2 MHz on the Pico 2 and the emulators, since drawing keeps up with the link up to about 1.7 MHz (see DECISIONS.md).
-- Two connectors: a dedicated serial header with the standard 6-pin FTDI cable layout, so the cable plugs straight in (for terminal-only use; only TX, RX and power are used, no flow control), and the 12-pin host connector (for SPI use).
+- Two connectors: a dedicated serial header with the standard 6-pin FTDI cable layout, so the cable plugs straight in (the only way to the terminal; only TX, RX and power are used, no flow control), and the 10-pin host connector J3 (SPI, the host pins and power; no UART).
 - SPI receive queue: 8 KB by default, configurable at build time through a CMake parameter. The busy pin goes high when the queue reaches about 75%, leaving margin for bytes already in flight, and while a defragment (0xF4) waits or runs.
 - Event queue: 64 events by default, configurable at build time through a CMake parameter. When full, the oldest events are dropped.
 

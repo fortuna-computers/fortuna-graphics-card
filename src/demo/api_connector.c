@@ -1,14 +1,14 @@
 // API reference, hardware: the card's two connectors (schematic
-// fortuna-vga.kicad_sch): J3, the 12-pin host connector, and J5, the 6-pin
-// UART header. Both drawn as in the schematic, and a table of J3's pins:
-// direction seen from the card, meaning.
+// fortuna-vga.kicad_sch): J3, the 10-pin host connector (SPI), and J5,
+// the 6-pin UART header (terminal). Both drawn as in the schematic, and a
+// table of their signals: direction seen from the card, meaning.
 #include "api_funcs.h"
 #include "gfx.h"
 
 #include <stdio.h>
 
 enum {
-    PIN_ROWS = 6,
+    PIN_ROWS = 5,
     PIN_STEP = 28,
     PIN_SIZE = 22,
     PIN_TOP = 96,
@@ -16,7 +16,7 @@ enum {
     LEFT_PIN_X = 92,
     RIGHT_PIN_X = 124,
     UART_X = 44,
-    UART_Y = 292,
+    UART_Y = 274,
     UART_STEP = 28,
     TABLE_X = 240,
     TABLE_Y = 80,
@@ -38,35 +38,37 @@ static const struct {
     [G_NONE] = { C_NAVY, C_BLUE, "not connected" },
 };
 
-// J3, pin by number (index + 1). Directions are the card's: "in" = the host drives it.
-static const struct {
+// A connector pin. Directions are the card's: "in" = the host drives it.
+typedef struct {
     const char *name;
     Group group;
     const char *dir;
     const char *meaning;
-} pins[12] = {
+} Pin;
+
+// J3, pin by number (index + 1).
+static const Pin pins[10] = {
+    { "+5V", G_POWER, "", "supply, shared with J5 and USB" },
     { "MOSI", G_SPI, "in", "SPI data, host to card" },
     { "MISO", G_SPI, "out", "SPI data, card to host: events" },
     { "SCK", G_SPI, "in", "SPI clock, mode 3" },
-    { "CS", G_SPI, "in", "SPI chip select, active low" },
-    { "INT", G_PINS, "out", "low while events are pending" },
-    { "BUSY", G_PINS, "out", "high: queue nearly full, wait" },
     { "GND", G_POWER, "", "ground" },
     { "RESYNC", G_PINS, "in", "falling edge: drop a cut command" },
-    { "RX", G_UART, "in", "UART, host to card (terminal)" },
-    { "TX", G_UART, "out", "UART, card to host (terminal)" },
+    { "BUSY", G_PINS, "out", "high: queue nearly full, wait" },
+    { "INT", G_PINS, "out", "low while events are pending" },
     { "VSYNC", G_PINS, "out", "VGA vertical sync: frame done" },
-    { "+5V", G_POWER, "", "supply, shared with J5 and USB" },
+    { "CS", G_SPI, "in", "SPI chip select, active low" },
 };
 
-// J5, pin by number: the card's TX and RX, the 6-pin FTDI cable layout
-// with the cable's GND (black) wire on pin 6.
-static const struct {
-    const char *name;
-    Group group;
-} uart_pins[6] = {
-    { "", G_NONE },    { "TX", G_UART }, { "RX", G_UART },
-    { "+5V", G_POWER }, { "", G_NONE }, { "GND", G_POWER },
+// J5, pin by number: the 6-pin FTDI cable layout, with the cable's GND
+// (black) wire on pin 6.
+static const Pin uart_pins[6] = {
+    { "", G_NONE, "", "" },
+    { "TX", G_UART, "out", "UART, card to host (terminal)" },
+    { "RX", G_UART, "in", "UART, host to card (terminal)" },
+    { "+5V", G_POWER, "", "" },
+    { "", G_NONE, "", "" },
+    { "GND", G_POWER, "", "" },
 };
 
 static const char *const notes[] = {
@@ -74,14 +76,14 @@ static const char *const notes[] = {
     "the clock the info query reports. MISO sends 0xFF while no event is waiting.",
     "BUSY and INT have 10 kOhm pull-ups to 3.3 V: a booting card reads busy, no events.",
     "RESYNC is pulled up by the card. VSYNC is the VGA signal itself, through 100 Ohm.",
-    "J5 takes a 6-pin FTDI cable (black GND wire on pin 6), for the terminal alone.",
+    "J5 takes a 6-pin FTDI cable (black GND wire on pin 6) for the terminal.",
 };
 
 const ApiFunc api_hw_connector = {
     .name = "Connectors",
     .command = "J3 host connector, J5 UART header",
-    .explain = { "Where the host plugs in: SPI for commands and events, the UART for the",
-                 "terminal, the pins that pace them, and power. Pin by pin." },
+    .explain = { "Where the host plugs in: J3 for SPI commands and events, the pins that",
+                 "pace them, and power; J5 for the UART terminal. Pin by pin." },
 };
 
 static void pin(Framebuffer *fb, int x, int y, int n, Group group)
@@ -93,8 +95,8 @@ static void pin(Framebuffer *fb, int x, int y, int n, Group group)
     gfx_text(fb, x + (PIN_SIZE - gfx_text_width(small, num)) / 2, y + 4, small, C_WHITE, num);
 }
 
-// The pin box for J3's pin n (1-12): numbered like a DIP chip, 1-6 down
-// the left (the notch side), 7-12 back up the right.
+// The pin box for J3's pin n (1-10): numbered like a DIP chip, 1-5 down
+// the left (the notch side), 6-10 back up the right.
 static void pin_box(int n, int *x, int *y)
 {
     bool left = n <= PIN_ROWS;
@@ -110,14 +112,14 @@ static void draw_host_connector(Framebuffer *fb)
     int body_w = RIGHT_PIN_X + PIN_SIZE + 8 - BODY_X;
     gfx_text(fb, 16, PIN_TOP - 24, gfx_fortuna(), C_YELLOW, "J3, host connector");
     fb_rect(fb, BODY_X, (int16_t)body_y, (uint16_t)body_w, (uint16_t)body_h, C_WHITE);
-    // The notch: a gap in the left wall between pins 3 and 4.
-    int notch_y = PIN_TOP + 3 * PIN_STEP - (PIN_STEP - PIN_SIZE) / 2 - 12;
+    // The notch: a gap in the left wall beside pin 3, the middle one.
+    int notch_y = PIN_TOP + 2 * PIN_STEP + PIN_SIZE / 2 - 12;
     fb_line(fb, BODY_X, (int16_t)notch_y, BODY_X, (int16_t)(notch_y + 24), C_BLACK);
     fb_hline(fb, BODY_X, (int16_t)notch_y, 6, C_WHITE);
     fb_line(fb, BODY_X + 5, (int16_t)notch_y, BODY_X + 5, (int16_t)(notch_y + 24), C_WHITE);
     fb_hline(fb, BODY_X, (int16_t)(notch_y + 24), 6, C_WHITE);
 
-    for (int n = 1; n <= 12; n++) {
+    for (int n = 1; n <= 10; n++) {
         int x, y;
         pin_box(n, &x, &y);
         const typeof(groups[0]) *g = &groups[pins[n - 1].group];
@@ -140,7 +142,7 @@ static void draw_uart_header(Framebuffer *fb)
     fb_rect(fb, UART_X - 4, UART_Y - 4, (uint16_t)body_w, PIN_SIZE + 8, C_WHITE);
     for (int n = 1; n <= 6; n++) {
         int x = UART_X + (n - 1) * UART_STEP;
-        const typeof(uart_pins[0]) *p = &uart_pins[n - 1];
+        const Pin *p = &uart_pins[n - 1];
         pin(fb, x, UART_Y, n, p->group);
         gfx_text(fb, x + (PIN_SIZE - gfx_text_width(small, p->name)) / 2,
                  UART_Y + PIN_SIZE + 6, small, groups[p->group].text, p->name);
@@ -157,28 +159,39 @@ static void draw_legend(Framebuffer *fb)
     }
 }
 
+typedef struct {
+    int x;
+    const char *head;
+} Column;
+
+static void table_row(Framebuffer *fb, int row, const Column *cols, const char *conn, int n,
+                      const Pin *p)
+{
+    const Font *small = gfx_fortuna();
+    int y = TABLE_Y + 24 + row * ROW_H;
+    char num[8];
+    snprintf(num, sizeof num, "%s.%d", conn, n);
+    gfx_text(fb, TABLE_X + cols[0].x, y, small, C_WHITE, num);
+    gfx_text(fb, TABLE_X + cols[1].x, y, small, groups[p->group].text, p->name);
+    gfx_text(fb, TABLE_X + cols[2].x, y, small, C_WHITE, p->dir);
+    gfx_text(fb, TABLE_X + cols[3].x, y, small, C_CYAN, p->meaning);
+}
+
 static void draw_table(Framebuffer *fb)
 {
     const Font *small = gfx_fortuna();
-    static const struct {
-        int x;
-        const char *head;
-    } cols[] = { { 0, "Pin" }, { 34, "Name" }, { 92, "Dir" }, { 126, "Use" } };
-    gfx_text(fb, TABLE_X, TABLE_Y - 18, small, C_YELLOW, "J3 pins");
+    static const Column cols[] = { { 0, "Pin" }, { 44, "Name" }, { 100, "Dir" }, { 132, "Use" } };
     for (int c = 0; c < 4; c++)
         gfx_text(fb, TABLE_X + cols[c].x, TABLE_Y, gfx_ibm(), C_YELLOW, cols[c].head);
     fb_hline(fb, TABLE_X, TABLE_Y + 18, 640 - 16 - TABLE_X, C_BLUE);
-    for (int n = 1; n <= 12; n++) {
-        int y = TABLE_Y + 24 + (n - 1) * ROW_H;
-        const typeof(pins[0]) *p = &pins[n - 1];
-        char num[4];
-        snprintf(num, sizeof num, "%2d", n);
-        gfx_text(fb, TABLE_X + cols[0].x, y, small, C_WHITE, num);
-        gfx_text(fb, TABLE_X + cols[1].x, y, small, groups[p->group].text, p->name);
-        gfx_text(fb, TABLE_X + cols[2].x, y, small, C_WHITE, p->dir);
-        gfx_text(fb, TABLE_X + cols[3].x, y, small, C_CYAN, p->meaning);
-    }
-    gfx_text(fb, TABLE_X, TABLE_Y + 24 + 12 * ROW_H + 4, small, C_BLUE,
+    // All of J3, then J5's signal pins (its power pins are J3's too).
+    int row = 0;
+    for (int n = 1; n <= 10; n++)
+        table_row(fb, row++, cols, "J3", n, &pins[n - 1]);
+    for (int n = 1; n <= 6; n++)
+        if (uart_pins[n - 1].group == G_UART)
+            table_row(fb, row++, cols, "J5", n, &uart_pins[n - 1]);
+    gfx_text(fb, TABLE_X, TABLE_Y + 24 + row * ROW_H + 4, small, C_BLUE,
              "Dir is the card's: in = the host drives it");
 }
 
@@ -187,7 +200,7 @@ void api_connector_draw(Framebuffer *fb)
     fb_clear(fb, C_BLACK);
     gfx_page_title(fb, "CONNECTORS", "J3 host connector, J5 UART header", "Hardware");
     gfx_text(fb, 16, 48, gfx_fortuna(), C_CYAN,
-             "SPI for commands and events, the UART for the terminal, the pins that pace them.");
+             "J3: SPI for commands and events, and the pins that pace them. J5: the terminal.");
     draw_host_connector(fb);
     draw_uart_header(fb);
     draw_legend(fb);
