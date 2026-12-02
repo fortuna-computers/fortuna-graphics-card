@@ -67,6 +67,11 @@ static void print_input_event(const FcEvent *ev)
         const FcMouseMotion *m = &ev->mouse_motion;
         printf("  motion to %d,%d (moved %d,%d), buttons 0x%02X, in window %u %s", m->x, m->y,
                m->dx, m->dy, m->buttons, ev->window, part_name(ev->part));
+    } else if (ev->type == FC_EV_EXPOSE) {
+        const FcExpose *e = &ev->expose;
+        printf("  expose window %u %s: %d,%d %ux%u, %u more\n", ev->window, part_name(ev->part),
+               e->x, e->y, e->w, e->h, e->count);
+        return;
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;
@@ -182,7 +187,8 @@ static bool step_info(const Link *link)
     const FcInfo *i = &ev.info;
     printf("  protocol version     %u%s\n", i->protocol_version,
            i->protocol_version == FC_PROTOCOL_VERSION ? "" : " (this program speaks another version!)");
-    printf("  mode / resolution    %u / %u\n", i->mode, i->resolution);
+    printf("  mode / resolution    %u / %u%s\n", i->mode, i->resolution,
+           i->mode == FC_MODE_GUI ? " (GUI)" : "");
     printf("  total memory         %lu bytes\n", (unsigned long)i->total_memory);
     printf("  available memory     %lu bytes\n", (unsigned long)i->available_memory);
     printf("  largest free block   %lu bytes\n", (unsigned long)i->largest_free_block);
@@ -491,6 +497,56 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
+// GUI mode (task 17.2): the mode switch's root and its Expose, then the
+// root's client area as the target (the whole screen) and its frame (empty:
+// nothing shows), and a window that doesn't exist (no target: the card
+// drops the drawing and logs it).
+static bool step_gui(const Link *link)
+{
+    printf("\n== GUI mode (0x01 mode 3): the root and its Expose\n");
+    FcInfo info;
+    if (!read_info(link, &info))
+        return false;
+    if (info.max_windows == 0) {
+        printf("  the card has no GUI mode (max windows 0): skipped\n");
+        return true;
+    }
+    uint8_t cmd[512];
+    int len = fc_mode_switch(cmd, sizeof cmd, FC_MODE_GUI, FC_RESOLUTION_640X480);
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_EXPOSE, &ev))
+        return false;
+    print_input_event(&ev);
+
+    printf("\n== set target (0x94): the root's client area, the whole screen\n");
+    len = fc_set_target(cmd, sizeof cmd, 0, FC_PART_CLIENT);
+    int n = mode_frame(cmd + len, sizeof cmd - (size_t)len, 640, 480);
+    if (n < 0 || !send_commands(link, cmd, (size_t)(len + n)))
+        return false;
+
+    printf("\n== set target (0x94): the root's frame, empty: the red box doesn't show\n");
+    len = fc_set_target(cmd, sizeof cmd, 0, FC_PART_FRAME);
+    len += fc_rect(cmd + len, sizeof cmd - (size_t)len, 280, 200, 80, 80, 8, true);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+
+    printf("\n== set target (0x94): window 7, which doesn't exist: no target, the card drops "
+           "the box (and logs it)\n");
+    len = fc_set_target(cmd, sizeof cmd, 7, FC_PART_CLIENT);
+    len += fc_rect(cmd + len, sizeof cmd - (size_t)len, 280, 200, 80, 80, 8, true);
+    len += fc_set_target(cmd + len, sizeof cmd - (size_t)len, 0, FC_PART_CLIENT);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len) || !read_info(link, &info))
+        return false;
+    if (info.mode != FC_MODE_GUI) {
+        fprintf(stderr, "the card left GUI mode (mode %u)\n", info.mode);
+        return false;
+    }
+    pause_seconds(MODE_SHOW_SECONDS);
+    return true;
+}
+
 // Scroll (0x2E) live: the picture travels up, left, down and right, one
 // step per VSync (0x2C in single buffer waits for it), so it ends where it
 // started with black edges. The odd horizontal step takes the slowest path.
@@ -680,7 +736,7 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;
-    if (!step_modes(link) || !step_wide(link))
+    if (!step_modes(link) || !step_wide(link) || !step_gui(link))
         return false;
     if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
         return false;

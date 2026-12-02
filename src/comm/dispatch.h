@@ -7,10 +7,10 @@
 
 #include "framebuffer/framebuffer.h"
 
-#define PROTOCOL_VERSION 2
+#include <stddef.h>
+#include <stdint.h>
 
-// Info query's maximum windows, root included: 0 = no GUI mode (yet: task 17.2).
-#define GUI_MAX_WINDOWS 0
+#define PROTOCOL_VERSION 2
 
 // Sets the framebuffer the drawing commands draw into and forgets any
 // command half received.
@@ -20,6 +20,13 @@ void dispatch_reset(Framebuffer *fb);
 // rest of its bytes. While a buffer swap is pending (until the next VSync),
 // commands wait in the queue.
 void dispatch_run(void);
+
+// Runs the commands in bytes at once, as dispatch_run does for the SPI
+// queue (comm_local_send). The bytes should hold whole commands: what is
+// left over (a command cut off, or anything after a swap, which can't wait
+// for the VSync here) is dropped and logged. Refused, logged, while a host
+// list or stream command is still arriving.
+void dispatch_run_local(const uint8_t *bytes, size_t n);
 
 // Acts on a resync pulse (rxq_resync), if one came: drops the bytes received
 // before it and abandons a list or stream command cut off by it (logged).

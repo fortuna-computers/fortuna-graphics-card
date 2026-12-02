@@ -2,6 +2,7 @@
 
 #include "comm.h"
 #include "fonts/fonts.h"
+#include "gui/windows.h"
 #include "framebuffer/pointer.h"
 #include "framebuffer/slot_memory.h"
 #include "images/images.h"
@@ -12,6 +13,7 @@
 
 bool terminal_mode_enter(Framebuffer *fb)
 {
+    gui_leave();
     images_delete_all();
     fonts_delete_all();
     slot_memory_release();   // libvterm's screen needs the memory

@@ -31,6 +31,7 @@ typedef struct {
     // frees its slot). Null when there is nothing to undo; end is not called.
     void (*abort)(Framebuffer *fb);
     bool terminal;   // also runs in terminal mode; others are skipped there (bytes read, logged)
+    bool draws;      // draws into the GUI target (0x20-0x2B)
 } Command;
 
 enum {
@@ -40,6 +41,12 @@ enum {
 
 // The command for an opcode, or null if it is not implemented.
 const Command *command_get(uint8_t opcode);
+
+// Whether a command may run in the card's current mode. When not (logged if
+// it is a mistake), the dispatcher reads its bytes and drops them: anything
+// but info, mode switch, demo, echo and no-op in terminal mode; in GUI mode,
+// drawing with no target, or (silently) into an empty part.
+bool command_allowed(uint8_t opcode, const Command *cmd);
 
 // 0xF4 only marks the defragment as waiting; the dispatcher stops there, the
 // platform raises busy (comm_busy) and the next comm_core_run does the work,

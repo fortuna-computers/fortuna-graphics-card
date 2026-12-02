@@ -11,9 +11,11 @@ enum {
     KEY_MAX_SIZE = 9,
     MOUSE_BUTTON_SIZE = 10,
     MOUSE_MOTION_SIZE = 14,
+    EXPOSE_SIZE = 14,
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
-              && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE);
+              && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE
+              && EXPOSE_SIZE <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
 {
@@ -270,6 +272,14 @@ int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part)
+{
+    uint8_t cmd[4] = { 0x94 };
+    uint8_t *p = put_u16(&cmd[1], window);
+    *p = (uint8_t)part;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_pointer(uint8_t *buf, size_t max, bool show)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
@@ -328,6 +338,7 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_MOUSE_MOTION: return MOUSE_MOTION_SIZE;
     case FC_EV_INFO: return INFO_SIZE;
     case FC_EV_ECHO: return ECHO_SIZE;
+    case FC_EV_EXPOSE: return EXPOSE_SIZE;
     default:         return 0;
     }
 }
@@ -392,6 +403,17 @@ static void decode(const uint8_t *e, FcEvent *out)
             .dx = (int16_t)get_u16(&e[9]),
             .dy = (int16_t)get_u16(&e[11]),
             .buttons = e[13],
+        };
+        break;
+    case FC_EV_EXPOSE:
+        out->window = get_u16(&e[2]);
+        out->part = (FcPart)e[4];
+        out->expose = (FcExpose){
+            .x = (int16_t)get_u16(&e[5]),
+            .y = (int16_t)get_u16(&e[7]),
+            .w = get_u16(&e[9]),
+            .h = get_u16(&e[11]),
+            .count = e[13],
         };
         break;
     default:

@@ -233,10 +233,10 @@ static void test_mode_switch_command(void)
     CHECK(info_mode() == 0x11);
 
     // Rejected: reserved mode, reserved resolution. The mode and the
-    // picture stay. (Terminal mode: test_terminal.c.)
+    // picture stay. (Terminal mode: test_terminal.c; GUI mode: test_gui.c.)
     send(b, fc_clear(b, sizeof b, 6));
     uint8_t *pixels = card.pixels;
-    send((const uint8_t[]){ 0x01, 0x30 }, 2);
+    send((const uint8_t[]){ 0x01, 0x40 }, 2);
     send((const uint8_t[]){ 0x01, 0x13 }, 2);
     send((const uint8_t[]){ 0x01, 0x2F }, 2);
     CHECK(card.pixels == pixels && card.width == 640 && card.height == 240);

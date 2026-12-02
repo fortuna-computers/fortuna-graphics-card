@@ -1,10 +1,12 @@
 #include "comm_core.h"
 
+#include "comm_local.h"
 #include "commands.h"
 #include "demo/demo.h"
 #include "dispatch.h"
 #include "events.h"
 #include "fonts/fonts.h"
+#include "gui/windows.h"
 #include "framebuffer/slot_memory.h"
 #include "images/images.h"
 #include "input/input_core.h"
@@ -29,6 +31,7 @@ bool comm_core_init(Framebuffer *fb)
         fprintf(stderr, "comm: no framebuffer to draw into\n");
         return false;
     }
+    gui_leave();
     terminal_mode_leave();
     card_fb = fb;
     rxq_reset();
@@ -46,10 +49,12 @@ bool comm_core_init(Framebuffer *fb)
     return true;
 }
 
+// While the demo runs its built-in host reads the events (comm_local.h).
+// The flag only ever turns on, between two exchanges.
 uint8_t comm_spi_exchange(uint8_t mosi)
 {
     rxq_push(mosi);
-    return event_stream_next();
+    return demo_running() ? EVENT_IDLE : event_stream_next();
 }
 
 void comm_resync(void)
@@ -68,6 +73,19 @@ bool comm_start_terminal(void)
     return terminal_mode_enter(card_fb);
 }
 
+// comm_local.h lives here, not in a file of its own: the demo calls it from
+// a library linked after the platform's archive, which would leave a file
+// nothing else uses out of the link.
+void comm_local_send(const uint8_t *bytes, size_t n)
+{
+    dispatch_run_local(bytes, n);
+}
+
+uint8_t comm_local_event_byte(void)
+{
+    return event_stream_next();
+}
+
 bool comm_busy(void)
 {
     return rxq_busy() || commands_defragment_waiting();
@@ -75,7 +93,7 @@ bool comm_busy(void)
 
 bool comm_irq(void)
 {
-    return events_pending();
+    return !demo_running() && events_pending();
 }
 
 // While the demo runs (0xF0, until reset) it owns the card: host bytes are

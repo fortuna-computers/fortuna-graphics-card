@@ -1,0 +1,13 @@
+// GUI mode's commands (0x90-0x98, protocol.md § GUI mode): parameter bytes
+// in, window-table calls (gui/windows.h) out; exposures back out as Expose
+// events. Run by the dispatcher through commands.c.
+#pragma once
+
+#include "framebuffer/framebuffer.h"
+
+#include <stdint.h>
+
+// Enters GUI mode on fb (mode switch to mode 3): the root and its Expose.
+void gui_commands_enter(Framebuffer *fb);
+
+void cmd_set_target(Framebuffer *fb, const uint8_t *params);

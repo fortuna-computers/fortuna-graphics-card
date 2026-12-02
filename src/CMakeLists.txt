@@ -85,6 +85,7 @@ add_library(fortuna_comm OBJECT
     comm/draw_commands.c
     comm/events.c
     comm/font_commands.c
+    comm/gui_commands.c
     comm/image_commands.c
     comm/input_events.c
     comm/rx_queue.c
@@ -92,12 +93,19 @@ add_library(fortuna_comm OBJECT
     comm/uart_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_demo fortuna_terminal)
+    fortuna_fonts fortuna_gui fortuna_demo fortuna_terminal)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
     FORTUNA_EVENT_QUEUE_BYTES=${FORTUNA_EVENT_QUEUE_BYTES})
 fortuna_warnings(fortuna_comm)
 
+
+# GUI module: GUI mode's window table (doc/modules/gui.md).
+add_library(fortuna_gui STATIC gui/windows.c)
+target_include_directories(fortuna_gui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fortuna_gui PUBLIC fortuna_framebuffer)
+target_compile_definitions(fortuna_gui PUBLIC FORTUNA_GUI_MAX_WINDOWS=${FORTUNA_GUI_MAX_WINDOWS})
+fortuna_warnings(fortuna_gui)
 
 # Images module: FVB format (shared with the converter), image slots, drawing.
 add_library(fortuna_images STATIC
@@ -116,7 +124,9 @@ target_link_libraries(fortuna_fonts PUBLIC fortuna_framebuffer fortuna_fvf)
 fortuna_warnings(fortuna_fonts)
 
 # Demo (0xF0): showcase and API reference drawn by the card itself. It calls
-# the client library to show the bytes of each example command.
+# the client library to show the bytes of each example command, and its GUI
+# page is a built-in host that runs commands through comm_local.h (in
+# fortuna_comm, which every program linking the demo has).
 add_library(fortuna_demo STATIC
     demo/demo.c
     demo/gfx.c
@@ -132,7 +142,6 @@ add_library(fortuna_demo STATIC
     demo/page_paintings.c
     demo/page_solids.c
     demo/page_terrain.c
-    demo/gui.c
     demo/page_gui.c
     demo/api_index.c
     demo/api_setup.c
@@ -146,7 +155,7 @@ add_library(fortuna_demo STATIC
     demo/page_edid.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_demo PUBLIC fortuna_framebuffer fortuna_input fortuna_images
-    fortuna_fonts fortuna_client fortuna_edid m)
+    fortuna_fonts fortuna_gui fortuna_client fortuna_edid m)
 fortuna_warnings(fortuna_demo)
 
 # libvterm (third_party/libvterm, unmodified): the VT220/xterm state machine

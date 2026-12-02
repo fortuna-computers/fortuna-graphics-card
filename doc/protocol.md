@@ -40,7 +40,7 @@ Query command. The response is not sent directly: it goes into the event queue a
 | Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit r = resolution code r of the mode-switch byte: bits 0–2 = the 4:3 resolutions, bits 3–5 = the 16:9 ones, reported only while the monitor is set to 16:9 (0x02); other bits reserved, up to 8 resolutions) |
 | Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
 | Maximum SPI clock | 16 bits | In kHz (1200 on the Pico 2: drawing keeps up with the link up to about 1.7 MHz without a busy pin; slower chips report less) |
-| Maximum windows | 1 byte | GUI mode's windows, root included (`FORTUNA_GUI_MAX_WINDOWS`); 0 = this card has no GUI mode. 0 until GUI mode is implemented (task 17.2) |
+| Maximum windows | 1 byte | GUI mode's windows, root included (`FORTUNA_GUI_MAX_WINDOWS`); 0 = this card has no GUI mode (32 by default) |
 
 ### Initialization (0x01 — mode switch)
 

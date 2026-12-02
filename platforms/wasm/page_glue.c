@@ -73,7 +73,8 @@ static void append_info(char *out, int max, int *len, const FcInfo *i)
 {
     append(out, max, len, "info event\n");
     append(out, max, len, "  protocol version     %u\n", i->protocol_version);
-    append(out, max, len, "  mode / resolution    %u / %u\n", i->mode, i->resolution);
+    append(out, max, len, "  mode / resolution    %u / %u%s\n", i->mode, i->resolution,
+           i->mode == FC_MODE_GUI ? " (GUI)" : "");
     append(out, max, len, "  total memory         %lu bytes\n", (unsigned long)i->total_memory);
     append(out, max, len, "  available memory     %lu bytes\n", (unsigned long)i->available_memory);
     append(out, max, len, "  largest free block   %lu bytes\n", (unsigned long)i->largest_free_block);
@@ -136,6 +137,12 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
         const FcMouseMotion *m = &ev->mouse_motion;
         append(out, max, len, "mouse motion to %d,%d (moved %d,%d), buttons 0x%02X, in window %u %s\n",
                m->x, m->y, m->dx, m->dy, m->buttons, ev->window, part_name(ev->part));
+        break;
+    }
+    case FC_EV_EXPOSE: {
+        const FcExpose *e = &ev->expose;
+        append(out, max, len, "expose window %u %s: %d,%d %ux%u, %u more\n", ev->window,
+               part_name(ev->part), e->x, e->y, e->w, e->h, e->count);
         break;
     }
     case FC_EV_ERROR:

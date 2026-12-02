@@ -7,6 +7,7 @@
 #include "framebuffer/pointer.h"
 #include "framebuffer/slot_memory.h"
 #include "gfx.h"
+#include "gui/windows.h"
 #include "images/images.h"
 #include "input/input_core.h"
 #include "output/output.h"
@@ -50,7 +51,7 @@ static const DemoSection sections[] = {
       COUNT(color_pages), false },
     { "3D wireframe", "Solids and a fly-over", wireframe_pages,
       COUNT(wireframe_pages), false },
-    { "GUI", "A desktop: windows, widgets", gui_pages, COUNT(gui_pages), false },
+    { "GUI", "A window manager on the card", gui_pages, COUNT(gui_pages), false },
     { "Monitor", "What it says about itself (EDID)", monitor_pages, COUNT(monitor_pages),
       false },
     { "API reference", "Every function, its bytes", api_pages, API_PAGES, true },
@@ -273,11 +274,13 @@ static void handle_input(void)
     }
 }
 
-// Sets up the page's mode and restarts the random numbers.
+// Sets up the page's mode and restarts the random numbers. Leaves GUI mode,
+// which the GUI page's built-in host may have entered.
 static void enter_page(void)
 {
     const DemoPage *p = current_page();
     Framebuffer *fb = demo.fb;
+    gui_leave();
     if (fb->resolution != p->resolution || fb_is_double(fb) != p->double_buffer) {
         if (!output_set_mode(p->resolution, p->double_buffer))
             fprintf(stderr, "demo: cannot switch to the mode of page '%s'\n", p->title);

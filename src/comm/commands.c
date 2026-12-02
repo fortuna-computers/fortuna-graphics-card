@@ -6,6 +6,8 @@
 #include "draw_commands.h"
 #include "events.h"
 #include "font_commands.h"
+#include "gui/windows.h"
+#include "gui_commands.h"
 #include "fonts/fonts.h"
 #include "framebuffer/pointer.h"
 #include "framebuffer/slot_memory.h"
@@ -20,7 +22,7 @@
 #include <stdio.h>
 
 // Upper nibble of the mode byte (mode switch and info response).
-enum { MODE_TERMINAL = 0, MODE_SINGLE = 1, MODE_DOUBLE = 2 };
+enum { MODE_TERMINAL = 0, MODE_SINGLE = 1, MODE_DOUBLE = 2, MODE_GUI = 3 };
 
 static const char *const resolution_names[FB_RES_COUNT] = {
     [FB_RES_640X480] = "640x480",
@@ -37,6 +39,7 @@ static const char *const resolution_names[FB_RES_COUNT] = {
 static uint8_t current_mode(const Framebuffer *fb)
 {
     uint8_t mode = terminal_mode_active() ? MODE_TERMINAL
+                 : gui_active()           ? MODE_GUI
                  : fb_is_double(fb)       ? MODE_DOUBLE
                                           : MODE_SINGLE;
     uint8_t resolution = fb->resolution == FB_RES_CUSTOM ? FB_RES_640X480 : (uint8_t)fb->resolution;
@@ -63,25 +66,28 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
                       | (info.mouse_connected ? 2 : 0)
                       | (info.output_type & 7) << 2);
     put_u16(&e[19], info.max_spi_clock_khz);
-    e[21] = GUI_MAX_WINDOWS;
+    e[21] = FORTUNA_GUI_MAX_WINDOWS;
     event_push(e, sizeof e);
 }
 
 // 0x01. A rejected switch keeps the mode the card had (contents cleared if
-// the framebuffer was already reallocated; a terminal starts over); the host
-// sees it in the info response. A switch that gets as far as the output
-// empties every image and uploaded font slot first (their memory may be
-// needed). Terminal mode ignores the resolution bits (protocol.md);
-// switching to it again restarts the terminal with a clear screen.
+// the framebuffer was already reallocated; a terminal starts over, GUI mode
+// with a new root); the host sees it in the info response. A switch that
+// gets as far as the output destroys every window and empties every image
+// and uploaded font slot first (their memory may be needed). Terminal mode
+// ignores the resolution bits (protocol.md); switching to it again restarts
+// the terminal with a clear screen. While the demo runs (its built-in host
+// switches modes) the slot memory stays with the demo.
 static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 {
     unsigned mode = params[0] >> 4;
     unsigned resolution = params[0] & 0x0F;
     if (mode == MODE_TERMINAL) {
+        gui_leave();
         terminal_mode_enter(fb);
         return;
     }
-    if (mode != MODE_SINGLE && mode != MODE_DOUBLE) {
+    if (mode != MODE_SINGLE && mode != MODE_DOUBLE && mode != MODE_GUI) {
         fprintf(stderr, "comm: mode switch rejected: reserved mode %u\n", mode);
         return;
     }
@@ -96,18 +102,25 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
     }
     bool double_buffer = mode == MODE_DOUBLE;
     bool was_terminal = terminal_mode_active();
+    bool was_gui = gui_active();
+    gui_leave();
     terminal_mode_leave();   // frees libvterm's memory for the new framebuffer
     images_delete_all();
     fonts_delete_all();
     slot_memory_release();   // the new framebuffer may need its memory
     if (output_set_mode((FbResolution)resolution, double_buffer)) {
-        printf("comm: graphics mode %s, %s buffer\n", resolution_names[resolution],
-               double_buffer ? "double" : "single");
+        printf("comm: %s mode %s, %s buffer\n", mode == MODE_GUI ? "GUI" : "graphics",
+               resolution_names[resolution], double_buffer ? "double" : "single");
+        if (mode == MODE_GUI)
+            gui_commands_enter(fb);
     } else if (was_terminal) {
         terminal_mode_enter(fb);   // claims what memory it can itself
         return;
+    } else if (was_gui) {
+        gui_commands_enter(fb);
     }
-    slot_memory_claim();
+    if (!demo_running())
+        slot_memory_claim();
 }
 
 // 0x02: the monitor's shape, until reboot (never saved). The output rejects
@@ -159,8 +172,12 @@ void commands_reset(void)
 static void cmd_demo(Framebuffer *fb, const uint8_t *params)
 {
     (void)params;
+    gui_leave();
     terminal_mode_leave();
     demo_start(fb);
+    // From here on the demo's built-in host reads the events; the SPI side
+    // sees idle (demo_running), so nothing is streaming out of the queue.
+    events_reset();
 }
 
 // The host sends it while reading the event stream with nothing to say.
@@ -213,28 +230,31 @@ static const Command commands[256] = {
                .end = cmd_upload_font_end, .abort = cmd_upload_font_end },
     [0x12] = { .name = "delete image", .param_len = 2, .run = cmd_delete_image },
     [0x13] = { .name = "delete font", .param_len = 2, .run = cmd_delete_font },
-    [0x20] = { .name = "clear", .param_len = 1, .run = cmd_clear },
-    [0x21] = { .name = "pixel", .param_len = 5, .run = cmd_pixel },
+    [0x20] = { .name = "clear", .param_len = 1, .run = cmd_clear, .draws = true },
+    [0x21] = { .name = "pixel", .param_len = 5, .run = cmd_pixel, .draws = true },
     [0x22] = { .name = "pixels", .param_len = 3, .run = cmd_pixels,
-               .item_len = 4, .item = cmd_pixels_item },
+               .item_len = 4, .item = cmd_pixels_item, .draws = true },
     [0x23] = { .name = "pixels colored", .param_len = 2, .run = cmd_pixels_colored,
-               .item_len = 5, .item = cmd_pixels_colored_item },
-    [0x24] = { .name = "line", .param_len = 9, .run = cmd_line },
+               .item_len = 5, .item = cmd_pixels_colored_item, .draws = true },
+    [0x24] = { .name = "line", .param_len = 9, .run = cmd_line, .draws = true },
     [0x25] = { .name = "polyline", .param_len = 4, .run = cmd_polyline,
-               .item_len = 4, .item = cmd_polyline_item, .end = cmd_polyline_end },
-    [0x26] = { .name = "circle", .param_len = 8, .run = cmd_circle },
-    [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect },
+               .item_len = 4, .item = cmd_polyline_item, .end = cmd_polyline_end,
+               .draws = true },
+    [0x26] = { .name = "circle", .param_len = 8, .run = cmd_circle, .draws = true },
+    [0x27] = { .name = "rect", .param_len = 10, .run = cmd_rect, .draws = true },
     [0x28] = { .name = "text", .param_len = 10, .run = cmd_text,
-               .stream_len = cmd_text_len, .stream = cmd_text_data, .end = cmd_text_end },
-    [0x29] = { .name = "image", .param_len = 6, .run = cmd_image },
+               .stream_len = cmd_text_len, .stream = cmd_text_data, .end = cmd_text_end,
+               .draws = true },
+    [0x29] = { .name = "image", .param_len = 6, .run = cmd_image, .draws = true },
     [0x2A] = { .name = "advanced image", .param_len = 7, .run = cmd_image_advanced,
                .stream_len = cmd_image_advanced_len, .stream = cmd_image_advanced_data,
-               .end = cmd_image_advanced_end },
+               .end = cmd_image_advanced_end, .draws = true },
     [0x2B] = { .name = "raw pixels", .param_len = 8, .run = cmd_raw_pixels,
-               .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data },
+               .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data, .draws = true },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0x94] = { .name = "set target", .param_len = 3, .run = cmd_set_target },
     [0x96] = { .name = "motion events", .param_len = 3, .run = cmd_motion_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
@@ -242,6 +262,26 @@ static const Command commands[256] = {
     [0xF4] = { .name = "defragment", .run = cmd_defragment },
     [0xFF] = { .name = "no-op", .run = cmd_noop, .terminal = true },
 };
+
+bool command_allowed(uint8_t opcode, const Command *cmd)
+{
+    if (!cmd->terminal && terminal_mode_active()) {
+        fprintf(stderr, "comm: 0x%02X %s ignored in terminal mode (switch to graphics first)\n",
+                opcode, cmd->name);
+        return false;
+    }
+    if (cmd->draws && gui_active()) {
+        if (!gui_has_target()) {
+            fprintf(stderr, "comm: 0x%02X %s dropped: no target (set one with 0x94)\n", opcode,
+                    cmd->name);
+            return false;
+        }
+        GuiRect area = gui_target_area();
+        if (area.w == 0 || area.h == 0)
+            return false;   // an empty part: nothing to draw, nothing wrong
+    }
+    return true;
+}
 
 const Command *command_get(uint8_t opcode)
 {

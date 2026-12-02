@@ -39,7 +39,7 @@ Before revisiting a topic, check `doc/DECISIONS.md`.
 
 ## Architecture in brief
 
-- **Final modules** (shared C code): framebuffer, images, fonts, terminal.
+- **Final modules** (shared C code): framebuffer, images, fonts, terminal, gui (GUI mode's window table).
 - **Virtual modules** (prototypes implemented per platform, chosen at build time): communication, input, output, configuration and storage, system information.
 - Platforms: Pico 2 + VGA (later DVI), visual emulator (SDL3, two threads mirroring the two cores, TCP to host), test emulator (headless, single-threaded, deterministic, PNG + hex-text framebuffer capture), WebAssembly.
 - Pico 2 cores: Core 1 = video output + input; Core 0 = communication + drawing.

@@ -23,9 +23,10 @@ enum {
     EVENT_MOUSE_MOTION = 2,
     EVENT_INFO = 3,
     EVENT_ECHO = 4,
+    EVENT_EXPOSE = 5,
 };
 
-// Window parts (keyboard and mouse events, later Expose).
+// Window parts (mouse and Expose events).
 enum { EVENT_PART_CLIENT = 0, EVENT_PART_FRAME = 1 };
 
 // Second byte of an event: pressed in bit 4, modifiers in bits 3..0.

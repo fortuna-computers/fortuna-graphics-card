@@ -30,6 +30,7 @@ Written in C. "Virtual" modules are a set of function prototypes that each platf
 | Images | No | Final |
 | Fonts | Yes | Final |
 | Terminal | No | Final |
+| GUI (window table, `src/gui/`) | No | Final |
 | Input | Yes | Virtual |
 | Output | Yes | Virtual |
 | Configuration and storage | Yes | Virtual |

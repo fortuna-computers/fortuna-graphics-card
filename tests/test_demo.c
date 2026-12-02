@@ -1,15 +1,17 @@
 // Demo (0xF0, task 11.2) on the test emulator: starting it, the host locked
 // out, the menu and the API pages as reference images, and moving between
-// them with the keyboard and the mouse.
+// them with the keyboard and the mouse; the GUI page's built-in host.
 #include "check.h"
 #include "reference.h"
 
 #include "comm/comm.h"
+#include "comm/comm_core.h"
 #include "comm_test.h"
 #include "config_storage_test.h"
 #include "demo/demo.h"
 #include "demo/pages.h"
 #include "fortuna_client.h"
+#include "gui/windows.h"
 #include "input/input.h"
 #include "input/input_core.h"
 #include "output/emulator/edid_emulator.h"
@@ -278,27 +280,6 @@ static void test_every_page(void)
     }
 }
 
-// The pointer, as the tests move it (it starts in the middle).
-static int pointer_x = 320, pointer_y = 240;
-
-static void move_to(int x, int y, uint8_t buttons)
-{
-    input_mouse_report((int16_t)(x - pointer_x), (int16_t)(y - pointer_y), 0, buttons);
-    pointer_x = x;
-    pointer_y = y;
-    run_frames(1);
-}
-
-static void click_at(int x, int y)
-{
-    move_to(x, y, 0);
-    move_to(x, y, 1 << INPUT_BUTTON_LEFT);
-    move_to(x, y, 0);
-}
-
-// The GUI desktop with the mouse: drag the Widgets window by its title,
-// tick a check box, pick an accent, close About with its close box and open
-// it again from its icon (double click), then open the menu.
 // The Monitor page when the monitor didn't answer for EDID (the page with
 // the emulators' made-up monitor is in test_every_page).
 static void test_edid_no_answer(void)
@@ -331,29 +312,30 @@ static void test_tab_aspect(void)
     CHECK(config_storage_test_writes() == writes);
 }
 
+// The GUI page is a built-in host (task 17.2): it puts the card in GUI mode
+// through the dispatcher and reads the root's Expose itself, so the SPI
+// side sees no events; leaving the page leaves GUI mode.
 static void test_gui(void)
 {
     start_card();
     start_demo();
-    input_mouse_connected(true);
     input_keyboard_connected(true);
     key(KEY_4);
     run_frames(2);
-    CHECK(fb.resolution == FB_RES_640X480 && fb_is_double(&fb));
+    CHECK(fb.resolution == FB_RES_640X480 && !fb_is_double(&fb));
+    CHECK(gui_active());
+    CHECK(!comm_irq());
+    uint8_t idle[16], rx[16];
+    memset(idle, 0xFF, sizeof idle);
+    send(idle, sizeof idle, rx);
+    CHECK(rx[0] == 0xFF && rx[15] == 0xFF);
+    // The desktop: the menu bar, the dotted dark green desktop.
+    CHECK(fb_get_pixel(&fb, 2, 2) == 15);
+    CHECK(fb_get_pixel(&fb, 2, 30) == 2 && fb_get_pixel(&fb, 4, 24) == 4);
 
-    move_to(160, 50, 0);                          // Widgets' title bar
-    move_to(160, 50, 1 << INPUT_BUTTON_LEFT);
-    move_to(200, 80, 1 << INPUT_BUTTON_LEFT);     // dragged 40 right, 30 down
-    move_to(200, 80, 0);
-    click_at(144 + 20, 70 + 74 + 6);              // "Dotted desktop": off
-    click_at(144 + 196, 70 + 102);                // accent: Magenta
-    click_at(334 + 290 - 14, 250 + 10);           // About's close box
-    click_at(44, 60);                             // the About icon, twice
-    click_at(44, 60);
-    click_at(30, 10);                             // the Fortuna menu
-    move_to(60, 50, 0);                           // over "Widgets"
-    run_frames(2);
-    CHECK(shown_matches("demo_gui_used"));
+    key(KEY_ESCAPE);
+    CHECK(on_menu());
+    CHECK(!gui_active());
 }
 
 int main(void)

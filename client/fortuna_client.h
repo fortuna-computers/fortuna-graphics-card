@@ -19,7 +19,15 @@
 int fc_info(uint8_t *buf, size_t max);
 
 // Mode switch (0x01): upper and lower nibble of the parameter byte.
-typedef enum { FC_MODE_TERMINAL = 0, FC_MODE_SINGLE = 1, FC_MODE_DOUBLE = 2 } FcMode;
+// FC_MODE_GUI: single buffer plus windows (the info query's max_windows is
+// not 0); entering it creates the root, window 0, and sends one Expose for
+// it. Any mode switch destroys every window.
+typedef enum {
+    FC_MODE_TERMINAL = 0,
+    FC_MODE_SINGLE = 1,
+    FC_MODE_DOUBLE = 2,
+    FC_MODE_GUI = 3,
+} FcMode;
 typedef enum {
     FC_RESOLUTION_640X480 = 0,
     FC_RESOLUTION_640X240 = 1,
@@ -165,6 +173,19 @@ int fc_demo(uint8_t *buf, size_t max);
 // demo, the mouse is the card's own).
 int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on);
 
+// Part of a window an event is about (FcEvent.part, fc_set_target).
+typedef enum {
+    FC_PART_CLIENT = 0,    // the application's area (outside GUI mode: the screen)
+    FC_PART_FRAME = 1,     // the ring around it the window manager draws
+} FcPart;
+
+// Set target (0x94), GUI mode: drawing commands (0x20-0x2B) then draw into
+// this part of the window, in that part's coordinates, clipped to it.
+// Entering GUI mode targets the root's client area (the whole screen; the
+// root's frame is empty). A window that doesn't exist leaves no target:
+// drawing is dropped until the next set target.
+int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part);
+
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
 // is connected; a hidden pointer stays hidden across mouse hot-plug and mode
 // switches. The card moves it by itself, from the mouse; the image is fixed.
@@ -189,6 +210,7 @@ typedef enum {
     FC_EV_MOUSE_MOTION = 2,
     FC_EV_INFO = 3,
     FC_EV_ECHO = 4,
+    FC_EV_EXPOSE = 5,      // GUI mode only
     // Not from the card: a first byte of a type this library can't parse
     // (yet). One byte was consumed; the stream is probably out of sync.
     FC_EV_ERROR = 0xFF,
@@ -220,12 +242,6 @@ typedef struct {
                            // (arrows, F1...); Ctrl/Alt/Super don't change it
 } FcKey;
 
-// Part of a window an event is about (FcEvent.part).
-typedef enum {
-    FC_PART_CLIENT = 0,    // the application's area (outside GUI mode: the screen)
-    FC_PART_FRAME = 1,     // the ring around it the window manager draws
-} FcPart;
-
 typedef struct {
     uint8_t button;        // FC_BUTTON_*
     int16_t x, y;          // pointer position in the part's coordinates
@@ -238,11 +254,22 @@ typedef struct {
     uint8_t buttons;       // held now, bit n = button n
 } FcMouseMotion;
 
+// An area of a window to repaint (GUI mode): the card has filled it with
+// the window's background. Exposes for one window come in a row, count
+// telling how many are still to come (0 = last), so a host may wait for
+// count 0 and repaint once.
+typedef struct {
+    int16_t x, y;          // in the part's coordinates (FcEvent.part)
+    uint16_t w, h;
+    uint8_t count;
+} FcExpose;
+
 enum { FC_OUTPUT_VGA = 0, FC_OUTPUT_DVI = 1, FC_OUTPUT_EMULATOR = 2 };
 
 typedef struct {
     uint8_t protocol_version;
-    uint8_t mode;          // 0 terminal, 1 graphics single buffer, 2 double buffer
+    uint8_t mode;          // FcMode: 0 terminal, 1 graphics single buffer, 2 double
+                           // buffer, 3 GUI
     uint8_t resolution;    // FcResolution: 0 640x480, 1 640x240, 2 320x240,
                            // 3 848x480, 4 848x240, 5 424x240
     uint32_t total_memory;
@@ -261,15 +288,17 @@ typedef struct {
     FcEventType type;
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
-    uint16_t window;       // keyboard and mouse events: their window (0 outside
-                           // GUI mode: the screen); 0 for the others
-    FcPart part;           // mouse events: the part of the window; client for the others
+    uint16_t window;       // keyboard, mouse and Expose events: their window (0
+                           // outside GUI mode: the screen); 0 for the others
+    FcPart part;           // mouse and Expose events: the part of the window;
+                           // client for the others
     union {
         FcKey key;         // FC_EV_KEYBOARD
         FcMouseButton mouse_button;   // FC_EV_MOUSE_BUTTON
         FcMouseMotion mouse_motion;   // FC_EV_MOUSE_MOTION
         FcInfo info;       // FC_EV_INFO
         uint8_t echo;      // FC_EV_ECHO
+        FcExpose expose;   // FC_EV_EXPOSE
         uint8_t error_byte;   // FC_EV_ERROR
     };
 } FcEvent;

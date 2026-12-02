@@ -101,7 +101,7 @@ static void test_info_round_trip(void)
     CHECK(!info->mouse_connected);
     CHECK(info->output_type == FC_OUTPUT_EMULATOR);
     CHECK(info->max_spi_clock_khz == 1200);
-    CHECK(info->max_windows == 0);   // no GUI mode yet
+    CHECK(info->max_windows == 32);   // FORTUNA_GUI_MAX_WINDOWS, root included
     CHECK(ev[0].window == 0 && ev[0].part == FC_PART_CLIENT);
     CHECK(!comm_irq());
 }
@@ -124,7 +124,7 @@ static void test_info_bytes(void)
     CHECK(rx[17] == 0x07);   // and double
     CHECK(rx[18] == 2 << 2);   // output type emulator in bits 4..2
     CHECK(rx[19] == 0xB0 && rx[20] == 0x04);   // 1200 kHz, little endian
-    CHECK(rx[21] == 0);      // maximum windows: no GUI mode
+    CHECK(rx[21] == 32);     // maximum windows, root included
 }
 
 static void test_irq_stays_until_event_fully_sent(void)
