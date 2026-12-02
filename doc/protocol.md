@@ -177,6 +177,7 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 - Set focus raises the window (popups stay above normal windows) and sends "focus changed" when the focus moves, before the Exposes of what the raise uncovered. Window 0 can be focused. Dropped for an unknown id. A mouse press also raises and focuses the window under the pointer, except a popup, which is only raised.
 - Configure is always the geometry given: x = y = -32768 is an ordinary position and no "configured" event comes back. It is dropped when the id is 0 or unknown, or width or height is 0. The same geometry again changes nothing.
 - Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
+- Entering GUI mode empties every zone set. Window zone set (0x98) is dropped for the root and popups.
 - Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
 
 ### Version 2
