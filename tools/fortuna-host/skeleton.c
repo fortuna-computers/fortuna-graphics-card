@@ -788,12 +788,16 @@ static bool step_buffered_animation(const Link *link, int seconds)
 // the focused window, and every event is printed with its window and part
 // (window 2 also gets motion events, 0x96). A click on a close box (frame
 // button 0, task 17.8) released inside it closes that window, as a window
-// manager would. Ends on Esc or after `seconds`.
+// manager would. Dragging a title bar moves the window (the card does it,
+// task 17.9): "configured" at the release, Esc during the drag puts it
+// back. This step doesn't repaint: what a drag uncovers shows the windows'
+// backgrounds (their Exposes are printed). Ends on Esc or after `seconds`.
 static bool step_gui_input(const Link *link, int seconds)
 {
     printf("\n== GUI input: for %d s or until Esc; click the windows (raised and focused), "
            "type, hold a button and drag out of a window (the grab), click a close box "
-           "(press, slide off and release to cancel)\n", seconds);
+           "(press, slide off and release to cancel), drag a title bar (Esc during the drag "
+           "puts it back; uncovered areas aren't repainted)\n", seconds);
     uint8_t cmd[8];
     int len = fc_motion_events(cmd, sizeof cmd, 2, true);
     print_bytes("send:", cmd, (size_t)len);

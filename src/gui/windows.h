@@ -167,6 +167,9 @@ typedef struct {
 
 GuiHit gui_hit(int x, int y);
 
+// A window's outer rectangle on screen; false for an unknown window.
+bool gui_window_rect(uint16_t window, GuiRect *rect);
+
 // Where a window part's (0, 0) is on screen; false for an unknown window.
 bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y);
 

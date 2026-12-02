@@ -503,6 +503,42 @@ static void test_gui_buttons(void)
     CHECK(on_menu());
 }
 
+// Task 17.9: the rest of the title bar is a move zone; the card drags the
+// window, the WM learns where from "configured". Esc during the drag puts
+// it back and stays on the page; after it, Esc leaves as usual. Window 1:
+// 24,24, title bar navy at 30,30.
+static void test_gui_drag(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    key(KEY_N);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);
+    mouse_to(100, 32, 0);
+    mouse_to(100, 32, 1);
+    mouse_to(150, 82, 1);
+    CHECK(fb_get_pixel(&fb, 80, 80) == 1);       // moved during the drag
+    mouse_to(150, 82, 0);
+    CHECK(fb_get_pixel(&fb, 80, 80) == 1 && fb_get_pixel(&fb, 30, 30) != 1);
+    // The WM knows where it went: an arrow moves it on from there.
+    key(KEY_RIGHT);
+    CHECK(fb_get_pixel(&fb, 88, 80) == 1 && fb_get_pixel(&fb, 79, 80) != 1);
+
+    mouse_to(150, 82, 1);
+    mouse_to(250, 182, 1);
+    CHECK(fb_get_pixel(&fb, 188, 180) == 1);
+    key(KEY_ESCAPE);
+    CHECK(!on_menu());
+    CHECK(fb_get_pixel(&fb, 88, 80) == 1 && fb_get_pixel(&fb, 188, 180) != 1);
+    mouse_to(250, 182, 0);
+    CHECK(fb_get_pixel(&fb, 88, 80) == 1);
+    key(KEY_ESCAPE);
+    CHECK(on_menu());
+}
+
 // On a 16:9 monitor the GUI page's WM asks the card (info query) and runs
 // GUI mode at 848x480, without pillar bars; the desktop spans the width.
 static void test_gui_wide(void)
@@ -538,6 +574,7 @@ int main(void)
     test_tab_aspect();
     test_gui();
     test_gui_buttons();
+    test_gui_drag();
     test_gui_wide();
     demo_stop();
     return check_exit_code();

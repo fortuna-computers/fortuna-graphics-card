@@ -82,6 +82,7 @@ add_library(fortuna_comm OBJECT
     comm/comm_core.c
     comm/commands.c
     comm/dispatch.c
+    comm/drag.c
     comm/draw_commands.c
     comm/events.c
     comm/font_commands.c

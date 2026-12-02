@@ -4,7 +4,7 @@
 // goes, the implicit grab, the wheel, key releases to their press's window,
 // per-window motion (create flag, 0x96), and 0x2E dropped in GUI mode.
 // Frame zones (task 17.8): zone sets (0x97, 0x98), anchored corners, first
-// match wins, frame-button events.
+// match wins, frame-button events. Move by dragging (task 17.9).
 #include "check.h"
 
 #include "comm/comm.h"
@@ -588,8 +588,8 @@ static void test_zones_left_button_only(void)
     buttons(0);
     int n = events(ev, MAX_EVENTS);
     CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_RIGHT, true, 185, 10));
-    n = click(250, 160, ev);   // the move zone
-    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 50, 10));
+    n = click(250, 160, ev);   // the move zone: a drag that went nowhere
+    CHECK(n == 0);
     n = click(397, 298, ev);   // the resize corner (in the frame: the client area wins)
     CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 197, 148));
     n = click(201, 250, ev);   // left border: no zone
@@ -729,6 +729,215 @@ static void test_frame_button_window_changes(void)
     CHECK(click(285, 110, ev) >= 2);
 }
 
+// ---- Move by dragging (task 17.9) ---------------------------------------------
+
+enum { KEY_ESCAPE = 0x29 };
+
+static bool is_configured(const FcEvent *ev, uint16_t window, int x, int y, int w, int h)
+{
+    return ev->type == FC_EV_CONFIGURED && ev->window == window && ev->configured.x == x
+           && ev->configured.y == y && ev->configured.w == w && ev->configured.h == h;
+}
+
+// Window 2 (start(): at 200,150, color 2) is where its top-left pixel is
+// and window 1 (color 1) shows just left of it.
+static bool window2_at(int x, int y)
+{
+    return pixel(x, y) == 2 && pixel(x + 199, y + 149) == 2 && pixel(x - 1, y + 10) != 2;
+}
+
+// The pointer to (x, y), its events read, then a left press there.
+static void press_at(int x, int y)
+{
+    pointer_to(x, y, 0);
+    flush();
+    buttons(1 << INPUT_BUTTON_LEFT);
+}
+
+// A left press on the title bar's move zone (window 2, grabbed 50,10 from
+// its corner), with motion events on, so any that leaks out shows. The
+// card runs it: nothing is sent; the first move waits for a VSync.
+static void press_title(void)
+{
+    start_with_zones();
+    motion(2, true);
+    motion(0, true);
+    flush();
+    press_at(250, 160);
+    FcEvent ev[MAX_EVENTS];
+    CHECK(events(ev, MAX_EVENTS) == 0);
+}
+
+// The window follows the pointer at most once per VSync, copying its
+// pixels; no mouse events; "configured" at the release, before the last
+// move's Exposes.
+static void test_drag_moves(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(270, 190, 1 << INPUT_BUTTON_LEFT);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    CHECK(window2_at(200, 150));   // no VSync yet
+    output_frame();
+    int n = events(ev, MAX_EVENTS);
+    CHECK(window2_at(220, 180));
+    CHECK(exposed_area(ev, n, 2, FC_PART_CLIENT) == 0);   // copied, not exposed
+    CHECK(exposed_area(ev, n, 2, FC_PART_FRAME) == 0);
+    CHECK(exposed_area(ev, n, 1, FC_PART_CLIENT) > 0);    // what it uncovered
+    CHECK(count_type(ev, n, FC_EV_EXPOSE) == n);
+    pointer_to(280, 200, 1 << INPUT_BUTTON_LEFT);         // same VSync: waits
+    CHECK(events(ev, MAX_EVENTS) == 0 && window2_at(220, 180));
+    output_frame();
+    flush();
+    CHECK(window2_at(230, 190));
+    pointer_to(300, 210, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);   // the release moves it at once
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 2 && is_configured(&ev[0], 2, 250, 200, 200, 150));
+    CHECK(count_type(ev, n, FC_EV_EXPOSE) == n - 1);
+    CHECK(window2_at(250, 200));
+    // The mouse is the host's again.
+    pointer_to(300, 300, 0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_motion(&ev[0], 2, FC_PART_CLIENT, 47, 80));
+}
+
+// A press that ends where it started sends nothing; moving away and back
+// too. A drag raises and focuses its window first.
+static void test_drag_nowhere(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(300, 300, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    CHECK(window2_at(250, 290));
+    pointer_to(250, 160, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(count_type(ev, n, FC_EV_CONFIGURED) == 0);
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0 && window2_at(200, 150));
+
+    press_at(150, 110);   // window 1's title bar
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_focus(&ev[0], 1, 2));
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0);
+    pointer_to(140, 100, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 1, 90, 90, 200, 150));
+    CHECK(count_type(ev, n, FC_EV_CONFIGURED) == 1 && count_type(ev, n, FC_EV_EXPOSE) == n - 1);
+}
+
+// Esc cancels: the window goes back, no event (neither Esc's press nor its
+// release); the mouse stays quiet until the left release, which sends
+// nothing. Then Esc is an ordinary key again.
+static void test_drag_cancel(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(300, 250, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    CHECK(window2_at(250, 240));
+    input_key(KEY_ESCAPE, true);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(window2_at(200, 150));
+    CHECK(count_type(ev, n, FC_EV_EXPOSE) == n);
+    input_key(KEY_ESCAPE, false);
+    pointer_to(320, 260, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    CHECK(events(ev, MAX_EVENTS) == 0 && window2_at(200, 150));
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    input_key(KEY_ESCAPE, true);
+    input_key(KEY_ESCAPE, false);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_key(&ev[0], 2, KEY_ESCAPE, true) && is_key(&ev[1], 2, KEY_ESCAPE, false));
+    // Other keys go to the focus during a drag.
+    press_at(250, 160);
+    input_key(KEY_A, true);
+    input_key(KEY_A, false);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_key(&ev[0], 2, KEY_A, true));
+    buttons(0);
+    flush();
+}
+
+// Other buttons and the wheel during a drag send nothing, nor do their
+// releases after the left one; the drag ends at the left release.
+static void test_drag_other_buttons(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    buttons(1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT);
+    input_mouse_report(0, 0, 1, 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT);
+    pointer_to(260, 170, 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT);
+    buttons(1 << INPUT_BUTTON_RIGHT);   // the left release: moved, configured
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 2, 210, 160, 200, 150));
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0 && count_type(ev, n, FC_EV_MOUSE_MOTION) == 0);
+    pointer_to(270, 180, 1 << INPUT_BUTTON_RIGHT);
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0 && window2_at(210, 160));
+    n = click(300, 300, ev);   // then the mouse works as usual
+    CHECK(n == 3 && is_button(&ev[1], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 87, 120));
+}
+
+// The pointer stays on the screen, the window needn't: dragged to the
+// top-left corner it goes to negative coordinates (the grabbed point
+// shows). The host destroying the window ends the drag quietly; the host
+// moving it meanwhile: the drag goes on from the pointer.
+static void test_drag_edges_and_host(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(0, 0, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 2, -50, -10, 200, 150));
+    CHECK(pixel(0, 0) == 2 && pixel(149, 139) == 2);
+
+    press_at(10, 5);   // grabbed 60,15 from its corner
+    flush();
+    uint8_t b[16];
+    send(b, fc_configure_window(b, sizeof b, 2, 300, 300, 100, 100));
+    flush();
+    pointer_to(70, 25, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 2, 10, 10, 100, 100));
+
+    press_at(80, 20);
+    flush();
+    destroy(2);
+    flush();
+    pointer_to(200, 200, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    press_at(150, 110);   // window 1's title bar: drags work again
+    pointer_to(160, 120, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 1, 110, 110, 200, 150));
+}
+
+// A mode switch in the middle of a drag ends it: the mouse is the host's
+// in graphics mode at once (the switch put the pointer in the middle).
+static void test_drag_mode_switch(void)
+{
+    press_title();
+    uint8_t b[2];
+    send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    flush();
+    FcEvent ev[MAX_EVENTS];
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, false, 320, 240));
+}
+
 int main(void)
 {
     test_builder_and_parser();
@@ -748,6 +957,12 @@ int main(void)
     test_zone_sets();
     test_zone_sets_cleared();
     test_frame_button_window_changes();
+    test_drag_moves();
+    test_drag_nowhere();
+    test_drag_cancel();
+    test_drag_other_buttons();
+    test_drag_edges_and_host();
+    test_drag_mode_switch();
     fb_free(&card);
     return check_exit_code();
 }

@@ -27,6 +27,10 @@
 // "frame button" events; the WM draws a button pressed at the press and
 // acts on a release inside it. A minimized window is destroyed and waits
 // as a button in the menu bar; a click there creates it again (task 17.8).
+// The rest of the title bar is a move zone: the card drags the window by
+// itself and says where it ended with "configured"; Esc during the drag
+// puts it back (the demo's navigation leaves Esc to the card then) (task
+// 17.9).
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -267,7 +271,7 @@ static void paint_panel(Box area)
         "SPI: commands in, events out.",
         "N: new window (the card places it)  P: popup",
         "Click: raise and focus  Alt/Ctrl+Tab: next one",
-        "Title bar: minimize, maximize, close buttons",
+        "Title bar: drag (Esc: back), min/max/close",
         "Focused one: X close  B frame off/on  M maximize",
         "Arrows (Shift: 1 px) move it. Click a popup: close",
     };
@@ -703,11 +707,13 @@ static void start_gui(const FcInfo *info)
     uint8_t b[64];
     run(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI,
                           wide ? FC_RESOLUTION_848X480 : FC_RESOLUTION_640X480));
-    // Zone set 0, which new windows use: the title bar buttons.
-    FcZone zones[BUTTONS];
+    // Zone set 0, which new windows use: the title bar buttons, then the
+    // rest of the title bar to drag (the first zone that matches wins).
+    FcZone zones[BUTTONS + 1];
     for (int i = 0; i < BUTTONS; i++)
         zones[i] = button_zone(i);
-    run(b, fc_define_zone_set(b, sizeof b, 0, zones, BUTTONS));
+    zones[BUTTONS] = (FcZone){ BORDER, BORDER, -BORDER, TITLE_H - 1, FC_ZONE_MOVE };
+    run(b, fc_define_zone_set(b, sizeof b, 0, zones, BUTTONS + 1));
 }
 
 static void handle(const FcEvent *ev)

@@ -1,6 +1,7 @@
 #include "input_events.h"
 
 #include "bytes.h"
+#include "drag.h"
 #include "events.h"
 #include "gui/windows.h"
 #include "gui/zones.h"
@@ -10,6 +11,8 @@
 #include <stdio.h>
 
 enum { KEY_EVENT_MAX_SIZE = 9, BUTTON_EVENT_SIZE = 10, MOTION_EVENT_SIZE = 14 };
+
+enum { KEY_ESCAPE = 0x29 };   // HID usage: cancels a drag
 
 // Outside GUI mode the whole screen is window 0, part client, in screen
 // coordinates (protocol.md § Events).
@@ -23,6 +26,7 @@ static bool motion_on;   // graphics mode (window 0); GUI mode asks the window t
 void input_events_reset(void)
 {
     motion_on = false;
+    drag_reset();
 }
 
 void input_events_set_motion(bool on)
@@ -75,6 +79,9 @@ static struct {
     GuiPart grab_part;
     bool on_zone_button;   // the left press hit a button zone: its release says "inside"
     GuiZone zone_button;   // as it was at the press (the set may change meanwhile)
+    bool on_move_zone;     // the left press hit a move zone: the card drags
+    bool quiet;            // a drag's: no mouse events until every button is up
+    bool esc_swallowed;    // Esc cancelled a drag: its release is dropped too
     struct {
         uint8_t hid;
         uint16_t window;
@@ -85,6 +92,7 @@ static struct {
 void input_events_forget_windows(void)
 {
     gui_in = (typeof(gui_in)){};
+    drag_reset();
 }
 
 static Target screen_target(const InputEvent *ev)
@@ -167,9 +175,12 @@ static bool button_target(const InputEvent *ev, Target *t)
         gui_in.grab_lost = false;
         gui_in.grab_window = t->window;
         gui_in.grab_part = t->part;
-        gui_in.on_zone_button = ev->button == INPUT_BUTTON_LEFT && t->part == GUI_PART_FRAME
-                                && gui_frame_zone(t->window, t->x, t->y, &gui_in.zone_button)
-                                && gui_in.zone_button.action >= GUI_ZONE_BUTTON;
+        GuiZone zone = {};
+        bool on_zone = ev->button == INPUT_BUTTON_LEFT && t->part == GUI_PART_FRAME
+                       && gui_frame_zone(t->window, t->x, t->y, &zone);
+        gui_in.on_zone_button = on_zone && zone.action >= GUI_ZONE_BUTTON;
+        gui_in.zone_button = zone;
+        gui_in.on_move_zone = on_zone && zone.action == GUI_ZONE_MOVE;
     }
     if (!gui_in.grabbed) {   // a release whose press came before GUI mode
         *t = hit_target(ev);
@@ -196,8 +207,28 @@ static bool motion_target(const InputEvent *ev, Target *t)
     return gui_wants_motion(t->window);
 }
 
+// Esc while the card drags cancels it; neither its press nor its release
+// is sent.
+static bool drag_key(const InputEvent *ev)
+{
+    if (ev->hid != KEY_ESCAPE)
+        return false;
+    if (ev->pressed && drag_moving()) {
+        drag_cancel();
+        gui_in.esc_swallowed = true;
+        return true;
+    }
+    if (!ev->pressed && gui_in.esc_swallowed) {
+        gui_in.esc_swallowed = false;
+        return true;
+    }
+    return false;
+}
+
 static void send_key(const InputEvent *ev)
 {
+    if (gui_active() && drag_key(ev))
+        return;
     uint16_t window = SCREEN_WINDOW;
     if (gui_active() && !key_window(ev, &window))
         return;
@@ -229,11 +260,31 @@ static void send_frame_button(const InputEvent *ev, const Target *t)
     event_push(e, sizeof e);
 }
 
+// While a drag holds the mouse (gui_in.quiet): the left release ends the
+// drag; no mouse events until every button is up.
+static void drag_button(const InputEvent *ev)
+{
+    if (ev->button == INPUT_BUTTON_LEFT && !ev->pressed)
+        drag_release(ev->x, ev->y);
+    if (!ev->pressed && !is_wheel(ev->button) && (ev->buttons & HELD_BUTTONS) == 0)
+        gui_in.quiet = false;
+}
+
 static void send_button(const InputEvent *ev)
 {
     Target t = screen_target(ev);
     if (gui_active()) {
         bool ok = button_target(ev, &t);
+        if (gui_in.quiet) {
+            drag_button(ev);
+            return;
+        }
+        if (gui_in.on_move_zone) {   // the press: the card drags from here
+            gui_in.on_move_zone = false;
+            gui_in.quiet = true;
+            drag_start(t.window, ev->x, ev->y);
+            return;
+        }
         // A left press on a button zone, and its release, are frame-button
         // events; other buttons meanwhile go to the grab as usual.
         if (ev->button == INPUT_BUTTON_LEFT && gui_in.on_zone_button) {
@@ -259,6 +310,10 @@ static void send_button(const InputEvent *ev)
 
 static void send_motion(const InputEvent *ev)
 {
+    if (gui_active() && gui_in.quiet) {
+        drag_pointer(ev->x, ev->y);   // nothing if Esc cancelled it
+        return;
+    }
     Target t;
     if (!motion_target(ev, &t))
         return;

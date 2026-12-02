@@ -491,6 +491,15 @@ GuiHit gui_hit(int x, int y)
     return (GuiHit){ w->id, part, (int16_t)(x - ox), (int16_t)(y - oy) };
 }
 
+bool gui_window_rect(uint16_t window, GuiRect *rect)
+{
+    int i = find(window);
+    if (i < 0)
+        return false;
+    *rect = gui.stack[i].rect;
+    return true;
+}
+
 bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y)
 {
     int i = find(window);

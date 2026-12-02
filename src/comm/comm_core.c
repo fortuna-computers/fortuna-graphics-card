@@ -4,6 +4,7 @@
 #include "commands.h"
 #include "demo/demo.h"
 #include "dispatch.h"
+#include "drag.h"
 #include "events.h"
 #include "fonts/fonts.h"
 #include "gui/windows.h"
@@ -91,6 +92,11 @@ void comm_local_input(const InputEvent *ev)
     input_events_send(ev);
 }
 
+bool comm_local_dragging(void)
+{
+    return drag_moving();
+}
+
 bool comm_busy(void)
 {
     return rxq_busy() || commands_defragment_waiting();
@@ -112,6 +118,7 @@ static void run_demo(void)
             fprintf(stderr, "comm: demo running, host bytes ignored until reset\n");
         demo_ignore_logged = true;
     }
+    drag_step();   // before the demo's frame, so its WM sees the Exposes at once
     demo_step();
 }
 
@@ -160,6 +167,7 @@ void comm_core_run(void)
     } else {
         drop_uart_bytes();
         input_events_forward();
+        drag_step();
         dispatch_run();
     }
 

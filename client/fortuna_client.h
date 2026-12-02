@@ -292,8 +292,9 @@ enum {
 // once. A left press in a window's frame is checked against its set's zones
 // in order, the first match winning; zones that resolve to nothing on a
 // small window are skipped. Presses in the client area, presses that hit no
-// zone, and right or middle presses go out as mouse-button events. Until
-// tasks 17.9 and 17.10, move and resize zones do too. Entering GUI mode
+// zone, and right or middle presses go out as mouse-button events. A move
+// zone: the card drags the window ("configured" at the release if it
+// moved; Esc puts it back). Until task 17.10, resize zones are mouse events. Entering GUI mode
 // empties every set. Dropped (logged by the card) for a set past 7, more
 // than 16 zones, or a reserved action.
 int fc_define_zone_set(uint8_t *buf, size_t max, uint8_t set, const FcZone *zones,

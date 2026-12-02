@@ -3,6 +3,7 @@
 // themselves only draw (pages.h).
 #include "demo.h"
 
+#include "comm/comm_local.h"
 #include "fonts/fonts.h"
 #include "framebuffer/pointer.h"
 #include "framebuffer/slot_memory.h"
@@ -202,6 +203,9 @@ static bool page_key(uint8_t hid)
         [[fallthrough]];
     case KEY_PAGE_UP: turn_page(-1); return true;
     case KEY_ESCAPE:
+        if (comm_local_dragging())
+            return false;   // the card's: it cancels the drag
+        [[fallthrough]];
     case KEY_BACKSPACE:
     case KEY_HOME: go_back(); return true;
     }

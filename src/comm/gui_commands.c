@@ -81,7 +81,7 @@ static void send_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t cou
 
 // Configured (type 6): window, x, y, width, height. Comes before the
 // window's Exposes, so a host knows the size it paints for.
-static void send_configured(uint16_t window, GuiRect rect)
+void gui_commands_send_configured(uint16_t window, GuiRect rect)
 {
     uint8_t e[EVENT_CONFIGURED_SIZE] = { EVENT_CONFIGURED, event_flags(false, 0) };
     put_u16(&e[2], window);
@@ -105,7 +105,7 @@ void gui_commands_enter(Framebuffer *fb)
 {
     batch.left = 0;
     input_events_forget_windows();
-    gui_enter(fb, &(GuiReports){ send_expose, send_configured, send_focus });
+    gui_enter(fb, &(GuiReports){ send_expose, gui_commands_send_configured, send_focus });
 }
 
 // Insets in the protocol's order: top, left, bottom, right.
