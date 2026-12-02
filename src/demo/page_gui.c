@@ -48,14 +48,14 @@ typedef struct {
     uint16_t w, h;
     uint8_t color;
     bool framed;         // app windows: insets on (B toggles)
-    unsigned exposes;    // Expose events for it
+    unsigned repaints;   // one per batch of Exposes (they come in a row)
     uint8_t parts;       // parts exposed in the current batch (1 << FcPart)
 } AppWindow;
 
 static struct {
     FcParser parser;
     int width;           // the screen's, once in GUI mode (0 before)
-    unsigned exposes;    // Expose events for the root since the page was entered
+    unsigned repaints;   // the root's batches of Exposes since the page was entered
     FcExpose last;       // the last one
     char clock[16];      // as last painted
     AppWindow open[MAX_OPEN];   // bottom to top, as created
@@ -198,8 +198,8 @@ static void paint_status(void)
 {
     target(0);
     char status[64];
-    snprintf(status, sizeof status, "Root exposed %u time%s, last %d,%d %ux%u", host.exposes,
-             host.exposes == 1 ? "" : "s", host.last.x, host.last.y, host.last.w, host.last.h);
+    snprintf(status, sizeof status, "Root repainted %u time%s, last %d,%d %ux%u",
+             host.repaints, host.repaints == 1 ? "" : "s", host.last.x, host.last.y, host.last.w, host.last.h);
     char padded[64];
     snprintf(padded, sizeof padded, "%-52s", status);
     text(panel().x + 16, PANEL_Y + PANEL_H - 24, C_BLUE, C_WHITE, padded);
@@ -301,7 +301,7 @@ static void paint_client(const AppWindow *w)
         snprintf(line, sizeof line, "Popup %u", w->number);
         text(8, 8, C_BLACK, FC_TRANSPARENT, line);
         text(8, 26, C_BLACK, FC_TRANSPARENT, "Stays above windows");
-        snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+        snprintf(line, sizeof line, "Repainted %u time%s", w->repaints, w->repaints == 1 ? "" : "s");
         text(8, 44, C_NAVY, C_YELLOW, line);   // opaque: covers the old count
         return;
     }
@@ -316,7 +316,7 @@ static void paint_client(const AppWindow *w)
         text(8, y, C_BLACK, FC_TRANSPARENT, line);
         y += 18;
     }
-    snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+    snprintf(line, sizeof line, "Repainted %u time%s", w->repaints, w->repaints == 1 ? "" : "s");
     text(8, y, C_BLACK, C_WHITE, line);   // opaque: covers the old count
 }
 
@@ -404,20 +404,21 @@ static void handle(const FcEvent *ev)
     // The desktop is repainted rectangle by rectangle. An app window's
     // Exposes come in a row: its parts named are repainted once, at the last.
     if (ev->window == 0) {
-        host.exposes++;
         host.last = ev->expose;
         paint_desktop((Box){ ev->expose.x, ev->expose.y, ev->expose.w, ev->expose.h });
-        if (ev->expose.count == 0)
+        if (ev->expose.count == 0) {
+            host.repaints++;
             paint_status();
+        }
         return;
     }
     AppWindow *w = find_window(ev->window);
     if (w == nullptr)
         return;   // closed meanwhile
-    w->exposes++;
     w->parts |= (uint8_t)(1u << ev->part);
     if (ev->expose.count > 0)
         return;
+    w->repaints++;
     if (w->parts & (1u << FC_PART_FRAME))
         paint_frame(w);
     if (w->parts & (1u << FC_PART_CLIENT))
