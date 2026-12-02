@@ -111,7 +111,7 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
     const Font *ibm = gfx_ibm();
     gfx_text_center(fb, 146, ibm, C_WHITE, "Fortuna Graphics Card running on a Pi Pico 2");
     gfx_text_center(fb, 166, gfx_fortuna(), C_SKY,
-                    "github.com/fortuna-computers/fortuna-graphics-card");
+                    "https://github.com/fortuna-computers/fortuna-graphics-card");
     gfx_text_center(fb, 202, ibm, C_CYAN,
                     "640x480 · 848x480 (16:9) · 320x240  │  16 colors  │  "
                     "USB keyboard & mouse");
