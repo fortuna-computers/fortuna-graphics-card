@@ -19,8 +19,8 @@ static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 const ApiFunc api_fc_motion_events = {
     "fc_motion_events", 0xF1, "Mouse-motion events",
     "int fc_motion_events(uint8_t *buf, size_t max, bool on);",
-    { "Sends an event on every mouse move: position, movement and the",
-      "buttons held. Off at start; button events are always sent." },
+    { "Sends an event on every mouse move: position, movement, buttons",
+      "held. Off at start; button events always come in graphics mode." },
     { { "on", "true sends them, false stops" } },
     motion_example, false, false,
 };
@@ -39,7 +39,8 @@ const ApiFunc api_fc_pointer = {
     "int fc_pointer(uint8_t *buf, size_t max, bool show);",
     { "Shows or hides the mouse pointer, which the card moves by itself",
       "and draws over the picture. Shown whenever a mouse is connected." },
-    { { "show", "false hides it, also across mode switches" } },
+    { { "show", "false hides it, also across mouse hot-plug and graphics mode switches; "
+                "switching to terminal mode shows it again" } },
     pointer_example, false, false,
 };
 

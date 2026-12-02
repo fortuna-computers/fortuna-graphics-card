@@ -65,7 +65,7 @@ const ApiFunc api_fc_mode_switch = {
       "is rejected (the card keeps its mode): check with fc_info.",
       "3-5 need a 16:9 monitor (fc_aspect_ratio)." },
     { { "mode", "FC_MODE_SINGLE (draw on screen), FC_MODE_DOUBLE (draw, then fc_swap), "
-                "FC_MODE_TERMINAL" },
+                "FC_MODE_TERMINAL (resolution ignored: the setup menu's is used)" },
       { "resolution", "FC_RESOLUTION_640X480, _640X240 (tall pixels), _320X240; "
                       "16:9: _848X480, _848X240, _424X240" } },
     mode_example, true, false,

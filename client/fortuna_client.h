@@ -160,7 +160,8 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 int fc_demo(uint8_t *buf, size_t max);
 
 // Mouse-motion events (0xF1): on or off (off when the card starts). Button
-// events are always sent.
+// events are always sent in graphics mode (in terminal mode, and during the
+// demo, the mouse is the card's own).
 int fc_motion_events(uint8_t *buf, size_t max, bool on);
 
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
@@ -234,7 +235,8 @@ enum { FC_OUTPUT_VGA = 0, FC_OUTPUT_DVI = 1, FC_OUTPUT_EMULATOR = 2 };
 typedef struct {
     uint8_t protocol_version;
     uint8_t mode;          // 0 terminal, 1 graphics single buffer, 2 double buffer
-    uint8_t resolution;    // 0 640x480, 1 640x240, 2 320x240
+    uint8_t resolution;    // FcResolution: 0 640x480, 1 640x240, 2 320x240,
+                           // 3 848x480, 4 848x240, 5 424x240
     uint32_t total_memory;
     uint32_t available_memory;
     uint32_t largest_free_block;
