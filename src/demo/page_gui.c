@@ -3,7 +3,8 @@
 // its commands with the client library, runs them with comm_local_send, and
 // reads the events back from the event stream (gui.md § Demo).
 //
-// The WM switches to GUI mode, paints its desktop on the root whenever the
+// The WM asks the card for its info and switches to GUI mode, at 848x480
+// when the monitor is 16:9, else 640x480; it paints its desktop on the root whenever the
 // root is exposed (the card filled it with black first) and keeps a clock
 // in the menu bar (task 17.2). N opens an app window, P a popup, X closes
 // the newest; each window is repainted on its Exposes, and the card clips
@@ -22,13 +23,11 @@
 #include <string.h>
 
 enum {
-    WIDTH = 640,
+    MAX_WIDTH = 848,                          // 16:9; 640 on a 4:3 monitor
     MENU_HEIGHT = 20,
     DESK_BOTTOM = 480 - DEMO_FOOTER_HEIGHT,   // the demo's footer is below
     DOT_STEP = 8,
-    CLOCK_RIGHT = WIDTH - 10,
-    CLOCK_WIDTH = 12 * 7,                     // "Up 99:59:59" and a space, 7 px each
-    PANEL_X = 120,
+    CLOCK_MARGIN = 10,                        // from the right edge
     PANEL_Y = 232,
     PANEL_W = 400,
     PANEL_H = 192,
@@ -55,6 +54,7 @@ typedef struct {
 
 static struct {
     FcParser parser;
+    int width;           // the screen's, once in GUI mode (0 before)
     unsigned exposes;    // Expose events for the root since the page was entered
     FcExpose last;       // the last one
     char clock[16];      // as last painted
@@ -109,10 +109,16 @@ typedef struct {
     int x, y, w, h;
 } Box;
 
-static const Box MENU_BAR = { 0, 0, WIDTH, MENU_HEIGHT };
-static const Box DESK = { 0, MENU_HEIGHT, WIDTH, DESK_BOTTOM - MENU_HEIGHT };
-static const Box PANEL = { PANEL_X, PANEL_Y, PANEL_W, PANEL_H };
-static const Box PANEL_AND_SHADOW = { PANEL_X, PANEL_Y, PANEL_W + SHADOW, PANEL_H + SHADOW };
+// The layout follows the screen's width (640 or 848): the panel is centred.
+static Box menu_bar(void) { return (Box){ 0, 0, host.width, MENU_HEIGHT }; }
+static Box desk(void) { return (Box){ 0, MENU_HEIGHT, host.width, DESK_BOTTOM - MENU_HEIGHT }; }
+static Box panel(void) { return (Box){ (host.width - PANEL_W) / 2, PANEL_Y, PANEL_W, PANEL_H }; }
+
+static Box panel_and_shadow(void)
+{
+    Box p = panel();
+    return (Box){ p.x, p.y, p.w + SHADOW, p.h + SHADOW };
+}
 
 static Box intersect(Box a, Box b)
 {
@@ -159,14 +165,14 @@ static void paint_dots(Box area)
     for (int y = MENU_HEIGHT + 4; y < DESK_BOTTOM; y += DOT_STEP) {
         if (y < area.y || y >= area.y + area.h)
             continue;
-        FcPoint dots[WIDTH / DOT_STEP];
+        FcPoint dots[MAX_WIDTH / DOT_STEP];
         uint16_t n = 0;
-        for (int x = 4; x < WIDTH; x += DOT_STEP)
-            if (inside(area, x, y) && !inside(PANEL_AND_SHADOW, x, y))
+        for (int x = 4; x < host.width; x += DOT_STEP)
+            if (inside(area, x, y) && !inside(panel_and_shadow(), x, y))
                 dots[n++] = (FcPoint){ (int16_t)x, (int16_t)y };
         if (n == 0)
             continue;
-        uint8_t b[5 + 4 * (WIDTH / DOT_STEP)];
+        uint8_t b[5 + 4 * (MAX_WIDTH / DOT_STEP)];
         run(b, fc_pixels(b, sizeof b, dots, n, C_GREEN));
     }
 }
@@ -183,7 +189,8 @@ static void clock_text(char *out, size_t size)
 static void paint_clock(void)
 {
     target(0);
-    text(CLOCK_RIGHT - 7 * (int)strlen(host.clock), 3, C_BLACK, C_WHITE, host.clock);
+    text(host.width - CLOCK_MARGIN - 7 * (int)strlen(host.clock), 3, C_BLACK, C_WHITE,
+         host.clock);
 }
 
 // The panel's last line, opaque and padded so a shorter one covers a longer.
@@ -195,7 +202,7 @@ static void paint_status(void)
              host.exposes == 1 ? "" : "s", host.last.x, host.last.y, host.last.w, host.last.h);
     char padded[64];
     snprintf(padded, sizeof padded, "%-52s", status);
-    text(PANEL_X + 16, PANEL_Y + PANEL_H - 24, C_BLUE, C_WHITE, padded);
+    text(panel().x + 16, PANEL_Y + PANEL_H - 24, C_BLUE, C_WHITE, padded);
 }
 
 // The panel inside area: white inside, black border, a shadow down and
@@ -203,7 +210,7 @@ static void paint_status(void)
 // drawn whole: outside area it lands on the same pixels.
 static void paint_panel(Box area)
 {
-    Box p = PANEL;
+    Box p = panel();
     fill_in(area, (Box){ p.x + 1, p.y + 1, p.w - 2, p.h - 2 }, C_WHITE);
     fill_in(area, (Box){ p.x, p.y, p.w, 1 }, C_BLACK);
     fill_in(area, (Box){ p.x, p.y + p.h - 1, p.w, 1 }, C_BLACK);
@@ -213,7 +220,7 @@ static void paint_panel(Box area)
     fill_in(area, (Box){ p.x + SHADOW, p.y + p.h, p.w - SHADOW, SHADOW }, C_BLACK);
     fill_in(area, (Box){ p.x + p.w, p.y, SHADOW, SHADOW }, C_DARK_GREEN);
     fill_in(area, (Box){ p.x, p.y + p.h, SHADOW, SHADOW }, C_DARK_GREEN);
-    if (box_empty(intersect(area, PANEL)))
+    if (box_empty(intersect(area, p)))
         return;
     static const char *const lines[] = {
         "This desktop is drawn by a window manager",
@@ -225,7 +232,7 @@ static void paint_panel(Box area)
         "B: newest window's frame off / on",
         "The WM paints frames, apps their client areas.",
     };
-    int x = PANEL_X + 16, y = PANEL_Y + 12;
+    int x = p.x + 16, y = PANEL_Y + 12;
     text(x, y, C_NAVY, FC_TRANSPARENT, "GUI mode");
     y += 22;
     for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++, y += 16)
@@ -236,17 +243,17 @@ static void paint_panel(Box area)
 static void paint_desktop(Box area)
 {
     target(0);
-    fill_in(area, (Box){ 0, 0, WIDTH, MENU_HEIGHT - 1 }, C_WHITE);
-    fill_in(area, (Box){ 0, MENU_HEIGHT - 1, WIDTH, 1 }, C_BLACK);
-    if (!box_empty(intersect(area, MENU_BAR))) {
+    fill_in(area, (Box){ 0, 0, host.width, MENU_HEIGHT - 1 }, C_WHITE);
+    fill_in(area, (Box){ 0, MENU_HEIGHT - 1, host.width, 1 }, C_BLACK);
+    if (!box_empty(intersect(area, menu_bar()))) {
         text(8, 3, C_BLACK, FC_TRANSPARENT, "Fortuna");
         paint_clock();
     }
-    Box desk = intersect(area, DESK);
-    if (!box_empty(desk)) {
-        fill_around(desk, PANEL_AND_SHADOW, C_DARK_GREEN);
-        paint_dots(desk);
-        paint_panel(desk);
+    Box d = intersect(area, desk());
+    if (!box_empty(d)) {
+        fill_around(d, panel_and_shadow(), C_DARK_GREEN);
+        paint_dots(d);
+        paint_panel(d);
     }
 }
 
@@ -374,8 +381,24 @@ static AppWindow *find_window(uint16_t id)
 
 // ---- Events ----------------------------------------------------------------------
 
+// The info answer (asked for on entering the page): GUI mode at 848x480
+// when the monitor is 16:9 (the card offers that resolution then), else
+// 640x480. Its root's Expose paints the desktop.
+static void start_gui(const FcInfo *info)
+{
+    bool wide = info->resolutions_single & FC_RES_848X480;
+    host.width = wide ? 848 : 640;
+    uint8_t b[2];
+    run(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI,
+                          wide ? FC_RESOLUTION_848X480 : FC_RESOLUTION_640X480));
+}
+
 static void handle(const FcEvent *ev)
 {
+    if (ev->type == FC_EV_INFO && host.width == 0) {
+        start_gui(&ev->info);
+        return;
+    }
     if (ev->type != FC_EV_EXPOSE)
         return;
     // The desktop is repainted rectangle by rectangle. An app window's
@@ -419,10 +442,12 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
         host = (typeof(host)){ .next_id = 1 };
         fc_parser_init(&host.parser);
         clock_text(host.clock, sizeof host.clock);
-        uint8_t b[2];
-        run(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI, FC_RESOLUTION_640X480));
+        uint8_t b[1];
+        run(b, fc_info(b, sizeof b));
     }
     read_events();
+    if (host.width == 0)
+        return;   // not in GUI mode yet
     char clock[sizeof host.clock];
     clock_text(clock, sizeof clock);
     if (strcmp(clock, host.clock) != 0) {
@@ -446,5 +471,5 @@ static void input(const InputEvent *ev)
 }
 
 // The demo sets 640x480 with a single buffer, the WM then switches to GUI
-// mode at that resolution.
+// mode, at 848x480 on a 16:9 monitor (no pillar bars).
 const DemoPage page_gui = { "GUI", FB_RES_640X480, false, draw_page, input };

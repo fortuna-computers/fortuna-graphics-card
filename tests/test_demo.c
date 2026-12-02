@@ -372,6 +372,29 @@ static void test_gui(void)
     CHECK(!gui_active());
 }
 
+// On a 16:9 monitor the GUI page's WM asks the card (info query) and runs
+// GUI mode at 848x480, without pillar bars; the desktop spans the width.
+static void test_gui_wide(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    key(KEY_TAB);
+    CHECK(output_aspect() == OUTPUT_ASPECT_16_9);
+    key(KEY_4);
+    run_frames(2);
+    CHECK(gui_active());
+    CHECK(fb.resolution == FB_RES_848X480 && fb.width == 848);
+    CHECK(fb_get_pixel(&fb, 844, 24) == 4);    // a dot near the right edge
+    CHECK(fb_get_pixel(&fb, 840, 2) == 15);    // the menu bar
+    key(KEY_N);
+    CHECK(shown_matches("demo_gui_wide"));
+    key(KEY_ESCAPE);
+    CHECK(on_menu() && !gui_active());
+    key(KEY_TAB);
+    CHECK(output_aspect() == OUTPUT_ASPECT_4_3);
+}
+
 int main(void)
 {
     test_wire();
@@ -383,6 +406,7 @@ int main(void)
     test_edid_no_answer();
     test_tab_aspect();
     test_gui();
+    test_gui_wide();
     demo_stop();
     return check_exit_code();
 }
