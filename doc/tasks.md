@@ -28,4 +28,19 @@ The new resolutions (14.3, 14.4) don't depend on DDC (14.1, 14.2).
 
 ## 16 - 3D graphics
 
-## 17 - GUI support (version 2) - to be defined
+## 17. GUI mode, window manager v1 — [requirements](modules/gui.md)
+
+The protocol in gui.md is a proposal: 17.2 needs Andre's approval first. Every task that adds a command also adds its client-library builder (and event parser), its test, a step in the skeleton (`tools/fortuna-host`, with its picture in `tests/test_skeleton`), its wasm `COMMANDS` entry and `EXPORTED_FUNCTIONS`, and its page in the demo's API reference.
+
+- [ ] 17.1 Framebuffer clip rectangle, checked in `fb_set_pixel` / `fb_hline` (default = the screen); tests draw every primitive clipped
+- [ ] 17.2 Protocol: the approved proposal moves to protocol.md; info query's maximum windows and protocol version; event queue grown to 1024 events (storage per gui.md's open question); client-library parsers for Expose, window events and the GUI-mode tags
+- [ ] 17.3 GUI mode in the mode switch: window table with the root (background, one Expose), set target (0x95) on the root, drawing through the target; any mode switch destroys the windows
+- [ ] 17.4 Create and destroy windows (0x90, 0x91) at given positions: popups above normal windows, visible regions (banded rectangles, scratch buffer, conservative merging), each command run per visible rectangle, background fill and Expose events (count, one rectangle above the limit, never lost); destroy drops the window's queued events
+- [ ] 17.5 Frame and client: insets at create and set insets (0x96), set target on the frame, clipping per part
+- [ ] 17.6 Automatic placement (cascade) and default size, "configured" event
+- [ ] 17.7 Configure (0x92): move copies the visible pixels and exposes only what shows up; resize exposes the whole window. Restack (0x93) with exposure
+- [ ] 17.8 Input in GUI mode: hit-test, events tagged with window and part, click raises and focuses, "focus changed", set focus (0x94), focus when the focused window goes, implicit grab, wheel to the window under the pointer, per-window motion events (create flag, 0x97), 0xF1 and 0x2E dropped in GUI mode
+- [ ] 17.9 Zones: zone sets (0x98, 0x99), anchored corners, first match wins; frame-button events (press and release)
+- [ ] 17.10 Move by dragging a move zone: the card drags the window at 60 Hz, "configured" on release
+- [ ] 17.11 Resize by dragging a resize zone: rubber-band video overlay, "resize requested" on release
+- [ ] 17.12 Sample window manager in `fortuna-host` (decorations, zones, close / maximize / minimize, Alt+Tab) to check the whole flow on the emulator and the Pico; client-library docs for WMs (swallow a key's release with its press, read the modifier bits)

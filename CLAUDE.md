@@ -33,6 +33,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 | Output, video, emulator window (task 3) | `doc/modules/output.md` |
 | Configuration and storage (task 4) | `doc/modules/config-storage.md` |
 | System information (task 5) | `doc/modules/system-info.md` |
+| GUI mode, windows (task 17) | `doc/modules/gui.md` + `doc/protocol.md` |
 
 Before revisiting a topic, check `doc/DECISIONS.md`.
 
