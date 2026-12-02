@@ -28,6 +28,9 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 - **A window placed by the card is larger than the screen minus the cascade step.** It goes at the cascade's start (step, step) anyway and runs off the right or bottom edge; the WM can configure it (task 17.6). Fix: place it at (0, 0), or shrink it to fit. Lives in: `src/gui/windows.c` (`place`).
 - **A "configured" event lost to a full event queue.** It is not an Expose, so a full queue drops it like any other event (oldest first); a host that sent a default size then doesn't know the window's size until it asks again (nothing answers that yet). Needs about 600 events unread. Fix: keep "configured" like Exposes (never dropped). Lives in: `src/comm/gui_commands.c`, `src/comm/events.c`.
 
+- **A grab's window, or a held key's window, destroyed before the release.** The release (and the grab's other mouse events until every button is up) is dropped and logged: the host destroyed the window, so it knows (Andre, task 17.7). Fix if a host ever needs it: send them tagged with the old id. Lives in: `src/comm/input_events.c` (`grab_target`, `key_window`).
+- **More than 16 keys held at once in GUI mode.** The card remembers the window of 16 held keys (a boot keyboard sends 6 plus the modifiers); a 17th key's release goes to the focused window instead of its press's. Fix: a bigger `HELD_KEYS`. Lives in: `src/comm/input_events.c`.
+
 ## Terminal
 
 - **Pasting a whole screen on the Pico.** A paste goes out with the UART's blocking write, so Core 0 waits until it is sent: about 0.3 s for a full 91x34 screen at 115200 baud (UART input keeps arriving in the RX interrupt's queue meanwhile; SPI isn't used in terminal mode). Fix: a TX queue drained by an interrupt. Lives in: `src/comm/pico2/comm_pico2.c` (`comm_uart_write`), `src/terminal/terminal.c` (`paste`).

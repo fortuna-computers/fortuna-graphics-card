@@ -32,6 +32,7 @@ typedef struct {
     void (*abort)(Framebuffer *fb);
     bool terminal;   // also runs in terminal mode; others are skipped there (bytes read, logged)
     bool draws;      // draws into the GUI target (0x20-0x2B)
+    bool not_gui;    // dropped in GUI mode (bytes read, logged): 0x2E, not window-aware yet
 } Command;
 
 enum {
@@ -45,7 +46,8 @@ const Command *command_get(uint8_t opcode);
 // Whether a command may run in the card's current mode. When not (logged if
 // it is a mistake), the dispatcher reads its bytes and drops them: anything
 // but info, mode switch, demo, echo and no-op in terminal mode; in GUI mode,
-// drawing with no target, or (silently) into an empty or covered part.
+// drawing with no target, scroll, or (silently) into an empty or covered
+// part.
 bool command_allowed(uint8_t opcode, const Command *cmd);
 
 // 0xF4 only marks the defragment as waiting; the dispatcher stops there, the

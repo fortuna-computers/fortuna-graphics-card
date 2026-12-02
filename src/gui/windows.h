@@ -12,6 +12,9 @@
 // Each window's insets split it into a frame (the ring the host's window
 // manager decorates) and a client area (the application's); exposures and
 // drawing go to one part at a time, in that part's coordinates.
+//
+// One window has the focus (the keyboard's); a press raises and focuses
+// the window under the pointer (gui_press), found by gui_hit.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
@@ -42,7 +45,7 @@ enum {
 // Window flags (create): the protocol's bits.
 enum {
     GUI_FLAG_POPUP = 1 << 0,    // stacks above every normal window
-    GUI_FLAG_MOTION = 1 << 1,   // mouse-motion events (task 17.7)
+    GUI_FLAG_MOTION = 1 << 1,   // mouse-motion events (also 0x96)
     GUI_FLAG_ON_TOP = 1 << 2,   // reserved (always on top, a later version)
 };
 
@@ -78,11 +81,23 @@ typedef void (*GuiExposeFn)(uint16_t window, GuiPart part, GuiRect area, uint8_t
 // reported before its exposures.
 typedef void (*GuiConfiguredFn)(uint16_t window, GuiRect rect);
 
+// The focus moved from previous to window (a press, set focus, or the
+// focused window destroyed). Reported before the exposures the same change
+// causes, so a host repaints them with the new focus.
+typedef void (*GuiFocusFn)(uint16_t window, uint16_t previous);
+
+// Where the window table reports what changes.
+typedef struct {
+    GuiExposeFn expose;
+    GuiConfiguredFn configured;
+    GuiFocusFn focus;
+} GuiReports;
+
 // Enters GUI mode on fb (already switched to its resolution): creates the
 // root (the whole screen, insets 0), fills it with its background, targets
-// its client area and reports one exposure for it through expose. The
+// its client area, gives it the focus and reports one exposure for it. The
 // cascade of placed windows starts again at the top-left.
-void gui_enter(Framebuffer *fb, GuiExposeFn expose, GuiConfiguredFn configured);
+void gui_enter(Framebuffer *fb, const GuiReports *reports);
 
 // Destroys every window (any mode switch). Does nothing outside GUI mode.
 void gui_leave(void);
@@ -100,8 +115,9 @@ bool gui_active(void);
 bool gui_create(const GuiWindowSpec *spec);
 
 // Destroys a window and exposes what it uncovers; destroying the target
-// leaves no target. Returns false, after logging, for the root or an
-// unknown id.
+// leaves no target. Destroying the focused window gives the focus to the
+// topmost normal window left (popups skipped), else the root. Returns
+// false, after logging, for the root or an unknown id.
 bool gui_destroy(uint16_t id);
 
 // Gives a window new insets; the whole window is exposed again (both
@@ -137,3 +153,37 @@ bool gui_has_target(void);
 // the root's frame, or one covered by other windows): drawing then touches
 // nothing.
 bool gui_target_visible(void);
+
+// ---- Focus and input ---------------------------------------------------------
+
+// Where a screen point lands: the topmost window there, the part (client
+// unless the point is in the frame), and the point in that part's
+// coordinates. The root's client area when no other window is there.
+typedef struct {
+    uint16_t window;
+    GuiPart part;
+    int16_t x, y;
+} GuiHit;
+
+GuiHit gui_hit(int x, int y);
+
+// Where a window part's (0, 0) is on screen; false for an unknown window.
+bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y);
+
+uint16_t gui_focus(void);
+
+// Set focus: the window gets the focus (reported if it moves) and is
+// raised to the top of its layer, exposing what was covered of it. Returns
+// false, after logging, for an unknown id.
+bool gui_set_focus(uint16_t id);
+
+// A mouse button pressed on a window: raised and focused, as with
+// gui_set_focus, except a popup, which is only raised (the focus stays).
+void gui_press(uint16_t id);
+
+// Mouse-motion events for a window: on or off (0x96, or the create flag).
+// Returns false, after logging, for an unknown id.
+bool gui_set_motion(uint16_t id, bool on);
+
+// Whether a window wants motion events (false for an unknown id).
+bool gui_wants_motion(uint16_t id);

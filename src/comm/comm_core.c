@@ -86,6 +86,11 @@ uint8_t comm_local_event_byte(void)
     return event_stream_next();
 }
 
+void comm_local_input(const InputEvent *ev)
+{
+    input_events_send(ev);
+}
+
 bool comm_busy(void)
 {
     return rxq_busy() || commands_defragment_waiting();

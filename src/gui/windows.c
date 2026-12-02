@@ -19,8 +19,7 @@ typedef struct {
 static struct {
     bool active;
     Framebuffer *fb;
-    GuiExposeFn expose;
-    GuiConfiguredFn configured;
+    GuiReports report;
     int cascade;            // where the next placed window's corner goes (x = y)
     // Bottom to top: the root, normal windows, then popups.
     Window stack[FORTUNA_GUI_MAX_WINDOWS];
@@ -28,6 +27,7 @@ static struct {
     bool has_target;
     uint16_t target_window;
     GuiPart target_part;
+    uint16_t focus;
     Region target_region;   // the target part's visible region, the fb's clip
     Region exposed[2];      // scratch: what a change shows of one window, per part
     Region before, copied;  // scratch: what a moved window showed, and kept (configure)
@@ -176,17 +176,16 @@ static void expose(int i, FbRect within, const Region *kept)
             const FbRect *b = merged ? &whole : &area->boxes[k];
             GuiRect r = { (int16_t)(b->left - ox), (int16_t)(b->top - oy),
                           (uint16_t)(b->right - b->left), (uint16_t)(b->bottom - b->top) };
-            gui.expose(w->id, (GuiPart)p, r, (uint8_t)--left);
+            gui.report.expose(w->id, (GuiPart)p, r, (uint8_t)--left);
         }
     }
 }
 
-void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn, GuiConfiguredFn configured_fn)
+void gui_enter(Framebuffer *fb, const GuiReports *reports)
 {
     gui.active = true;
     gui.fb = fb;
-    gui.expose = expose_fn;
-    gui.configured = configured_fn;
+    gui.report = *reports;
     gui.cascade = FORTUNA_GUI_CASCADE_STEP;
     gui.stack[0] = (Window){
         .id = GUI_ROOT,
@@ -197,6 +196,7 @@ void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn, GuiConfiguredFn configure
     gui.has_target = true;
     gui.target_window = GUI_ROOT;
     gui.target_part = GUI_PART_CLIENT;
+    gui.focus = GUI_ROOT;
     printf("gui: GUI mode %dx%d, root created\n", fb->width, fb->height);
     expose(0, window_box(&gui.stack[0]), nullptr);
     update_clip();
@@ -216,6 +216,30 @@ void gui_leave(void)
 bool gui_active(void)
 {
     return gui.active;
+}
+
+static bool is_popup(const Window *w)
+{
+    return (w->flags & GUI_FLAG_POPUP) != 0;
+}
+
+// The topmost window that isn't a popup: the root when there is no other.
+static uint16_t topmost_normal(void)
+{
+    int i = gui.count - 1;
+    while (i > 0 && is_popup(&gui.stack[i]))
+        i--;
+    return gui.stack[i].id;
+}
+
+static void change_focus(uint16_t id)
+{
+    if (gui.focus == id)
+        return;
+    uint16_t previous = gui.focus;
+    gui.focus = id;
+    printf("gui: focus on window %u (was %u)\n", id, previous);
+    gui.report.focus(id, previous);
 }
 
 // The default size and the cascade (gui_create). A window too large to fit
@@ -251,7 +275,7 @@ bool gui_create(const GuiWindowSpec *spec)
     // the first popup.
     int at = gui.count;
     if (!(spec->flags & GUI_FLAG_POPUP))
-        while (at > 1 && (gui.stack[at - 1].flags & GUI_FLAG_POPUP))
+        while (at > 1 && is_popup(&gui.stack[at - 1]))
             at--;
     for (int i = gui.count; i > at; i--)
         gui.stack[i] = gui.stack[i - 1];
@@ -264,7 +288,7 @@ bool gui_create(const GuiWindowSpec *spec)
            rect.y, rect.w, rect.h, chosen ? " (chosen by the card)" : "", in->top, in->left,
            in->bottom, in->right, spec->flags & GUI_FLAG_POPUP ? " (popup)" : "");
     if (chosen)
-        gui.configured(spec->id, rect);
+        gui.report.configured(spec->id, rect);
 
     expose(at, window_box(&gui.stack[at]), nullptr);
     update_clip();
@@ -288,6 +312,8 @@ bool gui_destroy(uint16_t id)
         gui.has_target = false;
         fprintf(stderr, "gui: window %u was the target; no target now\n", id);
     }
+    if (gui.focus == id)
+        change_focus(topmost_normal());
 
     // The windows that were below it, topmost first, get what it uncovers.
     for (int i = at - 1; i >= 0; i--)
@@ -301,7 +327,7 @@ bool gui_set_insets(uint16_t id, GuiInsets insets)
     int at = find(id);
     const char *why = id == GUI_ROOT ? "the root has no frame"
                       : at < 0       ? "no such window"
-                      : (gui.stack[at].flags & GUI_FLAG_POPUP) ? "a popup has no frame"
+                      : is_popup(&gui.stack[at]) ? "a popup has no frame"
                                                                : nullptr;
     if (why != nullptr) {
         fprintf(stderr, "gui: set insets on window %u dropped: %s\n", id, why);
@@ -397,6 +423,7 @@ bool gui_configure(uint16_t id, GuiRect rect)
     update_clip();
     return true;
 }
+
 int gui_window_ids(uint16_t *ids, int max)
 {
     int n = gui.count < max ? gui.count : max;
@@ -443,4 +470,96 @@ bool gui_has_target(void)
 bool gui_target_visible(void)
 {
     return gui.has_target && gui.target_region.count > 0;
+}
+
+GuiHit gui_hit(int x, int y)
+{
+    int i = gui.count - 1;
+    while (i > 0 && !rect_contains(window_box(&gui.stack[i]), x, y))
+        i--;
+    const Window *w = &gui.stack[i];
+    GuiPart part = rect_contains(client_box(w), x, y) ? GUI_PART_CLIENT
+                   : has_frame(w)                     ? GUI_PART_FRAME
+                                                      : GUI_PART_CLIENT;
+    int ox, oy;
+    part_origin(w, part, &ox, &oy);
+    return (GuiHit){ w->id, part, (int16_t)(x - ox), (int16_t)(y - oy) };
+}
+
+bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y)
+{
+    int i = find(window);
+    if (i < 0)
+        return false;
+    part_origin(&gui.stack[i], part, x, y);
+    return true;
+}
+
+uint16_t gui_focus(void)
+{
+    return gui.focus;
+}
+
+// Window i goes to the top of its layer (popups: the very top; normal
+// windows: below the first popup) and shows what was covered of it.
+static void raise_window(int i)
+{
+    int top = gui.count - 1;
+    if (!is_popup(&gui.stack[i]))
+        while (top > 0 && is_popup(&gui.stack[top]))
+            top--;
+    if (i == 0 || i >= top)
+        return;   // the root stays at the bottom; already on top
+    Region *before = &gui.before;
+    region_set(before, window_box(&gui.stack[i]));
+    for (int j = i + 1; j < gui.count && before->count > 0; j++)
+        region_subtract(before, window_box(&gui.stack[j]));
+    Window raised = gui.stack[i];
+    for (int j = i; j < top; j++)
+        gui.stack[j] = gui.stack[j + 1];
+    gui.stack[top] = raised;
+    printf("gui: window %u raised\n", raised.id);
+    expose(top, window_box(&raised), before);
+    update_clip();
+}
+
+bool gui_set_focus(uint16_t id)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: set focus on window %u dropped: no such window\n", id);
+        return false;
+    }
+    change_focus(id);
+    raise_window(at);
+    return true;
+}
+
+void gui_press(uint16_t id)
+{
+    int at = find(id);
+    if (at < 0)
+        return;
+    if (!is_popup(&gui.stack[at]))
+        change_focus(id);
+    raise_window(at);
+}
+
+bool gui_set_motion(uint16_t id, bool on)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: motion events for window %u dropped: no such window\n", id);
+        return false;
+    }
+    Window *w = &gui.stack[at];
+    w->flags = (uint8_t)(on ? w->flags | GUI_FLAG_MOTION : w->flags & ~GUI_FLAG_MOTION);
+    printf("gui: window %u: motion events %s\n", id, on ? "on" : "off");
+    return true;
+}
+
+bool gui_wants_motion(uint16_t id)
+{
+    int at = find(id);
+    return at >= 0 && (gui.stack[at].flags & GUI_FLAG_MOTION) != 0;
 }

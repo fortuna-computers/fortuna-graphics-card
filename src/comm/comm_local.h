@@ -5,6 +5,8 @@
 // gets no bytes run and no events (it reads idle), so the two never mix.
 #pragma once
 
+#include "input/input_core.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,3 +17,8 @@ void comm_local_send(const uint8_t *bytes, size_t n);
 
 // Next byte of the event stream, as SPI would send it: 0xFF when idle.
 uint8_t comm_local_event_byte(void);
+
+// The card's own keyboard and mouse, read by the demo, become events as
+// they would for a host (GUI mode: tagged with their window, a press raises
+// and focuses it), and so reach the event stream.
+void comm_local_input(const InputEvent *ev);

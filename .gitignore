@@ -64,3 +64,6 @@ build/
 compile_commands.json
 fortuna.cfg
 fortuna.cfg.tmp
+
+# Reference-image failure reports, when a test runs from the source tree
+*.fail.png

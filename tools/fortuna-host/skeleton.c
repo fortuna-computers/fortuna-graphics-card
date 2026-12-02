@@ -78,6 +78,9 @@ static void print_input_event(const FcEvent *ev)
         printf("  configured window %u: %d,%d %ux%u (chosen by the card)\n", ev->window, c->x,
                c->y, c->w, c->h);
         return;
+    } else if (ev->type == FC_EV_FOCUS_CHANGED) {
+        printf("  focus changed: window %u (was %u)\n", ev->window, ev->focus_changed.previous);
+        return;
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;
@@ -505,6 +508,25 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
+// Set focus (0x93, task 17.7), live: window 2 gets the focus and is raised
+// over window 7; "focus changed" comes first, then the Exposes of what was
+// covered (printed; the host doesn't repaint, so they show as window 2's
+// white background).
+static bool step_gui_focus(const Link *link)
+{
+    printf("\n== set focus (0x93): window 2, raised over window 7\n");
+    uint8_t cmd[16];
+    int len = fc_set_focus(cmd, sizeof cmd, 2);
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_FOCUS_CHANGED, &ev, true))
+        return false;
+    len = fc_echo(cmd, sizeof cmd, 0x19);
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
+        return false;
+    pause_seconds(MODE_SHOW_SECONDS);
+    return true;
+}
+
 // Configure (0x92, task 17.6), live: window 7 (the default-size one) slides
 // right and down in 8-pixel steps; the card copies its pixels, so it gets
 // Exposes only where it comes out from under the other windows, and the
@@ -531,7 +553,7 @@ static bool step_gui_configure(const Link *link, int x, int y, int w, int h)
     if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
         return false;
     pause_seconds(MODE_SHOW_SECONDS);
-    return true;
+    return step_gui_focus(link);
 }
 
 // Placement by the card and the default size (task 17.5): a framed window
@@ -755,6 +777,37 @@ static bool step_buffered_animation(const Link *link, int seconds)
     return send_commands(link, fps, (size_t)fc_show_fps(fps, sizeof fps, false));
 }
 
+// Input in GUI mode (task 17.7), live, on the windows the GUI steps left:
+// a click raises and focuses a window (popups are only raised), keys go to
+// the focused window, and every event is printed with its window and part
+// (window 2 also gets motion events, 0x96). Ends on Esc or after `seconds`.
+static bool step_gui_input(const Link *link, int seconds)
+{
+    printf("\n== GUI input: for %d s or until Esc; click the windows (raised and focused), "
+           "type, hold a button and drag out of a window (the grab)\n", seconds);
+    uint8_t cmd[8];
+    int len = fc_motion_events(cmd, sizeof cmd, 2, true);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    uint8_t idle[READ_CHUNK], rx[READ_CHUNK];
+    memset(idle, 0xFF, sizeof idle);
+    double end = now_seconds() + seconds;
+    bool quit = false;
+    while (now_seconds() < end && !quit) {
+        if (!link->transfer(idle, rx, sizeof idle))
+            return false;
+        FcEvent ev;
+        for (size_t i = 0; i < sizeof rx; i++)
+            if (fc_parser_feed(&stream, rx[i], &ev)) {
+                print_input_event(&ev);
+                quit |= ev.type == FC_EV_KEYBOARD && ev.pressed && ev.key.hid == 0x29;   // Esc
+            }
+        pause_seconds(0.01);
+    }
+    return true;
+}
+
 // The playground (playground.h): a shape to move with the keyboard and drag
 // with the mouse, double-buffered at 640x480, while every event is printed
 // as it arrives. Ends on Esc or
@@ -833,6 +886,8 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;
     if (!step_modes(link) || !step_wide(link) || !step_gui(link))
+        return false;
+    if (input_seconds > 0 && !step_gui_input(link, input_seconds))
         return false;
     if (animate_seconds > 0 && !step_buffered_animation(link, animate_seconds))
         return false;

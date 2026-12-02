@@ -82,6 +82,16 @@ static void paint_window_2(Out *o, bool framed)
         text(o, 8, 6, 0, "Window 2, no frame yet");
 }
 
+// The two windows placed by the card (i = 0, 1), at their first size.
+static void paint_placed(Out *o, int i)
+{
+    static const char *const titles[] = { "Placed by the card", "Placed next" };
+    uint16_t id = (uint16_t)(CASCADE_1 + i);
+    paint_frame(o, id, 170, 60, titles[i]);
+    target(o, id, FC_PART_CLIENT);
+    text(o, 8, 10, 0, i == 0 ? "at 24,24, focused" : "at 48,48");
+}
+
 static void create(Out *o, uint16_t id, int x, int y, int w, int h, uint8_t background,
                    uint8_t flags, FcInsets insets)
 {
@@ -125,13 +135,9 @@ int gui_picture_build(uint8_t *buf, size_t max)
     // top-left, at (24, 24) and (48, 48) after entering GUI mode; their
     // size is the host's, so it can paint them without waiting for the
     // "configured" events.
-    static const char *const cascade_titles[] = { "Placed by the card", "Placed next" };
     for (int i = 0; i < 2; i++) {
-        uint16_t id = (uint16_t)(CASCADE_1 + i);
-        create(&o, id, FC_PLACE_AUTO, FC_PLACE_AUTO, 170, 60, 11, 0, FRAME);
-        paint_frame(&o, id, 170, 60, cascade_titles[i]);
-        target(&o, id, FC_PART_CLIENT);
-        text(&o, 8, 10, 0, i == 0 ? "at 24,24" : "at 48,48");
+        create(&o, (uint16_t)(CASCADE_1 + i), FC_PLACE_AUTO, FC_PLACE_AUTO, 170, 60, 11, 0, FRAME);
+        paint_placed(&o, i);
     }
 
     // Configure (0x92, task 17.6). The popup moves down: the card copies its
@@ -146,6 +152,12 @@ int gui_picture_build(uint8_t *buf, size_t max)
     target(&o, CASCADE_2, FC_PART_CLIENT);
     text(&o, 8, 10, 0, "configure: 230x76");
     text(&o, 8, 30, 0, "the card exposed all of it");
+
+    // Set focus (0x93, task 17.7) raises the first placed window over the
+    // second: the card exposes what was covered of it, and the host
+    // repaints it.
+    add(&o, fc_set_focus(AT(&o), CASCADE_1));
+    paint_placed(&o, 0);
 
     return o.full ? -1 : (int)o.len;
 }

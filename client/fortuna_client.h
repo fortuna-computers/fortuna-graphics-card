@@ -168,7 +168,9 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 int fc_demo(uint8_t *buf, size_t max);
 
 // Mouse-motion events (0x96): on or off for one window (off when it is
-// created). In graphics mode the screen is window 0, the only one. Button
+// created, unless FC_WINDOW_MOTION). In GUI mode they go to the window and
+// part under the pointer (or the window pressed, while a button is held);
+// window 0 is the root. In graphics mode the screen is window 0, the only one. Button
 // events are always sent in graphics mode (in terminal mode, and during the
 // demo, the mouse is the card's own).
 int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on);
@@ -231,6 +233,14 @@ int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id);
 int fc_configure_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t y,
                         uint16_t w, uint16_t h);
 
+// Set focus (0x93), GUI mode: keyboard events go to this window from now
+// on, and it is raised to the top of its layer (what was covered of it gets
+// Exposes). When the focus moves, a FC_EV_FOCUS_CHANGED event comes back,
+// before those Exposes. A mouse press also raises and focuses the window
+// under the pointer (a popup is only raised). Dropped (logged by the card)
+// for an unknown window.
+int fc_set_focus(uint8_t *buf, size_t max, uint16_t id);
+
 // Set target (0x94), GUI mode: drawing commands (0x20-0x2B) then draw into
 // this part of the window, in that part's coordinates, clipped to it.
 // Entering GUI mode targets the root's client area (the whole screen; the
@@ -272,6 +282,7 @@ typedef enum {
     FC_EV_ECHO = 4,
     FC_EV_EXPOSE = 5,      // GUI mode only
     FC_EV_CONFIGURED = 6,  // GUI mode only
+    FC_EV_FOCUS_CHANGED = 9,   // GUI mode only
     // Not from the card: a first byte of a type this library can't parse
     // (yet). One byte was consumed; the stream is probably out of sync.
     FC_EV_ERROR = 0xFF,
@@ -333,6 +344,12 @@ typedef struct {
     uint16_t w, h;         // outer size, frame included
 } FcConfigured;
 
+// The focus moved (GUI mode) to FcEvent.window: a mouse press, set focus,
+// or the focused window destroyed. Before the Exposes the change causes.
+typedef struct {
+    uint16_t previous;     // the window that had it
+} FcFocusChanged;
+
 enum { FC_OUTPUT_VGA = 0, FC_OUTPUT_DVI = 1, FC_OUTPUT_EMULATOR = 2 };
 
 typedef struct {
@@ -358,7 +375,8 @@ typedef struct {
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
     uint16_t window;       // keyboard, mouse, Expose and configured events: their window (0
-                           // outside GUI mode: the screen); 0 for the others
+                           // outside GUI mode: the screen); focus changed: the new
+                           // focus; 0 for the others
     FcPart part;           // mouse and Expose events: the part of the window;
                            // client for the others
     union {
@@ -369,6 +387,7 @@ typedef struct {
         uint8_t echo;      // FC_EV_ECHO
         FcExpose expose;   // FC_EV_EXPOSE
         FcConfigured configured;   // FC_EV_CONFIGURED
+        FcFocusChanged focus_changed;   // FC_EV_FOCUS_CHANGED
         uint8_t error_byte;   // FC_EV_ERROR
     };
 } FcEvent;

@@ -2,9 +2,11 @@
 
 #include "bytes.h"
 #include "events.h"
+#include "gui/windows.h"
 #include "input/input_core.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 enum { KEY_EVENT_MAX_SIZE = 9, BUTTON_EVENT_SIZE = 10, MOTION_EVENT_SIZE = 14 };
 
@@ -12,7 +14,10 @@ enum { KEY_EVENT_MAX_SIZE = 9, BUTTON_EVENT_SIZE = 10, MOTION_EVENT_SIZE = 14 };
 // coordinates (protocol.md § Events).
 enum { SCREEN_WINDOW = 0 };
 
-static bool motion_on;
+// Buttons that can be held (the wheel's never are).
+enum { HELD_BUTTONS = 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT | 1 << INPUT_BUTTON_MIDDLE };
+
+static bool motion_on;   // graphics mode (window 0); GUI mode asks the window table
 
 void input_events_reset(void)
 {
@@ -49,12 +54,151 @@ static size_t put_utf8(uint8_t *out, uint32_t c)
     return 4;
 }
 
+// Where a keyboard or mouse event goes: a window and part, and the
+// pointer in that part's coordinates.
+typedef struct {
+    uint16_t window;
+    GuiPart part;
+    int16_t x, y;
+} Target;
+
+// GUI mode: the window and part a held mouse button was pressed on (the
+// implicit grab) and each held key's window, so releases go where their
+// presses went.
+enum { HELD_KEYS = 16 };   // 6 keys of a boot keyboard plus 8 modifiers, with room
+
+static struct {
+    bool grabbed;
+    bool grab_lost;        // the grab's window went away: its events are dropped
+    uint16_t grab_window;
+    GuiPart grab_part;
+    struct {
+        uint8_t hid;
+        uint16_t window;
+    } keys[HELD_KEYS];
+    int key_count;
+} gui_in;
+
+void input_events_forget_windows(void)
+{
+    gui_in = (typeof(gui_in)){};
+}
+
+static Target screen_target(const InputEvent *ev)
+{
+    return (Target){ SCREEN_WINDOW, GUI_PART_CLIENT, ev->x, ev->y };
+}
+
+static Target hit_target(const InputEvent *ev)
+{
+    GuiHit hit = gui_hit(ev->x, ev->y);
+    return (Target){ hit.window, hit.part, hit.x, hit.y };
+}
+
+// The grab's window and part, the pointer relative to it (it may be outside
+// it). False when the window is gone: the grab's events are then dropped.
+static bool grab_target(const InputEvent *ev, Target *t)
+{
+    int ox, oy;
+    if (gui_in.grab_lost || !gui_part_origin(gui_in.grab_window, gui_in.grab_part, &ox, &oy)) {
+        if (!gui_in.grab_lost)
+            fprintf(stderr, "comm: window %u went away during a mouse grab; its events are "
+                            "dropped until every button is up\n", gui_in.grab_window);
+        gui_in.grab_lost = true;
+        return false;
+    }
+    *t = (Target){ gui_in.grab_window, gui_in.grab_part, (int16_t)(ev->x - ox),
+                   (int16_t)(ev->y - oy) };
+    return true;
+}
+
+// A key's window: the focus for a press (remembered), the press's window
+// for a release. False for a release whose window is gone (dropped).
+static bool key_window(const InputEvent *ev, uint16_t *window)
+{
+    if (ev->pressed) {
+        *window = gui_focus();
+        if (gui_in.key_count < HELD_KEYS)
+            gui_in.keys[gui_in.key_count++] = (typeof(gui_in.keys[0])){ ev->hid, *window };
+        else
+            fprintf(stderr, "comm: %d keys held; key 0x%02X's release goes to the focus\n",
+                    HELD_KEYS, ev->hid);
+        return true;
+    }
+    *window = gui_focus();   // pressed before GUI mode, or past HELD_KEYS
+    for (int i = 0; i < gui_in.key_count; i++) {
+        if (gui_in.keys[i].hid != ev->hid)
+            continue;
+        *window = gui_in.keys[i].window;
+        gui_in.keys[i] = gui_in.keys[--gui_in.key_count];
+        int ox, oy;
+        if (!gui_part_origin(*window, GUI_PART_CLIENT, &ox, &oy)) {
+            fprintf(stderr, "comm: key 0x%02X released after its window %u went away; "
+                            "dropped\n", ev->hid, *window);
+            return false;
+        }
+        break;
+    }
+    return true;
+}
+
+static bool is_wheel(uint8_t button)
+{
+    return button == INPUT_BUTTON_WHEEL_UP || button == INPUT_BUTTON_WHEEL_DOWN;
+}
+
+// A button's window. Wheel notches: the window under the pointer, as it is.
+// A press with no button held: the window under the pointer, raised and
+// focused (gui_press), and the grab starts there; while a button is held,
+// presses and releases go to the grab, which ends with the last release.
+static bool button_target(const InputEvent *ev, Target *t)
+{
+    if (is_wheel(ev->button)) {
+        *t = hit_target(ev);
+        return true;
+    }
+    if (ev->pressed && !gui_in.grabbed) {
+        *t = hit_target(ev);
+        gui_press(t->window);
+        gui_in.grabbed = true;
+        gui_in.grab_lost = false;
+        gui_in.grab_window = t->window;
+        gui_in.grab_part = t->part;
+    }
+    if (!gui_in.grabbed) {   // a release whose press came before GUI mode
+        *t = hit_target(ev);
+        return true;
+    }
+    bool ok = grab_target(ev, t);
+    if (!ev->pressed && (ev->buttons & HELD_BUTTONS) == 0)
+        gui_in.grabbed = false;
+    return ok;
+}
+
+static bool motion_target(const InputEvent *ev, Target *t)
+{
+    if (!gui_active()) {
+        *t = screen_target(ev);
+        return motion_on;
+    }
+    if (gui_in.grabbed) {
+        if (!grab_target(ev, t))
+            return false;
+    } else {
+        *t = hit_target(ev);
+    }
+    return gui_wants_motion(t->window);
+}
+
 static void send_key(const InputEvent *ev)
 {
+    uint16_t window = SCREEN_WINDOW;
+    if (gui_active() && !key_window(ev, &window))
+        return;
     uint8_t e[KEY_EVENT_MAX_SIZE];
     e[0] = EVENT_KEYBOARD;
     e[1] = event_flags(ev->pressed, ev->modifiers);
-    put_u16(&e[2], SCREEN_WINDOW);
+    put_u16(&e[2], window);
     e[4] = ev->hid;
     size_t len = 5 + put_utf8(&e[5], ev->ch);
     event_push(e, len);
@@ -62,36 +206,62 @@ static void send_key(const InputEvent *ev)
 
 static void send_button(const InputEvent *ev)
 {
+    Target t = screen_target(ev);
+    if (gui_active() && !button_target(ev, &t))
+        return;
     uint8_t e[BUTTON_EVENT_SIZE];
     e[0] = EVENT_MOUSE_BUTTON;
     e[1] = event_flags(ev->pressed, ev->modifiers);
-    put_u16(&e[2], SCREEN_WINDOW);
-    e[4] = EVENT_PART_CLIENT;
+    put_u16(&e[2], t.window);
+    e[4] = (uint8_t)t.part;
     e[5] = ev->button;
-    put_u16(&e[6], (uint16_t)ev->x);
-    put_u16(&e[8], (uint16_t)ev->y);
+    put_u16(&e[6], (uint16_t)t.x);
+    put_u16(&e[8], (uint16_t)t.y);
     event_push(e, sizeof e);
 }
 
 static void send_motion(const InputEvent *ev)
 {
+    Target t;
+    if (!motion_target(ev, &t))
+        return;
     uint8_t e[MOTION_EVENT_SIZE];
     e[0] = EVENT_MOUSE_MOTION;
     e[1] = event_flags(false, ev->modifiers);
-    put_u16(&e[2], SCREEN_WINDOW);
-    e[4] = EVENT_PART_CLIENT;
-    put_u16(&e[5], (uint16_t)ev->x);
-    put_u16(&e[7], (uint16_t)ev->y);
+    put_u16(&e[2], t.window);
+    e[4] = (uint8_t)t.part;
+    put_u16(&e[5], (uint16_t)t.x);
+    put_u16(&e[7], (uint16_t)t.y);
     put_u16(&e[9], (uint16_t)ev->dx);
     put_u16(&e[11], (uint16_t)ev->dy);
     e[13] = ev->buttons;
     event_push(e, sizeof e);
 }
 
+void input_events_send(const InputEvent *ev)
+{
+    if (ev->type == INPUT_KEY)
+        send_key(ev);
+    else if (ev->type == INPUT_MOUSE_BUTTON)
+        send_button(ev);
+    else
+        send_motion(ev);
+}
+
 static int16_t add_saturated(int16_t a, int16_t b)
 {
     int sum = a + b;
     return (int16_t)(sum > INT16_MAX ? INT16_MAX : sum < INT16_MIN ? INT16_MIN : sum);
+}
+
+// Whether two motions go to the same window and part, so they can be
+// merged: always outside GUI mode and during a grab.
+static bool same_motion_target(const InputEvent *a, const InputEvent *b)
+{
+    if (!gui_active() || gui_in.grabbed)
+        return true;
+    GuiHit ha = gui_hit(a->x, a->y), hb = gui_hit(b->x, b->y);
+    return ha.window == hb.window && ha.part == hb.part;
 }
 
 void input_events_forward(void)
@@ -101,9 +271,8 @@ void input_events_forward(void)
     bool have_motion = false;
     while (input_next_event(&ev)) {
         if (ev.type == INPUT_MOUSE_MOTION) {
-            if (!motion_on)
-                continue;
-            if (have_motion && ev.modifiers == motion.modifiers) {
+            if (have_motion && ev.modifiers == motion.modifiers
+                && same_motion_target(&motion, &ev)) {
                 ev.dx = add_saturated(motion.dx, ev.dx);
                 ev.dy = add_saturated(motion.dy, ev.dy);
             } else if (have_motion) {
@@ -117,10 +286,7 @@ void input_events_forward(void)
             send_motion(&motion);
             have_motion = false;
         }
-        if (ev.type == INPUT_KEY)
-            send_key(&ev);
-        else
-            send_button(&ev);
+        input_events_send(&ev);
     }
     if (have_motion)
         send_motion(&motion);

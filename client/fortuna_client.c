@@ -13,6 +13,7 @@ enum {
     MOUSE_MOTION_SIZE = 14,
     EXPOSE_SIZE = 14,
     CONFIGURED_SIZE = 12,
+    FOCUS_CHANGED_SIZE = 6,
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
               && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE
@@ -317,6 +318,13 @@ int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_set_focus(uint8_t *buf, size_t max, uint16_t id)
+{
+    uint8_t cmd[3] = { 0x93 };
+    put_u16(&cmd[1], id);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_set_insets(uint8_t *buf, size_t max, uint16_t window, FcInsets insets)
 {
     uint8_t cmd[11] = { 0x95 };
@@ -388,6 +396,7 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_ECHO: return ECHO_SIZE;
     case FC_EV_EXPOSE: return EXPOSE_SIZE;
     case FC_EV_CONFIGURED: return CONFIGURED_SIZE;
+    case FC_EV_FOCUS_CHANGED: return FOCUS_CHANGED_SIZE;
     default:         return 0;
     }
 }
@@ -473,6 +482,10 @@ static void decode(const uint8_t *e, FcEvent *out)
             .w = get_u16(&e[8]),
             .h = get_u16(&e[10]),
         };
+        break;
+    case FC_EV_FOCUS_CHANGED:
+        out->window = get_u16(&e[2]);
+        out->focus_changed = (FcFocusChanged){ .previous = get_u16(&e[4]) };
         break;
     default:
         break;

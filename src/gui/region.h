@@ -25,6 +25,11 @@ static inline bool rect_empty(FbRect r)
     return r.left >= r.right || r.top >= r.bottom;
 }
 
+static inline bool rect_contains(FbRect r, int x, int y)
+{
+    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+}
+
 // The overlap of a and b; empty (all zero) when they don't overlap.
 FbRect rect_intersect(FbRect a, FbRect b);
 

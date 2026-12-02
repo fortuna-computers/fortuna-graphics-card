@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "events.h"
 #include "gui/windows.h"
+#include "input_events.h"
 
 #include <stdio.h>
 
@@ -90,10 +91,20 @@ static void send_configured(uint16_t window, GuiRect rect)
     event_push(e, sizeof e);
 }
 
+// Focus changed (type 9): the new focus, the previous one.
+static void send_focus(uint16_t window, uint16_t previous)
+{
+    uint8_t e[EVENT_FOCUS_CHANGED_SIZE] = { EVENT_FOCUS_CHANGED, event_flags(false, 0) };
+    put_u16(&e[2], window);
+    put_u16(&e[4], previous);
+    event_push(e, sizeof e);
+}
+
 void gui_commands_enter(Framebuffer *fb)
 {
     batch.left = 0;
-    gui_enter(fb, send_expose, send_configured);
+    input_events_forget_windows();
+    gui_enter(fb, &(GuiReports){ send_expose, send_configured, send_focus });
 }
 
 // Insets in the protocol's order: top, left, bottom, right.
@@ -187,4 +198,33 @@ void cmd_set_target(Framebuffer *fb, const uint8_t *params)
         return;
     }
     gui_set_target(window, (GuiPart)params[2]);
+}
+
+// 0x93: id. Raises the window too; "focus changed" when the focus moves.
+void cmd_set_focus(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: set focus (window %u) dropped: not in GUI mode\n", window);
+        return;
+    }
+    gui_set_focus(window);
+}
+
+// 0x96: id, on. In GUI mode any window; in graphics mode only window 0,
+// the screen.
+void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    bool on = params[2] != 0;
+    if (gui_active()) {
+        gui_set_motion(window, on);
+    } else if (window != 0) {
+        fprintf(stderr, "comm: motion events for window %u dropped: no windows outside GUI "
+                        "mode\n", window);
+    } else {
+        input_events_set_motion(on);
+    }
 }

@@ -32,6 +32,8 @@ enum {
     KEY_M = 0x10,
     KEY_RIGHT = 0x4F,
     KEY_LEFT_SHIFT = 0xE1,
+    KEY_LEFT_CTRL = 0xE0,
+    KEY_LEFT_ALT = 0xE2,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_TAB = 0x2B,
@@ -97,6 +99,19 @@ static void click(void)
     input_mouse_report(0, 0, 0, 1 << INPUT_BUTTON_LEFT);
     input_mouse_report(0, 0, 0, 0);
     run_frames(3);
+}
+
+static void click_at(int x, int y)
+{
+    input_mouse_report((int16_t)(x - fb.pointer.x), (int16_t)(y - fb.pointer.y), 0, 0);
+    click();
+}
+
+static void key_with(uint8_t modifier, uint8_t hid)
+{
+    input_key(modifier, true);
+    key(hid);
+    input_key(modifier, false);
 }
 
 static bool on_menu(void)
@@ -346,22 +361,24 @@ static void test_gui(void)
     key(KEY_N);
     key(KEY_P);
     key(KEY_N);
-    CHECK(fb_get_pixel(&fb, 30, 30) == 1);     // window 1's title bar (its frame)
-    CHECK(fb_get_pixel(&fb, 60, 55) == 1);     // window 2's, over window 1
+    CHECK(fb_get_pixel(&fb, 30, 30) == 15);    // window 1's title bar (its frame), not focused
+    CHECK(fb_get_pixel(&fb, 60, 55) == 1);     // window 2's, over window 1, focused
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);  // the popup
     CHECK(fb_get_pixel(&fb, 250, 200) == 12);  // window 2's disc
     CHECK(shown_matches("demo_gui_windows"));
     // Closing repaints about what the window uncovered (260x160), not the
     // whole desktop: the screen is shown while drawn, so a full repaint
-    // made it blink.
+    // made it blink. Task 17.7: X closes the focused window; the card gives
+    // the focus to window 1 (its title bar turns navy).
     uint64_t drawn = fb.pixels_drawn;
     key(KEY_X);
     CHECK(fb.pixels_drawn - drawn < 3 * 260 * 160);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1);
     CHECK(fb_get_pixel(&fb, 250, 160) == 5);   // window 1's disc, repainted
     CHECK(fb_get_pixel(&fb, 301, 201) == 2);   // the desktop
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);
 
-    // Task 17.4: B takes the newest app window's frame off (set insets),
+    // Task 17.4: B takes the focused window's frame off (set insets),
     // and puts it back; the WM and the app repaint the parts exposed.
     key(KEY_B);
     CHECK(fb_get_pixel(&fb, 30, 30) == 15);    // client area now, white
@@ -371,7 +388,7 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 25, 25) == 15);    // the bevel's highlight
     CHECK(rx[0] == 0xFF);
 
-    // Task 17.6: the arrows move the newest app window (window 1, at 24,24,
+    // Task 17.6: the arrows move the focused window (window 1, at 24,24,
     // 260x160) with configure. The card copies its pixels, so only the
     // desktop strip it uncovers is repainted. Shift moves 1 px; a held
     // arrow repeats. M maximizes it below the menu bar, M again restores.
@@ -389,7 +406,7 @@ static void test_gui(void)
     input_key(KEY_LEFT_SHIFT, false);
     CHECK(fb_get_pixel(&fb, 33, 33) == 0 && fb_get_pixel(&fb, 34, 33) == 15);   // border at 33
     input_key(KEY_RIGHT, true);
-    run_frames(30);   // the first move at once, then repeats from frame 20 every 2 frames
+    run_frames(31);   // the first move at once, then repeats from frame 20 every 2 frames
     input_key(KEY_RIGHT, false);
     run_frames(10);
     CHECK(fb_get_pixel(&fb, 33 + 8 * 7, 33) == 0);   // moved 7 times in all
@@ -400,6 +417,27 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 2, 2) == 15);         // the menu bar stays
     key(KEY_M);
     CHECK(fb_get_pixel(&fb, 620, 30) != 1 && fb_get_pixel(&fb, 33 + 56, 33) == 0);
+
+    // Task 17.7: input goes through the card. Window 1 is at 89,24; a new
+    // window (focused by the WM) cascades to 72,72. Ctrl+Tab focuses the
+    // next one (window 1, raised); a click on window 3's title bar raises
+    // and focuses it; Alt+Tab goes back; a click on the popup closes it.
+    input_mouse_connected(true);
+    key(KEY_N);
+    CHECK(fb_get_pixel(&fb, 77, 80) == 1 && fb_get_pixel(&fb, 92, 30) == 15);
+    CHECK(fb_get_pixel(&fb, 200, 80) == 1);    // window 3's title bar over window 1
+    key_with(KEY_LEFT_CTRL, KEY_TAB);
+    CHECK(fb_get_pixel(&fb, 77, 80) == 15 && fb_get_pixel(&fb, 92, 30) == 1);
+    CHECK(fb_get_pixel(&fb, 200, 80) != 1);    // window 1 raised over window 3's bar
+    click_at(77, 80);
+    CHECK(fb_get_pixel(&fb, 77, 80) == 1 && fb_get_pixel(&fb, 92, 30) == 15);
+    CHECK(fb_get_pixel(&fb, 200, 80) == 1);
+    key_with(KEY_LEFT_ALT, KEY_TAB);
+    CHECK(fb_get_pixel(&fb, 92, 30) == 1);
+    CHECK(fb_get_pixel(&fb, 570, 125) == 14);
+    click_at(450, 90);
+    CHECK(fb_get_pixel(&fb, 570, 125) != 14);
+    CHECK(fb_get_pixel(&fb, 92, 30) == 1);     // the focus stayed
 
     key(KEY_ESCAPE);
     CHECK(on_menu());

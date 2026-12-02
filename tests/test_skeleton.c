@@ -126,6 +126,7 @@ static void test_skeleton_gui_picture(void)
     CHECK(fb_get_pixel(&fb, 480, 300) == 15);    // window 2, repainted where it was
     CHECK(fb_get_pixel(&fb, 260, 110) == 11);    // window 6, resized and repainted
     CHECK(fb_get_pixel(&fb, 60, 200) == 2);      // repainted after the passing window
+    CHECK(fb_get_pixel(&fb, 180, 55) == 11);     // window 5 raised over window 6's title bar
     CHECK(reference_match(&fb, "skeleton_gui"));
     comm_stop();
     output_stop();

@@ -170,6 +170,10 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
                ev->window, c->x, c->y, c->w, c->h);
         break;
     }
+    case FC_EV_FOCUS_CHANGED:
+        append(out, max, len, "focus changed: window %u (was %u)\n", ev->window,
+               ev->focus_changed.previous);
+        break;
     case FC_EV_ERROR:
         append(out, max, len, "unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         break;

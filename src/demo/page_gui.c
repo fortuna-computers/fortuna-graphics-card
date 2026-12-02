@@ -7,17 +7,22 @@
 // when the monitor is 16:9, else 640x480; it paints its desktop on the root whenever the
 // root is exposed (the card filled it with black first) and keeps a clock
 // in the menu bar (task 17.2). N opens an app window, P a popup, X closes
-// the newest; each window is repainted on its Exposes, and the card clips
+// the focused one; each window is repainted on its Exposes, and the card clips
 // the painting to what shows (task 17.3). App windows have a frame (insets):
 // the WM paints the title bar and border into it, the app its client area;
-// B takes the newest app window's frame off or puts it back with set insets
+// B takes the focused window's frame off or puts it back with set insets
 // (task 17.4). The card places app windows, cascading from the top-left,
 // and says where with a "configured" event (task 17.5); the WM places the
-// popups itself. The arrow keys move the newest app window (8 px, Shift: 1
-// px; held, they repeat) and M maximizes it below the menu bar or restores
-// it, with configure: a move copies its pixels, so it is repainted only
-// where it comes out from under something; a resize repaints it whole
-// (task 17.6).
+// popups itself. The arrow keys move the focused app window (8 px, Shift:
+// 1 px; held, they repeat) and M maximizes it below the menu bar or
+// restores it, with configure: a move copies its pixels, so it is repainted
+// only where it comes out from under something; a resize repaints it whole
+// (task 17.6). The card's keyboard and mouse reach the WM as events, tagged
+// with their window: a click raises and focuses a window (the card does
+// that and says "focus changed"; the WM paints the focused title bar navy,
+// the others white), the keys act on the focused window, Alt+Tab or
+// Ctrl+Tab focus the next one (set focus), and a click on a popup closes it
+// (task 17.7).
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -47,7 +52,8 @@ enum {
     REPEAT_DELAY = 20,                        // frames before a held arrow repeats
     REPEAT_EVERY = 2,                         // frames between repeats
     KEEP_SHOWING = 16,                        // px of a moved window kept on the desk
-    KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52, // USB HID
+    KEY_TAB = 0x2B,                           // USB HID
+    KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52,
 };
 
 typedef struct {
@@ -75,8 +81,10 @@ static struct {
     int count;
     uint16_t next_id;    // ids aren't reused right away (events may be on their way)
     unsigned apps, popups;   // opened so far, for numbering and placing
+    uint16_t focus;          // as the card last said ("focus changed")
     uint32_t frame;          // the page's frame count
     uint8_t held_key;        // the arrow held (0: none), repeated from held_since
+    uint16_t held_window;    // the window it moves
     int held_dx, held_dy;
     uint32_t held_since;
 } host;
@@ -246,9 +254,9 @@ static void paint_panel(Box area)
         "SPI: commands in, events out.",
         "",
         "N: new window (the card places it)  P: popup",
-        "X: close the newest  B: its frame off / on",
-        "Arrows (Shift: 1 px): move it  M: maximize",
-        "The WM paints frames, apps their client areas.",
+        "Click: raise and focus  Alt/Ctrl+Tab: next one",
+        "Focused one: X close  B frame off/on  M maximize",
+        "Arrows (Shift: 1 px) move it. Click a popup: close",
     };
     int x = p.x + 16, y = PANEL_Y + 12;
     text(x, y, C_NAVY, FC_TRANSPARENT, "GUI mode");
@@ -288,9 +296,11 @@ static void hline(int x, int y, int w, uint8_t color) { rect(x, y, w, 1, color, 
 static void vline(int x, int y, int h, uint8_t color) { rect(x, y, 1, h, color, true); }
 
 // The WM's decorations, in frame coordinates (the outer corner): a bevelled
-// border and a navy title bar, each pixel drawn once.
+// border and a title bar, navy when the window has the focus, else white,
+// each pixel drawn once.
 static void paint_frame(const AppWindow *w)
 {
+    bool active = w->id == host.focus;
     target_part(w->id, FC_PART_FRAME);
     int ww = w->w, wh = w->h;
     rect(0, 0, ww, wh, C_BLACK, false);
@@ -300,10 +310,10 @@ static void paint_frame(const AppWindow *w)
     vline(ww - 2, 2, wh - 4, C_NAVY);
     rect(2, 2, ww - 4, wh - 4, C_BLUE, false);
     hline(BORDER, TITLE_H - 1, ww - 2 * BORDER, C_BLUE);
-    rect(BORDER, BORDER, ww - 2 * BORDER, TITLE_H - BORDER - 1, C_NAVY, true);
+    rect(BORDER, BORDER, ww - 2 * BORDER, TITLE_H - BORDER - 1, active ? C_NAVY : C_WHITE, true);
     char title[40];
     snprintf(title, sizeof title, "Window %u", w->number);
-    text(BORDER + 5, BORDER, C_WHITE, FC_TRANSPARENT, title);
+    text(BORDER + 5, BORDER, active ? C_WHITE : C_BLACK, FC_TRANSPARENT, title);
 }
 
 // An app's client area: some shapes in its color, which run past its edges
@@ -364,25 +374,30 @@ static void open_window(bool popup)
                                 .id = w.id, .x = w.x, .y = w.y, .w = w.w, .h = w.h,
                                 .background = popup ? C_YELLOW : C_WHITE,
                                 .flags = popup ? FC_WINDOW_POPUP : 0, .insets = insets_of(&w) }));
+    if (!popup)   // creating doesn't move the focus: the WM gives it
+        run(b, fc_set_focus(b, sizeof b, w.id));
 }
 
-// The window the keys act on: the newest app window (popups aren't the
-// WM's to manage). Null when there is none. Focus comes with task 17.7.
-static AppWindow *newest_app(void)
+static AppWindow *find_window(uint16_t id)
 {
-    for (int i = host.count - 1; i >= 0; i--)
-        if (!host.open[i].popup)
+    for (int i = 0; i < host.count; i++)
+        if (host.open[i].id == id)
             return &host.open[i];
     return nullptr;
 }
 
-// B: the newest app window's frame off or back on. The card exposes the
-// whole window again, and the Exposes say which parts to repaint.
-static void toggle_frame(void)
+// The app window a key went to (the focused one when it was pressed); null
+// for the desktop or a popup (not the WM's to manage).
+static AppWindow *app_window(uint16_t id)
 {
-    AppWindow *w = newest_app();
-    if (w == nullptr)
-        return;
+    AppWindow *w = find_window(id);
+    return w != nullptr && !w->popup ? w : nullptr;
+}
+
+// B: the window's frame off or back on. The card exposes the whole window
+// again, and the Exposes say which parts to repaint.
+static void toggle_frame(AppWindow *w)
+{
     w->framed = !w->framed;
     uint8_t b[16];
     run(b, fc_set_insets(b, sizeof b, w->id, insets_of(w)));
@@ -402,25 +417,19 @@ static void configure(AppWindow *w, int x, int y, int width, int height)
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-// Arrows: the newest app window moves, keeping a corner of it on the desk.
-// A maximized one keeps its size but is no longer maximized.
-static void move_newest(int dx, int dy)
+// Arrows: the window moves, keeping a corner of it on the desk. A
+// maximized one keeps its size but is no longer maximized.
+static void move_window(AppWindow *w, int dx, int dy)
 {
-    AppWindow *w = newest_app();
-    if (w == nullptr)
-        return;
     w->maximized = false;
     configure(w, clamp(w->x + dx, KEEP_SHOWING - w->w, host.width - KEEP_SHOWING),
               clamp(w->y + dy, MENU_HEIGHT, DESK_BOTTOM - KEEP_SHOWING), w->w, w->h);
 }
 
-// M: the newest app window fills the desk (below the menu bar, above the
-// footer), or goes back to where it was.
-static void toggle_maximize(void)
+// M: the window fills the desk (below the menu bar, above the footer), or
+// goes back to where it was.
+static void toggle_maximize(AppWindow *w)
 {
-    AppWindow *w = newest_app();
-    if (w == nullptr)
-        return;
     if (w->maximized) {
         w->maximized = false;
         configure(w, w->saved_x, w->saved_y, w->saved_w, w->saved_h);
@@ -435,20 +444,94 @@ static void toggle_maximize(void)
     configure(w, d.x, d.y, d.w, d.h);
 }
 
-static void close_newest(void)
+// X on an app window, a click on a popup. If it had the focus, the card
+// gives it to the topmost window left and says so.
+static void close_window(AppWindow *w)
 {
-    if (host.count == 0)
-        return;
     uint8_t b[4];
-    run(b, fc_destroy_window(b, sizeof b, host.open[--host.count].id));
+    run(b, fc_destroy_window(b, sizeof b, w->id));
+    for (int i = (int)(w - host.open); i + 1 < host.count; i++)
+        host.open[i] = host.open[i + 1];
+    host.count--;
 }
 
-static AppWindow *find_window(uint16_t id)
+// Alt+Tab, Ctrl+Tab: the next app window after the focused one, in the
+// order they were opened, raised and focused (set focus).
+static void focus_next(void)
 {
+    int at = -1;
     for (int i = 0; i < host.count; i++)
-        if (host.open[i].id == id)
-            return &host.open[i];
-    return nullptr;
+        if (host.open[i].id == host.focus)
+            at = i;
+    for (int k = 1; k <= host.count; k++) {
+        const AppWindow *w = &host.open[(at + k + host.count) % host.count];
+        if (!w->popup) {
+            uint8_t b[4];
+            run(b, fc_set_focus(b, sizeof b, w->id));
+            return;
+        }
+    }
+}
+
+// The title bars of the windows that gain and lose the focus.
+static void focus_changed(uint16_t window, uint16_t previous)
+{
+    host.focus = window;
+    const AppWindow *gained = app_window(window), *lost = app_window(previous);
+    if (lost != nullptr && lost->framed)
+        paint_frame(lost);
+    if (gained != nullptr && gained->framed)
+        paint_frame(gained);
+}
+
+// A key, as the card sent it: tagged with the window that had the focus
+// when it was pressed. The WM keeps every key to itself.
+static void key(const FcEvent *ev)
+{
+    if (!ev->pressed) {
+        if (ev->key.hid == host.held_key)
+            host.held_key = 0;
+        return;
+    }
+    if (ev->key.hid == KEY_TAB && (ev->modifiers & (INPUT_MOD_ALT | INPUT_MOD_CTRL))) {
+        focus_next();
+        return;
+    }
+    switch (ev->key.ch) {
+    case 'n': case 'N': open_window(false); return;
+    case 'p': case 'P': open_window(true); return;
+    default: break;
+    }
+    AppWindow *w = app_window(ev->window);
+    if (w == nullptr)
+        return;
+    int step = ev->modifiers & INPUT_MOD_SHIFT ? 1 : MOVE_STEP;
+    int dx = ev->key.hid == KEY_RIGHT ? step : ev->key.hid == KEY_LEFT ? -step : 0;
+    int dy = ev->key.hid == KEY_DOWN ? step : ev->key.hid == KEY_UP ? -step : 0;
+    if (dx != 0 || dy != 0) {
+        move_window(w, dx, dy);
+        host.held_key = ev->key.hid;
+        host.held_window = w->id;
+        host.held_dx = dx;
+        host.held_dy = dy;
+        host.held_since = host.frame;
+        return;
+    }
+    switch (ev->key.ch) {
+    case 'x': case 'X': close_window(w); break;
+    case 'b': case 'B': toggle_frame(w); break;
+    case 'm': case 'M': toggle_maximize(w); break;
+    default: break;
+    }
+}
+
+// A press on a popup closes it; the card has raised the window pressed
+// (and focused it unless it's a popup) before this comes.
+static void button(const FcEvent *ev)
+{
+    AppWindow *w = find_window(ev->window);
+    if (ev->pressed && w != nullptr && w->popup)
+        close_window(w);
 }
 
 // ---- Events ----------------------------------------------------------------------
@@ -469,6 +552,18 @@ static void handle(const FcEvent *ev)
 {
     if (ev->type == FC_EV_INFO && host.width == 0) {
         start_gui(&ev->info);
+        return;
+    }
+    if (ev->type == FC_EV_KEYBOARD) {
+        key(ev);
+        return;
+    }
+    if (ev->type == FC_EV_MOUSE_BUTTON) {
+        button(ev);
+        return;
+    }
+    if (ev->type == FC_EV_FOCUS_CHANGED) {
+        focus_changed(ev->window, ev->focus_changed.previous);
         return;
     }
     if (ev->type == FC_EV_CONFIGURED) {
@@ -532,8 +627,10 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
         return;   // not in GUI mode yet
     // A held arrow repeats (the card's input has no key repeat).
     uint32_t held = frame - host.held_since;
-    if (host.held_key != 0 && held >= REPEAT_DELAY && held % REPEAT_EVERY == 0)
-        move_newest(host.held_dx, host.held_dy);
+    AppWindow *moving = app_window(host.held_window);
+    if (host.held_key != 0 && moving != nullptr && held >= REPEAT_DELAY
+        && held % REPEAT_EVERY == 0)
+        move_window(moving, host.held_dx, host.held_dy);
     char clock[sizeof host.clock];
     clock_text(clock, sizeof clock);
     if (strcmp(clock, host.clock) != 0) {
@@ -542,35 +639,11 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
     }
 }
 
-// The demo's own keys (input routing to windows comes with task 17.7).
+// The card's keyboard and mouse go through the card, as a host's would get
+// them: they come back as events tagged with their window (handle).
 static void input(const InputEvent *ev)
 {
-    if (ev->type != INPUT_KEY)
-        return;
-    if (!ev->pressed) {
-        if (ev->hid == host.held_key)
-            host.held_key = 0;
-        return;
-    }
-    int step = ev->modifiers & INPUT_MOD_SHIFT ? 1 : MOVE_STEP;
-    int dx = ev->hid == KEY_RIGHT ? step : ev->hid == KEY_LEFT ? -step : 0;
-    int dy = ev->hid == KEY_DOWN ? step : ev->hid == KEY_UP ? -step : 0;
-    if (dx != 0 || dy != 0) {
-        move_newest(dx, dy);
-        host.held_key = ev->hid;
-        host.held_dx = dx;
-        host.held_dy = dy;
-        host.held_since = host.frame;
-        return;
-    }
-    switch (ev->ch) {
-    case 'n': case 'N': open_window(false); break;
-    case 'p': case 'P': open_window(true); break;
-    case 'x': case 'X': close_newest(); break;
-    case 'b': case 'B': toggle_frame(); break;
-    case 'm': case 'M': toggle_maximize(); break;
-    default: break;
-    }
+    comm_local_input(ev);
 }
 
 // The demo sets 640x480 with a single buffer, the WM then switches to GUI

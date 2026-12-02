@@ -187,19 +187,6 @@ static void cmd_noop(Framebuffer *fb, const uint8_t *params)
     (void)params;
 }
 
-// 0x96: window id, then any nonzero byte turns its mouse-motion events on.
-// Until GUI mode exists only window 0, the screen, does.
-static void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
-{
-    (void)fb;
-    uint16_t window = get_u16(params);
-    if (window != 0) {
-        fprintf(stderr, "comm: motion events for window %u dropped: no such window\n", window);
-        return;
-    }
-    input_events_set_motion(params[2] != 0);
-}
-
 // 0xF2: any nonzero byte shows the pointer (the default), zero hides it. It
 // only appears while a mouse is connected.
 static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
@@ -253,10 +240,11 @@ static const Command commands[256] = {
                .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data, .draws = true },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
-    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll, .not_gui = true },
     [0x90] = { .name = "create window", .param_len = 20, .run = cmd_create_window },
     [0x91] = { .name = "destroy window", .param_len = 2, .run = cmd_destroy_window },
     [0x92] = { .name = "configure window", .param_len = 10, .run = cmd_configure_window },
+    [0x93] = { .name = "set focus", .param_len = 2, .run = cmd_set_focus },
     [0x94] = { .name = "set target", .param_len = 3, .run = cmd_set_target },
     [0x95] = { .name = "set insets", .param_len = 10, .run = cmd_set_insets },
     [0x96] = { .name = "motion events", .param_len = 3, .run = cmd_motion_events },
@@ -272,6 +260,10 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
     if (!cmd->terminal && terminal_mode_active()) {
         fprintf(stderr, "comm: 0x%02X %s ignored in terminal mode (switch to graphics first)\n",
                 opcode, cmd->name);
+        return false;
+    }
+    if (cmd->not_gui && gui_active()) {
+        fprintf(stderr, "comm: 0x%02X %s dropped in GUI mode\n", opcode, cmd->name);
         return false;
     }
     if (cmd->draws && gui_active()) {
