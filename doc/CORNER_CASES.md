@@ -24,7 +24,7 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 
 ## GUI mode
 
-- **A window's visible area needs more than 64 rectangles.** Visible regions are computed into a 64-rectangle scratch buffer; when an odd pile of overlapping windows needs more, rectangles are merged without ever covering another window, so a few visible pixels of that window go undrawn until its next Expose. Fix: a bigger scratch buffer. Lives in: the GUI module's visible regions (task 17.3, not written yet).
+- **A window's visible area needs more than 64 rectangles.** Visible regions are computed into a 64-rectangle scratch buffer; when an odd pile of overlapping windows needs more, rectangles are merged without ever covering another window, so a few visible pixels of that window go undrawn until its next Expose. Fix: a bigger `GUI_REGION_BOXES`, or X11-style banded regions. Lives in: `src/gui/region.c`.
 
 ## Terminal
 

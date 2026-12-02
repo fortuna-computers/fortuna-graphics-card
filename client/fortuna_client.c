@@ -272,6 +272,30 @@ int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_create_window(uint8_t *buf, size_t max, const FcWindow *window)
+{
+    uint8_t cmd[21] = { 0x90 };
+    uint8_t *p = put_u16(&cmd[1], window->id);
+    p = put_u16(p, (uint16_t)window->x);
+    p = put_u16(p, (uint16_t)window->y);
+    p = put_u16(p, window->w);
+    p = put_u16(p, window->h);
+    *p++ = window->background;
+    *p++ = window->flags;
+    p = put_u16(p, window->insets.top);
+    p = put_u16(p, window->insets.left);
+    p = put_u16(p, window->insets.bottom);
+    put_u16(p, window->insets.right);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id)
+{
+    uint8_t cmd[3] = { 0x91 };
+    put_u16(&cmd[1], id);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part)
 {
     uint8_t cmd[4] = { 0x94 };

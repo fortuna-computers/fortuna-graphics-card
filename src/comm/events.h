@@ -1,8 +1,10 @@
 // Event queue and event stream (protocol.md § Events).
 //
 // Events wait back to back in a byte ring of FORTUNA_EVENT_QUEUE_BYTES (CMake,
-// 8 KB by default); when an event doesn't fit, the oldest events are dropped
-// until it does. The transport pulls the queue out one byte at a time as the
+// 8 KB by default); when an event doesn't fit, the oldest events that aren't
+// Exposes are dropped until it does (gui.md: an Expose is never lost). Only
+// when nothing but Exposes is left does the oldest Expose go (logged); GUI
+// mode avoids that by checking events_room first (gui_commands.c). The transport pulls the queue out one byte at a time as the
 // event stream: events back-to-back, 0xFF when there is nothing to send.
 #pragma once
 
@@ -26,6 +28,8 @@ enum {
     EVENT_EXPOSE = 5,
 };
 
+enum { EVENT_EXPOSE_SIZE = 14 };
+
 // Window parts (mouse and Expose events).
 enum { EVENT_PART_CLIENT = 0, EVENT_PART_FRAME = 1 };
 
@@ -41,6 +45,17 @@ void events_reset(void);
 // event is shorter than 2 bytes or too long; when the ring is full, the
 // oldest events are dropped to make room.
 bool event_push(const uint8_t *bytes, size_t len);
+
+// Bytes free for new events without losing an Expose: free space plus what
+// the other events take. An event of n bytes uses n + 1 (its length byte).
+size_t events_room(void);
+
+// Removes the queued events tagged with this window (every type but info
+// and echo): a destroyed window's.
+void events_drop_window(uint16_t window);
+
+// Removes the queued Exposes of this window; returns how many.
+int events_drop_exposes(uint16_t window);
 
 // Next byte of the event stream (EVENT_IDLE when nothing is pending).
 uint8_t event_stream_next(void);

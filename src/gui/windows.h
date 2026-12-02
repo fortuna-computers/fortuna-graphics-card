@@ -3,8 +3,14 @@
 // Knows nothing about command bytes or events: src/comm/gui_commands.c turns
 // commands into these calls and exposures into Expose events.
 //
-// Task 17.2: the root (window 0) and the target only. Windows, visible
-// regions and clipping come in task 17.3.
+// Windows share the framebuffer and own no pixels: each one shows what no
+// window above it covers (its visible region, region.h). Drawing into the
+// target is clipped to the target part's visible region through the
+// framebuffer's clip; whatever shows up again (create, destroy) is filled
+// with the window's background and reported to repaint.
+//
+// Task 17.3: windows have no frame yet (insets come in 17.4): a window is
+// all client area, and its frame part is empty.
 #pragma once
 
 #include "framebuffer/framebuffer.h"
@@ -21,6 +27,15 @@ static_assert(FORTUNA_GUI_MAX_WINDOWS >= 1 && FORTUNA_GUI_MAX_WINDOWS <= 255,
 enum {
     GUI_ROOT = 0,
     GUI_ROOT_BACKGROUND = 0,   // black; no command can change it
+    GUI_BACKGROUND_NONE = 255, // the card doesn't fill exposed areas
+    GUI_EXPOSE_RECTS = 4,      // more for one part: one rectangle around them all
+};
+
+// Window flags (create): the protocol's bits.
+enum {
+    GUI_FLAG_POPUP = 1 << 0,    // stacks above every normal window
+    GUI_FLAG_MOTION = 1 << 1,   // mouse-motion events (task 17.7)
+    GUI_FLAG_ON_TOP = 1 << 2,   // reserved (always on top, a later version)
 };
 
 typedef enum { GUI_PART_CLIENT = 0, GUI_PART_FRAME = 1 } GuiPart;
@@ -30,9 +45,17 @@ typedef struct {
     uint16_t w, h;
 } GuiRect;
 
+// What a new window is (create).
+typedef struct {
+    uint16_t id;
+    GuiRect rect;          // outer rectangle on screen
+    uint8_t background;    // GUI_BACKGROUND_NONE: not filled
+    uint8_t flags;         // GUI_FLAG_POPUP, GUI_FLAG_MOTION
+} GuiWindowSpec;
+
 // An area of a window that needs repainting, already filled with the
-// window's background. count: exposures still to come for that window
-// (0 = last).
+// window's background, in the part's coordinates. count: exposures still to
+// come for that window (0 = last); one window's come in a row.
 typedef void (*GuiExposeFn)(uint16_t window, GuiPart part, GuiRect area, uint8_t count);
 
 // Enters GUI mode on fb (already switched to its resolution): creates the
@@ -45,6 +68,25 @@ void gui_leave(void);
 
 bool gui_active(void);
 
+// Creates a window on top of its layer (popups above normal windows) and
+// exposes what shows of it. Returns false, after logging, when the id is 0
+// or in use, or the table is full. Byte-level checks (flags, sizes) are the
+// caller's.
+bool gui_create(const GuiWindowSpec *spec);
+
+// Destroys a window and exposes what it uncovers; destroying the target
+// leaves no target. Returns false, after logging, for the root or an
+// unknown id.
+bool gui_destroy(uint16_t id);
+
+// The ids of the windows, root first, bottom to top (up to max); returns
+// how many.
+int gui_window_ids(uint16_t *ids, int max);
+
+// A part's whole area in its own coordinates ((0, 0), its width and
+// height); empty for an unknown window or an empty part.
+GuiRect gui_part_area(uint16_t window, GuiPart part);
+
 // Drawing commands then draw into this part of the window. Returns false,
 // after logging, when the window doesn't exist or the part is unknown: no
 // target is left then.
@@ -53,6 +95,7 @@ bool gui_set_target(uint16_t window, GuiPart part);
 // Whether a target is set (false: drawing commands are dropped).
 bool gui_has_target(void);
 
-// The target part's rectangle on screen; w or h is 0 when it is empty (the
-// root's frame), and drawing then touches nothing.
-GuiRect gui_target_area(void);
+// Whether any of the target part shows (false for an empty part, such as
+// the root's frame, or one covered by other windows): drawing then touches
+// nothing.
+bool gui_target_visible(void);

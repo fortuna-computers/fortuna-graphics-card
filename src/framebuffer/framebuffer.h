@@ -6,6 +6,13 @@
 // everything is clipped to the framebuffer bounds, so drawing partly or
 // entirely off-screen is allowed. Colors are masked to the low 4 bits.
 //
+// Clip (GUI mode, gui/): drawing can be moved by an origin and clipped to a
+// region, a list of disjoint rectangles (fb_set_clip). Only fb_set_pixel,
+// fb_hline and fb_draw_packed write pixels, and they apply it; everything
+// else draws in drawing coordinates and, to skip work, bounds its loops by
+// the clip's view. Without a clip (fb_clip_none, the default after fb_init
+// and fb_set_mode) drawing and screen coordinates are the same.
+//
 // The card's framebuffer is set up with fb_set_mode (one of the protocol's
 // resolutions, single or double buffer); fb_init makes a single buffer of any
 // size, for tests and tools.
@@ -75,6 +82,22 @@ typedef struct {
     uint16_t *row_start;     // offset of each row in data
 } FbBox;
 
+// A rectangle with exclusive right and bottom edges.
+typedef struct {
+    int16_t left, top, right, bottom;
+} FbRect;
+
+// Drawing coordinates plus (dx, dy) are screen coordinates. view: the
+// region's bounds in drawing coordinates (the whole framebuffer without a
+// clip; empty when nothing may be drawn). boxes: the region on screen,
+// disjoint; null when the view alone is the region (one rectangle).
+typedef struct {
+    int16_t dx, dy;
+    FbRect view;
+    const FbRect *boxes;
+    int count;
+} FbClip;
+
 typedef struct Framebuffer {
     int16_t width;
     int16_t height;
@@ -88,6 +111,7 @@ typedef struct Framebuffer {
     FbFps fps;            // kept by fb_init / fb_set_mode
     atomic_bool edge_frame;   // corner_dots.h; kept by fb_init / fb_set_mode
     FbBox box;                // box_overlay.h; kept by fb_init / fb_set_mode
+    FbClip clip;              // reset by fb_init / fb_set_mode
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the
     // Pico would take (comm_sdl.c). Compiled out of the Pico firmware.
@@ -138,9 +162,35 @@ static inline bool fb_swap_pending(Framebuffer *fb)
 // it latched; every output calls fb_fps_vsync (fps.h) at every VSync.
 void fb_vsync(Framebuffer *fb);
 
+// Whether drawing coordinates (x, y) are inside the clip's view (without a
+// clip: the framebuffer).
 static inline bool fb_inside(const Framebuffer *fb, int x, int y)
 {
-    return x >= 0 && y >= 0 && x < fb->width && y < fb->height;
+    const FbRect *v = &fb->clip.view;
+    return x >= v->left && y >= v->top && x < v->right && y < v->bottom;
+}
+
+// Clips drawing to the region boxes[0..count) (screen coordinates, disjoint;
+// kept by pointer, so they must outlive the clip) with drawing coordinates
+// moved by (dx, dy). count 0 lets nothing be drawn.
+void fb_set_clip(Framebuffer *fb, int16_t dx, int16_t dy, const FbRect *boxes, int count);
+
+// Back to the whole framebuffer, drawing coordinates = screen coordinates.
+void fb_clip_none(Framebuffer *fb);
+
+// Whether screen pixel (x, y) is in the clip's region (any box).
+bool fb_clip_holds(const FbClip *clip, int x, int y);
+
+// Writes a pixel at screen coordinates, with no clipping at all: for the
+// framebuffer's own code, after it has clipped.
+static inline void fb_write_pixel(Framebuffer *fb, int x, int y, uint8_t color)
+{
+    color &= 0x0F;
+    uint8_t *byte = &fb->pixels[y * fb->stride + x / 2];
+    if (x % 2 == 0)
+        *byte = (uint8_t)((*byte & 0x0F) | (color << 4));
+    else
+        *byte = (uint8_t)((*byte & 0xF0) | color);
 }
 
 // Adds n written pixels to the work counter, when the build counts them.
@@ -158,19 +208,18 @@ static inline void fb_set_pixel(Framebuffer *fb, int16_t x, int16_t y, uint8_t c
 {
     if (!fb_inside(fb, x, y))
         return;
+    int sx = x + fb->clip.dx, sy = y + fb->clip.dy;
+    if (fb->clip.boxes != nullptr && !fb_clip_holds(&fb->clip, sx, sy))
+        return;
     fb_count_pixels(fb, 1);
-    color &= 0x0F;
-    uint8_t *byte = &fb->pixels[y * fb->stride + x / 2];
-    if (x % 2 == 0)
-        *byte = (uint8_t)((*byte & 0x0F) | (color << 4));
-    else
-        *byte = (uint8_t)((*byte & 0xF0) | color);
+    fb_write_pixel(fb, sx, sy, color);
 }
 
-// Pixels outside the framebuffer read as 0.
+// Reads the screen: screen coordinates, whatever the clip. Pixels outside
+// the framebuffer read as 0.
 static inline uint8_t fb_get_pixel(const Framebuffer *fb, int16_t x, int16_t y)
 {
-    if (!fb_inside(fb, x, y))
+    if (x < 0 || y < 0 || x >= fb->width || y >= fb->height)
         return 0;
     uint8_t byte = fb->pixels[y * fb->stride + x / 2];
     return x % 2 == 0 ? byte >> 4 : byte & 0x0F;
@@ -181,7 +230,7 @@ static inline uint8_t fb_get_pixel(const Framebuffer *fb, int16_t x, int16_t y)
 void fb_hline(Framebuffer *fb, int16_t x, int16_t y, int16_t len, uint8_t color);
 
 // Drawing primitives (src/framebuffer/primitives.c). All clip to the
-// framebuffer bounds. Filled shapes cover exactly their outline's pixels
+// framebuffer bounds and the clip. Filled shapes cover exactly their outline's pixels
 // plus the interior, so an outline drawn over a fill lines up with it.
 
 typedef struct {
@@ -192,6 +241,7 @@ typedef struct {
 // Filled polygons use a static scratch buffer of this many edge crossings.
 enum { FB_MAX_POLYGON_POINTS = 256 };
 
+// Fills the clip's region (without a clip: the whole framebuffer).
 void fb_clear(Framebuffer *fb, uint8_t color);
 
 // Both endpoints are drawn.
@@ -216,7 +266,8 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
 // Scroll (src/framebuffer/scroll.c): moves the contents of the buffer being
 // drawn, with command 0x2E's signs: positive dx moves them left, positive dy
 // up (negative: right, down). The exposed area is filled with bg; offsets at
-// or beyond the framebuffer size fill everything. Vertical scrolling is one
+// or beyond the framebuffer size fill everything. It ignores the clip (GUI
+// mode drops 0x2E). Vertical scrolling is one
 // memory move; horizontal moves each row, and an odd dx also shifts every
 // byte by half a byte, so it is the slowest.
 void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg);

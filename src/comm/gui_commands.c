@@ -10,10 +10,12 @@ static_assert((int)EVENT_PART_CLIENT == (int)GUI_PART_CLIENT
                   && (int)EVENT_PART_FRAME == (int)GUI_PART_FRAME,
               "event parts and window parts share their numbers");
 
+static_assert(EVENT_EXPOSE_SIZE == 14, "Expose: type, flags, window, part, x, y, w, h, count");
+
 // Expose (type 5): window, part, x, y, width, height, count.
-static void send_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t count)
+static void push_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t count)
 {
-    uint8_t e[14] = { EVENT_EXPOSE, event_flags(false, 0) };
+    uint8_t e[EVENT_EXPOSE_SIZE] = { EVENT_EXPOSE, event_flags(false, 0) };
     put_u16(&e[2], window);
     e[4] = (uint8_t)part;
     put_u16(&e[5], (uint16_t)area.x);
@@ -24,9 +26,116 @@ static void send_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t cou
     event_push(e, sizeof e);
 }
 
+// An Expose is never lost (gui.md). One window's exposures come in a row,
+// the first announcing how many (count + 1). If the queue can't take them
+// all without dropping other Exposes, every window's queued Exposes are
+// replaced by one Expose of each whole part, and so are the new ones: at
+// most two per window, so they always fit.
+static struct {
+    int left;      // exposures of the current window still to come
+    bool whole;    // this batch was replaced by whole parts
+} batch;
+
+static void push_whole_parts(uint16_t window)
+{
+    GuiRect parts[2] = { gui_part_area(window, GUI_PART_CLIENT),
+                         gui_part_area(window, GUI_PART_FRAME) };
+    int n = 0;
+    for (int p = 0; p < 2; p++)
+        n += parts[p].w > 0 && parts[p].h > 0;
+    for (int p = 0; p < 2; p++)
+        if (parts[p].w > 0 && parts[p].h > 0)
+            push_expose(window, (GuiPart)p, parts[p], (uint8_t)--n);
+}
+
+static void collapse_exposes(uint16_t exposed)
+{
+    static_assert(FORTUNA_EVENT_QUEUE_BYTES >= FORTUNA_GUI_MAX_WINDOWS * 2 * (1 + EVENT_EXPOSE_SIZE),
+                  "the event queue must hold two whole-part Exposes per window");
+    uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
+    int n = gui_window_ids(ids, FORTUNA_GUI_MAX_WINDOWS);
+    for (int i = 0; i < n; i++)
+        if (events_drop_exposes(ids[i]) > 0 && ids[i] != exposed)
+            push_whole_parts(ids[i]);
+    events_drop_exposes(exposed);
+    push_whole_parts(exposed);
+}
+
+static void send_expose(uint16_t window, GuiPart part, GuiRect area, uint8_t count)
+{
+    if (batch.left == 0) {
+        batch.left = count + 1;
+        batch.whole = events_room() < (size_t)batch.left * (1 + EVENT_EXPOSE_SIZE);
+        if (batch.whole) {
+            fprintf(stderr, "comm: event queue too full for %d Exposes of window %u; "
+                            "queued Exposes become whole parts\n", batch.left, window);
+            collapse_exposes(window);
+        }
+    }
+    batch.left--;
+    if (!batch.whole)
+        push_expose(window, part, area, count);
+}
+
 void gui_commands_enter(Framebuffer *fb)
 {
+    batch.left = 0;
     gui_enter(fb, send_expose);
+}
+
+// 0x90: id, x, y, width, height, background, flags, insets top, left,
+// bottom, right.
+void cmd_create_window(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    GuiWindowSpec spec = {
+        .id = get_u16(&params[0]),
+        .rect = { get_i16(&params[2]), get_i16(&params[4]), get_u16(&params[6]),
+                  get_u16(&params[8]) },
+        .background = params[10],
+        .flags = params[11],
+    };
+    uint16_t insets[4];
+    bool has_insets = false;
+    for (int i = 0; i < 4; i++) {
+        insets[i] = get_u16(&params[12 + 2 * i]);
+        has_insets |= insets[i] != 0;
+    }
+    const char *why = nullptr;
+    if (!gui_active())
+        why = "not in GUI mode";
+    else if (spec.flags & ~(GUI_FLAG_POPUP | GUI_FLAG_MOTION))
+        why = "reserved flag bits set";
+    else if (spec.rect.x == INT16_MIN && spec.rect.y == INT16_MIN)
+        why = "placement by the card comes with task 17.5";
+    else if (spec.rect.w == 0 && spec.rect.h == 0)
+        why = "the default size comes with task 17.5";
+    else if (spec.rect.w == 0 || spec.rect.h == 0)
+        why = "only one of width and height is 0";
+    else if ((spec.flags & GUI_FLAG_POPUP) && has_insets)
+        why = "a popup has no frame (insets must be 0)";
+    if (why != nullptr) {
+        fprintf(stderr, "comm: create window %u dropped: %s\n", spec.id, why);
+        return;
+    }
+    if (has_insets)
+        fprintf(stderr, "comm: window %u: insets %u,%u,%u,%u ignored until task 17.4 "
+                        "(all client area)\n", spec.id, insets[0], insets[1], insets[2],
+                insets[3]);
+    gui_create(&spec);
+}
+
+// 0x91: id. The window's events still queued go with it.
+void cmd_destroy_window(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: destroy window %u dropped: not in GUI mode\n", window);
+        return;
+    }
+    if (gui_destroy(window))
+        events_drop_window(window);
 }
 
 // 0x94: window, part. Outside GUI mode there are no windows to target.

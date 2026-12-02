@@ -1,7 +1,7 @@
 # PC / host tools.
 
 # The skeleton's test picture as commands; tests/test_skeleton uses it too.
-add_library(fortuna_picture STATIC fortuna-host/picture.c)
+add_library(fortuna_picture STATIC fortuna-host/picture.c fortuna-host/gui_picture.c)
 target_include_directories(fortuna_picture PUBLIC fortuna-host)
 target_link_libraries(fortuna_picture PUBLIC fortuna_client)
 fortuna_warnings(fortuna_picture)

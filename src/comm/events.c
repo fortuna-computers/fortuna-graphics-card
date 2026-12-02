@@ -1,5 +1,6 @@
 #include "events.h"
 
+#include "bytes.h"
 #include "comm_lock.h"
 
 #include <assert.h>
@@ -52,6 +53,83 @@ void events_reset(void)
     comm_unlock();
 }
 
+// Keeps the events for which keep() is true, in order, and closes the gaps.
+// The write position never passes the read position, so it works in place.
+typedef bool KeepFn(const uint8_t *event, size_t len, const void *context);
+
+// Returns how many events were removed.
+static int filter(KeepFn *keep, const void *context)
+{
+    size_t read = 0, write = 0;
+    int removed = 0;
+    uint8_t event[EVENT_MAX_SIZE];
+    while (read < used) {
+        size_t len = ring_at(read);
+        for (size_t i = 0; i < len; i++)
+            event[i] = ring_at(read + 1 + i);
+        if (keep(event, len, context)) {
+            if (write != read) {
+                ring[(head + write) % FORTUNA_EVENT_QUEUE_BYTES] = (uint8_t)len;
+                for (size_t i = 0; i < len; i++)
+                    ring[(head + write + 1 + i) % FORTUNA_EVENT_QUEUE_BYTES] = event[i];
+            }
+            write += 1 + len;
+        } else {
+            removed++;
+        }
+        read += 1 + len;
+    }
+    used = write;
+    return removed;
+}
+
+static bool has_window(const uint8_t *event)
+{
+    return event[0] != EVENT_INFO && event[0] != EVENT_ECHO;
+}
+
+static uint16_t window_of(const uint8_t *event)
+{
+    return get_u16(&event[2]);
+}
+
+// Drops the first event that isn't an Expose, if any (context: a flag
+// telling whether one was found).
+static bool keep_all_but_first_other(const uint8_t *event, size_t len, const void *context)
+{
+    (void)len;
+    bool *found = (bool *)context;
+    if (*found || event[0] == EVENT_EXPOSE)
+        return true;
+    *found = true;
+    return false;
+}
+
+static bool keep_other_windows(const uint8_t *event, size_t len, const void *context)
+{
+    (void)len;
+    return !has_window(event) || window_of(event) != *(const uint16_t *)context;
+}
+
+static bool keep_other_exposes(const uint8_t *event, size_t len, const void *context)
+{
+    (void)len;
+    return event[0] != EVENT_EXPOSE || window_of(event) != *(const uint16_t *)context;
+}
+
+// Makes room for one event: the oldest that isn't an Expose goes, else the
+// oldest Expose (logged: a window misses a repaint).
+static void drop_one(void)
+{
+    bool found = false;
+    filter(keep_all_but_first_other, &found);
+    if (!found) {
+        fprintf(stderr, "comm: event queue full of Exposes; the oldest is lost\n");
+        pop_oldest(nullptr);
+    }
+    dropped++;
+}
+
 bool event_push(const uint8_t *bytes, size_t len)
 {
     if (len < 2 || len > EVENT_MAX_SIZE) {
@@ -59,10 +137,8 @@ bool event_push(const uint8_t *bytes, size_t len)
         return false;
     }
     comm_lock();
-    while (FORTUNA_EVENT_QUEUE_BYTES - used < 1 + len) {
-        pop_oldest(nullptr);
-        dropped++;
-    }
+    while (FORTUNA_EVENT_QUEUE_BYTES - used < 1 + len)
+        drop_one();
     size_t tail = (head + used) % FORTUNA_EVENT_QUEUE_BYTES;
     ring[tail] = (uint8_t)len;
     for (size_t i = 0; i < len; i++)
@@ -70,6 +146,32 @@ bool event_push(const uint8_t *bytes, size_t len)
     used += 1 + len;
     comm_unlock();
     return true;
+}
+
+size_t events_room(void)
+{
+    comm_lock();
+    size_t room = FORTUNA_EVENT_QUEUE_BYTES - used;
+    for (size_t at = 0; at < used; at += 1 + ring_at(at))
+        if (ring_at(at + 1) != EVENT_EXPOSE)
+            room += 1 + ring_at(at);
+    comm_unlock();
+    return room;
+}
+
+void events_drop_window(uint16_t window)
+{
+    comm_lock();
+    filter(keep_other_windows, &window);
+    comm_unlock();
+}
+
+int events_drop_exposes(uint16_t window)
+{
+    comm_lock();
+    int n = filter(keep_other_exposes, &window);
+    comm_unlock();
+    return n;
 }
 
 uint8_t event_stream_next(void)

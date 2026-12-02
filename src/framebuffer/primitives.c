@@ -1,4 +1,5 @@
-// Drawing primitives, all built on fb_set_pixel and fb_hline.
+// Drawing primitives, all built on fb_set_pixel and fb_hline. Loops are
+// bounded by the clip's view (drawing coordinates).
 //
 // Coordinates computed from int16_t inputs (x + w, cx + r, ...) can leave the
 // int16_t range, and casting them back would wrap them onto the screen. So
@@ -17,12 +18,13 @@ static void plot(Framebuffer *fb, int x, int y, uint8_t color)
 // Pixels x0..x1 (inclusive) of row y.
 static void span(Framebuffer *fb, int x0, int x1, int y, uint8_t color)
 {
-    if (y < 0 || y >= fb->height)
+    const FbRect *v = &fb->clip.view;
+    if (y < v->top || y >= v->bottom)
         return;
-    if (x0 < 0)
-        x0 = 0;
-    if (x1 >= fb->width)
-        x1 = fb->width - 1;
+    if (x0 < v->left)
+        x0 = v->left;
+    if (x1 >= v->right)
+        x1 = v->right - 1;
     if (x0 > x1)
         return;
     fb_hline(fb, (int16_t)x0, (int16_t)y, (int16_t)(x1 - x0 + 1), color);
@@ -34,8 +36,9 @@ static int min_int(int a, int b) { return a < b ? a : b; }
 void fb_clear(Framebuffer *fb, uint8_t color)
 {
     // Row by row (not one memset) so the padding nibble of odd widths stays 0.
-    for (int y = 0; y < fb->height; y++)
-        fb_hline(fb, 0, (int16_t)y, fb->width, color);
+    const FbRect *v = &fb->clip.view;
+    for (int y = v->top; y < v->bottom; y++)
+        fb_hline(fb, v->left, (int16_t)y, (int16_t)(v->right - v->left), color);
 }
 
 void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
@@ -77,8 +80,8 @@ void fb_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint
     int right = x + w - 1, bottom = y + h - 1;
     span(fb, x, right, y, color);
     span(fb, x, right, bottom, color);
-    int last = min_int(bottom - 1, fb->height - 1);
-    for (int row = max_int(y + 1, 0); row <= last; row++) {
+    int last = min_int(bottom - 1, fb->clip.view.bottom - 1);
+    for (int row = max_int(y + 1, fb->clip.view.top); row <= last; row++) {
         plot(fb, x, row, color);
         plot(fb, right, row, color);
     }
@@ -88,8 +91,8 @@ void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h,
 {
     if (w == 0 || h == 0)
         return;
-    int last = min_int(y + h - 1, fb->height - 1);
-    for (int row = max_int(y, 0); row <= last; row++)
+    int last = min_int(y + h - 1, fb->clip.view.bottom - 1);
+    for (int row = max_int(y, fb->clip.view.top); row <= last; row++)
         span(fb, x, x + w - 1, row, color);
 }
 
@@ -191,8 +194,8 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
         top = min_int(top, points[i].y);
         bottom = max_int(bottom, points[i].y);
     }
-    top = max_int(top, 0);
-    bottom = min_int(bottom, fb->height - 1);
+    top = max_int(top, fb->clip.view.top);
+    bottom = min_int(bottom, fb->clip.view.bottom - 1);
 
     for (int y = top; y <= bottom; y++) {
         int n = 0;

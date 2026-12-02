@@ -7,8 +7,10 @@
 void font_draw_char(Framebuffer *fb, int16_t x, int16_t y, const Font *f, uint32_t code_point,
                     uint8_t fg, uint8_t bg)
 {
-    // Cells entirely off-screen cost nothing (int arithmetic: no overflow).
-    if (x >= fb->width || y >= fb->height || x + f->width <= 0 || y + f->height <= 0)
+    // Cells entirely outside the clip's view cost nothing (int arithmetic:
+    // no overflow).
+    const FbRect *v = &fb->clip.view;
+    if (x >= v->right || y >= v->bottom || x + f->width <= v->left || y + f->height <= v->top)
         return;
     const uint8_t *row = font_glyph(f, code_point);
     bool opaque = bg <= 15;

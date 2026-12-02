@@ -28,6 +28,17 @@ int page_image_advanced(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t
     return fc_image_advanced(buf, max, x, y, slot, &opt);
 }
 
+// Create window (0x90) for the page: FcWindow as plain arguments.
+EMSCRIPTEN_KEEPALIVE
+int page_create_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t y, uint16_t w,
+                       uint16_t h, uint8_t background, uint8_t flags, uint16_t top, uint16_t left,
+                       uint16_t bottom, uint16_t right)
+{
+    FcWindow window = { .id = id, .x = x, .y = y, .w = w, .h = h, .background = background,
+                        .flags = flags, .insets = { top, left, bottom, right } };
+    return fc_create_window(buf, max, &window);
+}
+
 static FcParser parser;
 
 // Appends formatted text to out (capacity max, current length *len);

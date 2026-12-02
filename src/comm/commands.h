@@ -35,7 +35,7 @@ typedef struct {
 } Command;
 
 enum {
-    COMMAND_MAX_PARAMS = 16,   // grows with the commands
+    COMMAND_MAX_PARAMS = 20,   // grows with the commands (0x90 create window)
     COMMAND_MAX_ITEM = 8,
 };
 
@@ -45,7 +45,7 @@ const Command *command_get(uint8_t opcode);
 // Whether a command may run in the card's current mode. When not (logged if
 // it is a mistake), the dispatcher reads its bytes and drops them: anything
 // but info, mode switch, demo, echo and no-op in terminal mode; in GUI mode,
-// drawing with no target, or (silently) into an empty part.
+// drawing with no target, or (silently) into an empty or covered part.
 bool command_allowed(uint8_t opcode, const Command *cmd);
 
 // 0xF4 only marks the defragment as waiting; the dispatcher stops there, the

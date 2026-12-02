@@ -179,6 +179,45 @@ typedef enum {
     FC_PART_FRAME = 1,     // the ring around it the window manager draws
 } FcPart;
 
+// Window flags (FcWindow.flags).
+enum {
+    FC_WINDOW_POPUP = 1 << 0,    // above every normal window, never has a frame
+    FC_WINDOW_MOTION = 1 << 1,   // mouse-motion events on from the start
+};
+
+enum {
+    FC_PLACE_AUTO = -32768,      // x and y both: the card places the window
+    FC_BACKGROUND_NONE = 255,    // the card doesn't fill exposed areas
+};
+
+// Frame widths around a window's client area, in pixels.
+typedef struct {
+    uint16_t top, left, bottom, right;
+} FcInsets;
+
+// A window to create. Fields left out of a designated initializer are 0:
+// background black, no flags, no frame.
+typedef struct {
+    uint16_t id;          // chosen by the host; 0 is the root
+    int16_t x, y;         // outer corner on screen (FC_PLACE_AUTO: the card's choice)
+    uint16_t w, h;        // outer size, frame included (both 0: a default size)
+    uint8_t background;   // color the card fills exposed areas with, or FC_BACKGROUND_NONE
+    uint8_t flags;        // FC_WINDOW_*
+    FcInsets insets;      // frame widths (0 for a popup)
+} FcWindow;
+
+// Create window (0x90), GUI mode: the window appears on top of its layer
+// (popups above normal windows) and gets Exposes for what shows of it. The
+// focus doesn't move. Dropped (logged by the card) when the id is 0 or in
+// use, the table is full (FcInfo.max_windows), only one of w and h is 0, or
+// a popup has insets.
+int fc_create_window(uint8_t *buf, size_t max, const FcWindow *window);
+
+// Destroy window (0x91), GUI mode: the window disappears, its events still
+// queued are dropped, and the windows it uncovers get Exposes. Don't reuse
+// its id right away: events for it may still be on their way.
+int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id);
+
 // Set target (0x94), GUI mode: drawing commands (0x20-0x2B) then draw into
 // this part of the window, in that part's coordinates, clipped to it.
 // Entering GUI mode targets the root's client area (the whole screen; the

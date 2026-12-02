@@ -1,0 +1,17 @@
+// The skeleton's GUI-mode picture as SPI commands (task 17.3): a desktop
+// on the root, two overlapping windows and a popup, each drawn with shapes
+// that reach past its edges (the card clips them to what shows), then a
+// small window created and destroyed, and the root and window 1 repainted
+// as a host would on the Exposes that brings.
+// Shared by the host skeleton (sends it to the card in GUI mode) and
+// tests/test_skeleton (runs it through the test emulator and compares it
+// with tests/reference/skeleton_gui.png).
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+// Fills buf with the commands, to be sent right after entering GUI mode at
+// 640x480; returns the byte count, or -1 if buf is too small (2 KB is
+// plenty).
+int gui_picture_build(uint8_t *buf, size_t max);

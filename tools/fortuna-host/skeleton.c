@@ -5,6 +5,7 @@
 
 #include "animation.h"
 #include "fortuna_client.h"
+#include "gui_picture.h"
 #include "picture.h"
 #include "playground.h"
 
@@ -497,6 +498,25 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
+// GUI windows (task 17.3): create (0x90) and destroy (0x91), drawing
+// clipped to what each window shows, and the Exposes they bring, printed
+// (an echo marks their end). Same bytes as tests/reference/skeleton_gui.png.
+static bool step_gui_windows(const Link *link)
+{
+    printf("\n== create window (0x90), destroy window (0x91): two windows and a popup, "
+           "drawing clipped; a window passes by, the host repaints what it uncovered\n");
+    uint8_t cmd[2048];
+    int len = gui_picture_build(cmd, sizeof cmd);
+    if (len < 0 || !send_commands(link, cmd, (size_t)len))
+        return false;
+    len = fc_echo(cmd, sizeof cmd, 0x17);
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev))
+        return false;
+    pause_seconds(MODE_SHOW_SECONDS);
+    return true;
+}
+
 // GUI mode (task 17.2): the mode switch's root and its Expose, then the
 // root's client area as the target (the whole screen) and its frame (empty:
 // nothing shows), and a window that doesn't exist (no target: the card
@@ -544,7 +564,7 @@ static bool step_gui(const Link *link)
         return false;
     }
     pause_seconds(MODE_SHOW_SECONDS);
-    return true;
+    return step_gui_windows(link);
 }
 
 // Scroll (0x2E) live: the picture travels up, left, down and right, one

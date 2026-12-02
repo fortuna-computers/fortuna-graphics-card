@@ -254,6 +254,8 @@ static const Command commands[256] = {
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0x90] = { .name = "create window", .param_len = 20, .run = cmd_create_window },
+    [0x91] = { .name = "destroy window", .param_len = 2, .run = cmd_destroy_window },
     [0x94] = { .name = "set target", .param_len = 3, .run = cmd_set_target },
     [0x96] = { .name = "motion events", .param_len = 3, .run = cmd_motion_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
@@ -276,9 +278,8 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
                     cmd->name);
             return false;
         }
-        GuiRect area = gui_target_area();
-        if (area.w == 0 || area.h == 0)
-            return false;   // an empty part: nothing to draw, nothing wrong
+        if (!gui_target_visible())
+            return false;   // an empty or covered part: nothing to draw, nothing wrong
     }
     return true;
 }

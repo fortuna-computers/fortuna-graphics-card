@@ -3,10 +3,12 @@
 // its commands with the client library, runs them with comm_local_send, and
 // reads the events back from the event stream (gui.md § Demo).
 //
-// Task 17.2: GUI mode and the root. The WM switches to GUI mode, paints its
-// desktop on the root whenever the root is exposed (the card filled it with
-// black first), and keeps a clock in the menu bar. Windows come with the
-// next tasks.
+// The WM switches to GUI mode, paints its desktop on the root whenever the
+// root is exposed (the card filled it with black first) and keeps a clock
+// in the menu bar (task 17.2). N opens an app window, P a popup, X closes
+// the newest; each window is repainted on its Exposes, and the card clips
+// the painting to what shows (task 17.3). Until the card places windows
+// (17.5) the WM staggers them itself.
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -24,16 +26,35 @@ enum {
     CLOCK_RIGHT = WIDTH - 10,
     CLOCK_WIDTH = 12 * 7,                     // "Up 99:59:59" and a space, 7 px each
     PANEL_X = 120,
-    PANEL_Y = 150,
+    PANEL_Y = 240,
     PANEL_W = 400,
-    PANEL_H = 168,
+    PANEL_H = 176,
+    MAX_OPEN = 8,                             // windows open at once
+    TITLE_H = 18,
+    APP_W = 260, APP_H = 160,
+    POPUP_W = 180, POPUP_H = 70,
+    STAGGER = 6,                              // positions before starting over
 };
+
+typedef struct {
+    uint16_t id;
+    bool popup;
+    unsigned number;     // "Window 3"
+    int16_t x, y;
+    uint16_t w, h;
+    uint8_t color;
+    unsigned exposes;    // Expose events for it
+} AppWindow;
 
 static struct {
     FcParser parser;
     unsigned exposes;    // Expose events for the root since the page was entered
     FcExpose last;       // the last one
     char clock[16];      // as last painted
+    AppWindow open[MAX_OPEN];   // bottom to top, as created
+    int count;
+    uint16_t next_id;    // ids aren't reused right away (events may be on their way)
+    unsigned apps, popups;   // opened so far, for numbering and placing
 } host;
 
 // ---- Commands, run on the card at once ---------------------------------------
@@ -45,6 +66,12 @@ static void run(const uint8_t *bytes, int n)
         return;
     }
     comm_local_send(bytes, (size_t)n);
+}
+
+static void target(uint16_t window)
+{
+    uint8_t b[4];
+    run(b, fc_set_target(b, sizeof b, window, FC_PART_CLIENT));
 }
 
 static void rect(int x, int y, int w, int h, uint8_t color, bool filled)
@@ -83,6 +110,7 @@ static void clock_text(char *out, size_t size)
 
 static void paint_clock(void)
 {
+    target(0);
     rect(CLOCK_RIGHT - CLOCK_WIDTH, 0, CLOCK_WIDTH, MENU_HEIGHT - 1, C_WHITE, true);
     text(CLOCK_RIGHT - 7 * (int)strlen(host.clock), 3, C_BLACK, FC_TRANSPARENT, host.clock);
 }
@@ -98,8 +126,8 @@ static void paint_panel(void)
         "only through the protocol, like a host on",
         "SPI: commands in, events out.",
         "",
-        "It paints the desktop each time the card",
-        "exposes the root. Windows come next.",
+        "N: new window   P: popup   X: close the newest",
+        "Each window is repainted when it shows again.",
     };
     int x = PANEL_X + 16, y = PANEL_Y + 12;
     text(x, y, C_NAVY, FC_TRANSPARENT, "GUI mode");
@@ -115,6 +143,7 @@ static void paint_panel(void)
 // The whole desktop, back to front.
 static void paint_desktop(void)
 {
+    target(0);
     rect(0, MENU_HEIGHT, WIDTH, DESK_BOTTOM - MENU_HEIGHT, C_DARK_GREEN, true);
     for (int y = MENU_HEIGHT + 4; y < DESK_BOTTOM; y += DOT_STEP)
         dot_row(y);
@@ -125,17 +154,99 @@ static void paint_desktop(void)
     paint_panel();
 }
 
+// ---- Windows -------------------------------------------------------------------
+
+// An app window: a title strip and some shapes in its color, which run past
+// its edges (the card clips them). Popups: a yellow note.
+static void paint_window(const AppWindow *w)
+{
+    target(w->id);
+    char title[40];
+    if (w->popup) {
+        rect(0, 0, w->w, w->h, C_BLACK, false);
+        snprintf(title, sizeof title, "Popup %u", w->number);
+        text(8, 8, C_BLACK, FC_TRANSPARENT, title);
+        text(8, 26, C_BLACK, FC_TRANSPARENT, "Stays above windows");
+        snprintf(title, sizeof title, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+        text(8, 44, C_NAVY, FC_TRANSPARENT, title);
+        return;
+    }
+    uint8_t b[16];
+    run(b, fc_circle(b, sizeof b, (int16_t)(w->w - 30), (int16_t)(w->h - 20), 70, w->color, true));
+    for (int i = 0; i < 6; i++)
+        run(b, fc_line(b, sizeof b, (int16_t)(-40 + 24 * i), (int16_t)w->h, (int16_t)(60 + 24 * i),
+                       TITLE_H, w->color));
+    rect(0, 0, w->w, TITLE_H, C_NAVY, true);
+    snprintf(title, sizeof title, "Window %u", w->number);
+    text(6, 2, C_WHITE, FC_TRANSPARENT, title);
+    rect(0, 0, w->w, w->h, C_BLACK, false);
+    snprintf(title, sizeof title, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
+    text(8, TITLE_H + 8, C_BLACK, FC_TRANSPARENT, title);
+}
+
+static void open_window(bool popup)
+{
+    if (host.count == MAX_OPEN) {
+        printf("demo: GUI host: %d windows open, close one first\n", MAX_OPEN);
+        return;
+    }
+    static const uint8_t colors[] = { C_SKY, C_ORANGE, C_LIME, C_MAGENTA, C_GREEN, C_VIOLET };
+    unsigned k = popup ? host.popups++ : host.apps++;
+    int step = (int)(k % STAGGER);
+    AppWindow w = {
+        .id = host.next_id++,
+        .popup = popup,
+        .number = k + 1,
+        .x = (int16_t)(popup ? 400 - 30 * step : 40 + 36 * step),
+        .y = (int16_t)(popup ? 60 + 24 * step : 50 + 28 * step),
+        .w = popup ? POPUP_W : APP_W,
+        .h = popup ? POPUP_H : APP_H,
+        .color = colors[k % sizeof colors],
+    };
+    host.open[host.count++] = w;
+    uint8_t b[24];
+    run(b, fc_create_window(b, sizeof b, &(FcWindow){
+                                .id = w.id, .x = w.x, .y = w.y, .w = w.w, .h = w.h,
+                                .background = popup ? C_YELLOW : C_WHITE,
+                                .flags = popup ? FC_WINDOW_POPUP : 0 }));
+}
+
+static void close_newest(void)
+{
+    if (host.count == 0)
+        return;
+    uint8_t b[4];
+    run(b, fc_destroy_window(b, sizeof b, host.open[--host.count].id));
+}
+
+static AppWindow *find_window(uint16_t id)
+{
+    for (int i = 0; i < host.count; i++)
+        if (host.open[i].id == id)
+            return &host.open[i];
+    return nullptr;
+}
+
 // ---- Events ----------------------------------------------------------------------
 
 static void handle(const FcEvent *ev)
 {
-    if (ev->type != FC_EV_EXPOSE || ev->window != 0)
+    if (ev->type != FC_EV_EXPOSE)
         return;
-    host.exposes++;
-    host.last = ev->expose;
     // Exposes for one window come in a row: repaint once, at the last.
+    if (ev->window == 0) {
+        host.exposes++;
+        host.last = ev->expose;
+        if (ev->expose.count == 0)
+            paint_desktop();
+        return;
+    }
+    AppWindow *w = find_window(ev->window);
+    if (w == nullptr)
+        return;   // closed meanwhile
+    w->exposes++;
     if (ev->expose.count == 0)
-        paint_desktop();
+        paint_window(w);
 }
 
 static void read_events(void)
@@ -152,7 +263,7 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
     (void)fb;
     (void)full;
     if (frame == 0) {
-        host = (typeof(host)){};
+        host = (typeof(host)){ .next_id = 1 };
         fc_parser_init(&host.parser);
         clock_text(host.clock, sizeof host.clock);
         uint8_t b[2];
@@ -167,6 +278,19 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
     }
 }
 
+// The demo's own keys (input routing to windows comes with task 17.7).
+static void input(const InputEvent *ev)
+{
+    if (ev->type != INPUT_KEY || !ev->pressed)
+        return;
+    switch (ev->ch) {
+    case 'n': case 'N': open_window(false); break;
+    case 'p': case 'P': open_window(true); break;
+    case 'x': case 'X': close_newest(); break;
+    default: break;
+    }
+}
+
 // The demo sets 640x480 with a single buffer, the WM then switches to GUI
 // mode at that resolution.
-const DemoPage page_gui = { "GUI", FB_RES_640X480, false, draw_page, nullptr };
+const DemoPage page_gui = { "GUI", FB_RES_640X480, false, draw_page, input };

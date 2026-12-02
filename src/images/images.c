@@ -267,9 +267,9 @@ void images_draw_ex(Framebuffer *fb, int16_t x, int16_t y, uint16_t slot, const 
         // Whole rows, in order or upside down.
         for (int v = 0; v < h; v++) {
             int dy = y + v;
-            if (dy < 0)
+            if (dy < fb->clip.view.top)
                 continue;
-            if (dy >= fb->height)
+            if (dy >= fb->clip.view.bottom)
                 break;
             int sy = ry + (opt->flip_v ? h - 1 - v : v);
             fb_draw_packed(fb, x, (int16_t)dy,
@@ -282,8 +282,11 @@ void images_draw_ex(Framebuffer *fb, int16_t x, int16_t y, uint16_t slot, const 
     // Pixel by pixel, over the part of the result that is on screen.
     int out_w = rotation % 2 == 0 ? w : h;
     int out_h = rotation % 2 == 0 ? h : w;
-    int u0 = x < 0 ? -x : 0, u1 = x + out_w > fb->width ? fb->width - x : out_w;
-    int v0 = y < 0 ? -y : 0, v1 = y + out_h > fb->height ? fb->height - y : out_h;
+    const FbRect *view = &fb->clip.view;
+    int u0 = x < view->left ? view->left - x : 0;
+    int u1 = x + out_w > view->right ? view->right - x : out_w;
+    int v0 = y < view->top ? view->top - y : 0;
+    int v1 = y + out_h > view->bottom ? view->bottom - y : out_h;
     for (int v = v0; v < v1; v++) {
         for (int u = u0; u < u1; u++) {
             // Undo the rotation, then the flips, to find the source pixel.

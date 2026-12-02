@@ -231,6 +231,55 @@ static void test_edge_frame(void)
     fb_free(&fb);
 }
 
+// Clip (GUI mode): drawing coordinates moved by (dx, dy), and only the
+// region's boxes written, by every pixel writer (set_pixel, hline, packed
+// pixels) and by clear.
+static void test_clip(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 10, 3));
+    static const FbRect boxes[] = { { 1, 0, 4, 2 }, { 6, 1, 9, 3 } };
+    fb_set_clip(&fb, 2, 1, boxes, 2);
+    CHECK(fb.clip.view.left == -1 && fb.clip.view.top == -1);   // bounds 1,0 - 9,3
+    CHECK(fb.clip.view.right == 7 && fb.clip.view.bottom == 2);
+
+    fb_hline(&fb, -5, 0, 20, 7);   // screen row 1: both boxes
+    fb_set_pixel(&fb, 0, 1, 3);    // screen 2,2: outside both boxes
+    fb_set_pixel(&fb, 5, 1, 4);    // screen 7,2: second box
+    static const uint8_t packed[] = { 0x12, 0x34, 0x56, 0x78, 0x9A };
+    fb_draw_packed(&fb, -3, -1, packed, 0, 10, 0xFF);   // screen row 0: first box
+    CHECK(fb_get_pixel(&fb, 7, 2) == 4);   // reads are on screen, whatever the clip
+    fb_clip_none(&fb);
+    CHECK_ROW(&fb, 0, "0345000000");
+    CHECK_ROW(&fb, 1, "0777007770");
+    CHECK_ROW(&fb, 2, "0000000400");
+
+    fb_set_clip(&fb, 2, 1, boxes, 2);
+    fb_clear(&fb, 9);
+    fb_clip_none(&fb);
+    CHECK_ROW(&fb, 0, "0999000000");
+    CHECK_ROW(&fb, 1, "0999009990");
+    CHECK_ROW(&fb, 2, "0000009990");
+
+    fb_set_clip(&fb, 0, 0, boxes, 0);   // nothing may be drawn
+    fb_clear(&fb, 1);
+    fb_fill_rect(&fb, 0, 0, 10, 3, 1);
+    fb_set_pixel(&fb, 0, 0, 1);
+    fb_clip_none(&fb);
+    CHECK_ROW(&fb, 0, "0999000000");
+
+    fb_set_clip(&fb, -100, 0, boxes, 1);   // one box: no lookups, just the view
+    CHECK(fb.clip.boxes == nullptr && fb.clip.view.left == 101 && fb.clip.view.right == 104);
+    fb_fill_rect(&fb, 0, 0, 200, 1, 2);
+    fb_clip_none(&fb);
+    CHECK_ROW(&fb, 0, "0222000000");
+
+    fb_set_clip(&fb, 5, 5, boxes, 2);
+    CHECK(fb_set_mode(&fb, FB_RES_320X240, false));   // a mode switch drops the clip
+    CHECK(fb.clip.boxes == nullptr && fb.clip.dx == 0 && fb.clip.view.right == 320);
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_hline_alignment();
@@ -245,5 +294,6 @@ int main(void)
     test_to_rgb();
     test_corner_dots();
     test_edge_frame();
+    test_clip();
     return check_exit_code();
 }

@@ -35,6 +35,7 @@ static void reset(Framebuffer *fb)
     fb->shown = 0;
     fb->resolution = FB_RES_CUSTOM;
     atomic_store(&fb->swap_pending, false);
+    fb_clip_none(fb);
     // pixels_drawn survives a mode switch: the visual emulator subtracts
     // readings taken before and after a command.
 }
@@ -62,6 +63,7 @@ static bool allocate(Framebuffer *fb, int width, int height, bool double_buffer)
     fb->pixels = double_buffer ? back : front;
     fb->pointer.x = (int16_t)(width / 2);
     fb->pointer.y = (int16_t)(height / 2);
+    fb_clip_none(fb);
     return true;
 }
 
@@ -133,21 +135,85 @@ void fb_vsync(Framebuffer *fb)
     atomic_store_explicit(&fb->swap_pending, false, memory_order_release);
 }
 
+void fb_clip_none(Framebuffer *fb)
+{
+    fb->clip = (FbClip){ .view = { 0, 0, fb->width, fb->height } };
+}
+
+static int clamp16(int v)
+{
+    return v < INT16_MIN ? INT16_MIN : v > INT16_MAX ? INT16_MAX : v;
+}
+
+void fb_set_clip(Framebuffer *fb, int16_t dx, int16_t dy, const FbRect *boxes, int count)
+{
+    // Bounds of the boxes on screen, then in drawing coordinates.
+    int left = fb->width, top = fb->height, right = 0, bottom = 0;
+    for (int i = 0; i < count; i++) {
+        left = boxes[i].left < left ? boxes[i].left : left;
+        top = boxes[i].top < top ? boxes[i].top : top;
+        right = boxes[i].right > right ? boxes[i].right : right;
+        bottom = boxes[i].bottom > bottom ? boxes[i].bottom : bottom;
+    }
+    left = left < 0 ? 0 : left;
+    top = top < 0 ? 0 : top;
+    right = right > fb->width ? fb->width : right;
+    bottom = bottom > fb->height ? fb->height : bottom;
+    FbRect view = { 0, 0, 0, 0 };
+    if (left < right && top < bottom)
+        view = (FbRect){ (int16_t)clamp16(left - dx), (int16_t)clamp16(top - dy),
+                         (int16_t)clamp16(right - dx), (int16_t)clamp16(bottom - dy) };
+    // One box is the view itself: no box lookups per pixel.
+    fb->clip = (FbClip){ .dx = dx, .dy = dy, .view = view,
+                         .boxes = count > 1 ? boxes : nullptr, .count = count > 1 ? count : 0 };
+}
+
+bool fb_clip_holds(const FbClip *clip, int x, int y)
+{
+    if (clip->boxes == nullptr)
+        return true;
+    for (int i = 0; i < clip->count; i++) {
+        const FbRect *b = &clip->boxes[i];
+        if (x >= b->left && x < b->right && y >= b->top && y < b->bottom)
+            return true;
+    }
+    return false;
+}
+
+// Screen pixels [first, end) of row y, already clipped.
+static void fill_span(Framebuffer *fb, int first, int end, int y, uint8_t color)
+{
+    if (first >= end)
+        return;
+    fb_count_pixels(fb, (uint64_t)(end - first));
+    if (first % 2 == 1)
+        fb_write_pixel(fb, first++, y, color);
+    if (end % 2 == 1 && first < end)
+        fb_write_pixel(fb, --end, y, color);
+    if (first < end)
+        memset(&fb->pixels[y * fb->stride + first / 2], (color & 0x0F) * 0x11,
+               (size_t)(end - first) / 2);
+}
+
 void fb_hline(Framebuffer *fb, int16_t x, int16_t y, int16_t len, uint8_t color)
 {
     // int arithmetic: x + len can exceed the int16_t range.
-    int first = x < 0 ? 0 : x;
-    int end = x + len < fb->width ? x + len : fb->width;   // exclusive
-    if (y < 0 || y >= fb->height || first >= end)
+    const FbRect *v = &fb->clip.view;
+    int first = x < v->left ? v->left : x;
+    int end = x + len < v->right ? x + len : v->right;   // exclusive
+    if (y < v->top || y >= v->bottom || first >= end)
         return;
-
-    uint8_t *row = &fb->pixels[y * fb->stride];
-    if (first % 2 == 1)
-        fb_set_pixel(fb, (int16_t)first++, y, color);
-    if (end % 2 == 1)
-        fb_set_pixel(fb, (int16_t)--end, y, color);
-    if (first < end) {
-        memset(&row[first / 2], (color & 0x0F) * 0x11, (size_t)(end - first) / 2);
-        fb_count_pixels(fb, (uint64_t)(end - first));
+    first += fb->clip.dx;
+    end += fb->clip.dx;
+    int sy = y + fb->clip.dy;
+    if (fb->clip.boxes == nullptr) {
+        fill_span(fb, first, end, sy, color);
+        return;
+    }
+    for (int i = 0; i < fb->clip.count; i++) {
+        const FbRect *b = &fb->clip.boxes[i];
+        if (sy >= b->top && sy < b->bottom)
+            fill_span(fb, first > b->left ? first : b->left, end < b->right ? end : b->right, sy,
+                      color);
     }
 }

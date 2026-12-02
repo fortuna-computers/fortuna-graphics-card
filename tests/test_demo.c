@@ -25,6 +25,9 @@ enum {
     KEY_4 = 0x21,
     KEY_5 = 0x22,
     KEY_6 = 0x23,
+    KEY_N = 0x11,
+    KEY_P = 0x13,
+    KEY_X = 0x1B,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_TAB = 0x2B,
@@ -332,6 +335,22 @@ static void test_gui(void)
     // The desktop: the menu bar, the dotted dark green desktop.
     CHECK(fb_get_pixel(&fb, 2, 2) == 15);
     CHECK(fb_get_pixel(&fb, 2, 30) == 2 && fb_get_pixel(&fb, 4, 24) == 4);
+
+    // Task 17.3: N opens a window, P a popup (above every window), X closes
+    // the newest; what it uncovers is repainted.
+    key(KEY_N);
+    key(KEY_P);
+    key(KEY_N);
+    CHECK(fb_get_pixel(&fb, 45, 55) == 1);     // window 1's title strip
+    CHECK(fb_get_pixel(&fb, 80, 85) == 1);     // window 2's, over window 1
+    CHECK(fb_get_pixel(&fb, 570, 125) == 14);  // the popup
+    CHECK(fb_get_pixel(&fb, 250, 200) == 12);  // window 2's disc
+    CHECK(shown_matches("demo_gui_windows"));
+    key(KEY_X);
+    CHECK(fb_get_pixel(&fb, 250, 200) == 5);   // window 1's disc, repainted
+    CHECK(fb_get_pixel(&fb, 301, 231) == 2);   // the desktop
+    CHECK(fb_get_pixel(&fb, 570, 125) == 14);
+    CHECK(rx[0] == 0xFF);
 
     key(KEY_ESCAPE);
     CHECK(on_menu());

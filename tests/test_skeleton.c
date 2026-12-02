@@ -7,9 +7,11 @@
 
 #include "comm/comm.h"
 #include "comm_test.h"
+#include "fortuna_client.h"
 #include "framebuffer/framebuffer.h"
 #include "output/output.h"
 #include "output_test.h"
+#include "gui_picture.h"
 #include "picture.h"
 
 #include <string.h>
@@ -101,6 +103,33 @@ static void test_skeleton_picture(void)
     fb_free(&fb);
 }
 
+// The skeleton's GUI step: its picture after entering GUI mode, through
+// the test emulator, compared with tests/reference/skeleton_gui.png.
+static void test_skeleton_gui_picture(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_set_mode(&fb, FB_RES_640X480, false));
+    CHECK(output_start(&fb));
+    CHECK(comm_init(&fb));
+    uint8_t cmd[2048];
+    int len = fc_mode_switch(cmd, sizeof cmd, FC_MODE_GUI, FC_RESOLUTION_640X480);
+    comm_test_transfer(cmd, nullptr, (size_t)len);
+    len = gui_picture_build(cmd, sizeof cmd);
+    CHECK(len > 0);
+    if (len > 0)
+        comm_test_transfer(cmd, nullptr, (size_t)len);
+    CHECK(gui_picture_build(cmd, (size_t)len - 1) == -1);
+    CHECK(fb_get_pixel(&fb, 5, 470) == 1);       // the desktop
+    CHECK(fb_get_pixel(&fb, 45, 230) == 7);      // window 1's corner, outside the disc
+    CHECK(fb_get_pixel(&fb, 190, 140) == 2);     // the disc
+    CHECK(fb_get_pixel(&fb, 500, 300) == 14);    // the popup, above window 2
+    CHECK(fb_get_pixel(&fb, 60, 200) == 2);      // repainted after the passing window
+    CHECK(reference_match(&fb, "skeleton_gui"));
+    comm_stop();
+    output_stop();
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_pixel_packing();
@@ -108,5 +137,6 @@ int main(void)
     test_out_of_bounds();
     test_bad_sizes();
     test_skeleton_picture();
+    test_skeleton_gui_picture();
     return check_exit_code();
 }
