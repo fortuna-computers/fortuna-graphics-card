@@ -32,6 +32,7 @@ enum {
     PANEL_Y = 232,
     PANEL_W = 400,
     PANEL_H = 192,
+    SHADOW = 4,
     MAX_OPEN = 8,                             // windows open at once
     TITLE_H = 20,                             // frame insets: title bar, border
     BORDER = 3,
@@ -98,18 +99,77 @@ static void text(int x, int y, uint8_t fg, uint8_t bg, const char *s)
                    (uint16_t)strlen(s)));
 }
 
-// One row of the desktop's dots: a single pixel-list command.
-static void dot_row(int y)
+// ---- The desktop ---------------------------------------------------------------
+//
+// The WM repaints only what an Expose names, and draws every pixel once
+// (no fill later covered by something else): the screen is shown while it
+// is drawn, so overdraw would flicker.
+
+typedef struct {
+    int x, y, w, h;
+} Box;
+
+static const Box MENU_BAR = { 0, 0, WIDTH, MENU_HEIGHT };
+static const Box DESK = { 0, MENU_HEIGHT, WIDTH, DESK_BOTTOM - MENU_HEIGHT };
+static const Box PANEL = { PANEL_X, PANEL_Y, PANEL_W, PANEL_H };
+static const Box PANEL_AND_SHADOW = { PANEL_X, PANEL_Y, PANEL_W + SHADOW, PANEL_H + SHADOW };
+
+static Box intersect(Box a, Box b)
 {
-    FcPoint dots[WIDTH / DOT_STEP];
-    uint16_t n = 0;
-    for (int x = 4; x < WIDTH; x += DOT_STEP)
-        dots[n++] = (FcPoint){ (int16_t)x, (int16_t)y };
-    uint8_t b[5 + 4 * (WIDTH / DOT_STEP)];
-    run(b, fc_pixels(b, sizeof b, dots, n, C_GREEN));
+    int x1 = a.x > b.x ? a.x : b.x, y1 = a.y > b.y ? a.y : b.y;
+    int x2 = a.x + a.w < b.x + b.w ? a.x + a.w : b.x + b.w;
+    int y2 = a.y + a.h < b.y + b.h ? a.y + a.h : b.y + b.h;
+    if (x2 <= x1 || y2 <= y1)
+        return (Box){};
+    return (Box){ x1, y1, x2 - x1, y2 - y1 };
 }
 
-// ---- The desktop ---------------------------------------------------------------
+static bool box_empty(Box b) { return b.w <= 0 || b.h <= 0; }
+
+static bool inside(Box b, int x, int y)
+{
+    return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+}
+
+// Fills the part of box inside area.
+static void fill_in(Box area, Box box, uint8_t color)
+{
+    Box b = intersect(area, box);
+    if (!box_empty(b))
+        rect(b.x, b.y, b.w, b.h, color, true);
+}
+
+// Fills area except hole: up to four rectangles around it.
+static void fill_around(Box area, Box hole, uint8_t color)
+{
+    Box h = intersect(area, hole);
+    if (box_empty(h)) {
+        fill_in(area, area, color);
+        return;
+    }
+    fill_in(area, (Box){ area.x, area.y, area.w, h.y - area.y }, color);
+    fill_in(area, (Box){ area.x, h.y + h.h, area.w, area.y + area.h - h.y - h.h }, color);
+    fill_in(area, (Box){ area.x, h.y, h.x - area.x, h.h }, color);
+    fill_in(area, (Box){ h.x + h.w, h.y, area.x + area.w - h.x - h.w, h.h }, color);
+}
+
+// The desktop's dots inside area, outside the panel: one pixel list per row.
+static void paint_dots(Box area)
+{
+    for (int y = MENU_HEIGHT + 4; y < DESK_BOTTOM; y += DOT_STEP) {
+        if (y < area.y || y >= area.y + area.h)
+            continue;
+        FcPoint dots[WIDTH / DOT_STEP];
+        uint16_t n = 0;
+        for (int x = 4; x < WIDTH; x += DOT_STEP)
+            if (inside(area, x, y) && !inside(PANEL_AND_SHADOW, x, y))
+                dots[n++] = (FcPoint){ (int16_t)x, (int16_t)y };
+        if (n == 0)
+            continue;
+        uint8_t b[5 + 4 * (WIDTH / DOT_STEP)];
+        run(b, fc_pixels(b, sizeof b, dots, n, C_GREEN));
+    }
+}
 
 // "Up 1:02:03", time since the card started (60 VSyncs a second).
 static void clock_text(char *out, size_t size)
@@ -119,18 +179,42 @@ static void clock_text(char *out, size_t size)
              (unsigned)(s % 60));
 }
 
+// Opaque text: it covers the old one in one pass (the clock only grows).
 static void paint_clock(void)
 {
     target(0);
-    rect(CLOCK_RIGHT - CLOCK_WIDTH, 0, CLOCK_WIDTH, MENU_HEIGHT - 1, C_WHITE, true);
-    text(CLOCK_RIGHT - 7 * (int)strlen(host.clock), 3, C_BLACK, FC_TRANSPARENT, host.clock);
+    text(CLOCK_RIGHT - 7 * (int)strlen(host.clock), 3, C_BLACK, C_WHITE, host.clock);
 }
 
-static void paint_panel(void)
+// The panel's last line, opaque and padded so a shorter one covers a longer.
+static void paint_status(void)
 {
-    rect(PANEL_X + 4, PANEL_Y + 4, PANEL_W, PANEL_H, C_BLACK, true);   // shadow
-    rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, C_WHITE, true);
-    rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, C_BLACK, false);
+    target(0);
+    char status[64];
+    snprintf(status, sizeof status, "Root exposed %u time%s, last %d,%d %ux%u", host.exposes,
+             host.exposes == 1 ? "" : "s", host.last.x, host.last.y, host.last.w, host.last.h);
+    char padded[64];
+    snprintf(padded, sizeof padded, "%-52s", status);
+    text(PANEL_X + 16, PANEL_Y + PANEL_H - 24, C_BLUE, C_WHITE, padded);
+}
+
+// The panel inside area: white inside, black border, a shadow down and
+// right, desktop in the two notches the shadow leaves. Its fixed text is
+// drawn whole: outside area it lands on the same pixels.
+static void paint_panel(Box area)
+{
+    Box p = PANEL;
+    fill_in(area, (Box){ p.x + 1, p.y + 1, p.w - 2, p.h - 2 }, C_WHITE);
+    fill_in(area, (Box){ p.x, p.y, p.w, 1 }, C_BLACK);
+    fill_in(area, (Box){ p.x, p.y + p.h - 1, p.w, 1 }, C_BLACK);
+    fill_in(area, (Box){ p.x, p.y + 1, 1, p.h - 2 }, C_BLACK);
+    fill_in(area, (Box){ p.x + p.w - 1, p.y + 1, 1, p.h - 2 }, C_BLACK);
+    fill_in(area, (Box){ p.x + p.w, p.y + SHADOW, SHADOW, p.h }, C_BLACK);
+    fill_in(area, (Box){ p.x + SHADOW, p.y + p.h, p.w - SHADOW, SHADOW }, C_BLACK);
+    fill_in(area, (Box){ p.x + p.w, p.y, SHADOW, SHADOW }, C_DARK_GREEN);
+    fill_in(area, (Box){ p.x, p.y + p.h, SHADOW, SHADOW }, C_DARK_GREEN);
+    if (box_empty(intersect(area, PANEL)))
+        return;
     static const char *const lines[] = {
         "This desktop is drawn by a window manager",
         "running on the card. It talks to the card",
@@ -146,24 +230,24 @@ static void paint_panel(void)
     y += 22;
     for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++, y += 16)
         text(x, y, C_BLACK, FC_TRANSPARENT, lines[i]);
-    char status[64];
-    snprintf(status, sizeof status, "Root exposed %u time%s, last %d,%d %ux%u", host.exposes,
-             host.exposes == 1 ? "" : "s", host.last.x, host.last.y, host.last.w, host.last.h);
-    text(x, y + 6, C_BLUE, FC_TRANSPARENT, status);
 }
 
-// The whole desktop, back to front.
-static void paint_desktop(void)
+// The desktop inside area (root coordinates = screen).
+static void paint_desktop(Box area)
 {
     target(0);
-    rect(0, MENU_HEIGHT, WIDTH, DESK_BOTTOM - MENU_HEIGHT, C_DARK_GREEN, true);
-    for (int y = MENU_HEIGHT + 4; y < DESK_BOTTOM; y += DOT_STEP)
-        dot_row(y);
-    rect(0, 0, WIDTH, MENU_HEIGHT - 1, C_WHITE, true);
-    rect(0, MENU_HEIGHT - 1, WIDTH, 1, C_BLACK, true);
-    text(8, 3, C_BLACK, FC_TRANSPARENT, "Fortuna");
-    paint_clock();
-    paint_panel();
+    fill_in(area, (Box){ 0, 0, WIDTH, MENU_HEIGHT - 1 }, C_WHITE);
+    fill_in(area, (Box){ 0, MENU_HEIGHT - 1, WIDTH, 1 }, C_BLACK);
+    if (!box_empty(intersect(area, MENU_BAR))) {
+        text(8, 3, C_BLACK, FC_TRANSPARENT, "Fortuna");
+        paint_clock();
+    }
+    Box desk = intersect(area, DESK);
+    if (!box_empty(desk)) {
+        fill_around(desk, PANEL_AND_SHADOW, C_DARK_GREEN);
+        paint_dots(desk);
+        paint_panel(desk);
+    }
 }
 
 // ---- Windows -------------------------------------------------------------------
@@ -179,18 +263,19 @@ static void hline(int x, int y, int w, uint8_t color) { rect(x, y, w, 1, color, 
 static void vline(int x, int y, int h, uint8_t color) { rect(x, y, 1, h, color, true); }
 
 // The WM's decorations, in frame coordinates (the outer corner): a bevelled
-// border and a navy title bar. Filling the whole window is fine: the card
-// keeps frame drawing out of the client area.
+// border and a navy title bar, each pixel drawn once.
 static void paint_frame(const AppWindow *w)
 {
     target_part(w->id, FC_PART_FRAME);
-    rect(0, 0, w->w, w->h, C_BLUE, true);
-    rect(0, 0, w->w, w->h, C_BLACK, false);
-    hline(1, 1, w->w - 2, C_WHITE);
-    vline(1, 1, w->h - 2, C_WHITE);
-    hline(1, w->h - 2, w->w - 2, C_NAVY);
-    vline(w->w - 2, 1, w->h - 2, C_NAVY);
-    rect(BORDER, BORDER, w->w - 2 * BORDER, TITLE_H - BORDER - 1, C_NAVY, true);
+    int ww = w->w, wh = w->h;
+    rect(0, 0, ww, wh, C_BLACK, false);
+    hline(1, 1, ww - 2, C_WHITE);
+    vline(1, 2, wh - 3, C_WHITE);
+    hline(2, wh - 2, ww - 3, C_NAVY);
+    vline(ww - 2, 2, wh - 4, C_NAVY);
+    rect(2, 2, ww - 4, wh - 4, C_BLUE, false);
+    hline(BORDER, TITLE_H - 1, ww - 2 * BORDER, C_BLUE);
+    rect(BORDER, BORDER, ww - 2 * BORDER, TITLE_H - BORDER - 1, C_NAVY, true);
     char title[40];
     snprintf(title, sizeof title, "Window %u", w->number);
     text(BORDER + 5, BORDER, C_WHITE, FC_TRANSPARENT, title);
@@ -210,7 +295,7 @@ static void paint_client(const AppWindow *w)
         text(8, 8, C_BLACK, FC_TRANSPARENT, line);
         text(8, 26, C_BLACK, FC_TRANSPARENT, "Stays above windows");
         snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
-        text(8, 44, C_NAVY, FC_TRANSPARENT, line);
+        text(8, 44, C_NAVY, C_YELLOW, line);   // opaque: covers the old count
         return;
     }
     uint8_t b[16];
@@ -225,7 +310,7 @@ static void paint_client(const AppWindow *w)
         y += 18;
     }
     snprintf(line, sizeof line, "Exposed %u time%s", w->exposes, w->exposes == 1 ? "" : "s");
-    text(8, y, C_BLACK, FC_TRANSPARENT, line);
+    text(8, y, C_BLACK, C_WHITE, line);   // opaque: covers the old count
 }
 
 static void open_window(bool popup)
@@ -293,13 +378,14 @@ static void handle(const FcEvent *ev)
 {
     if (ev->type != FC_EV_EXPOSE)
         return;
-    // Exposes for one window come in a row: repaint the parts they name
-    // once, at the last.
+    // The desktop is repainted rectangle by rectangle. An app window's
+    // Exposes come in a row: its parts named are repainted once, at the last.
     if (ev->window == 0) {
         host.exposes++;
         host.last = ev->expose;
+        paint_desktop((Box){ ev->expose.x, ev->expose.y, ev->expose.w, ev->expose.h });
         if (ev->expose.count == 0)
-            paint_desktop();
+            paint_status();
         return;
     }
     AppWindow *w = find_window(ev->window);

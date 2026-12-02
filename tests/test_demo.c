@@ -347,7 +347,12 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);  // the popup
     CHECK(fb_get_pixel(&fb, 250, 200) == 12);  // window 2's disc
     CHECK(shown_matches("demo_gui_windows"));
+    // Closing repaints about what the window uncovered (260x160), not the
+    // whole desktop: the screen is shown while drawn, so a full repaint
+    // made it blink.
+    uint64_t drawn = fb.pixels_drawn;
     key(KEY_X);
+    CHECK(fb.pixels_drawn - drawn < 3 * 260 * 160);
     CHECK(fb_get_pixel(&fb, 250, 200) == 5);   // window 1's disc, repainted
     CHECK(fb_get_pixel(&fb, 301, 231) == 2);   // the desktop
     CHECK(fb_get_pixel(&fb, 570, 125) == 14);
