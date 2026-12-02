@@ -122,7 +122,9 @@ static void test_skeleton_gui_picture(void)
     CHECK(fb_get_pixel(&fb, 5, 470) == 1);       // the desktop
     CHECK(fb_get_pixel(&fb, 45, 230) == 7);      // window 1's corner, outside the disc
     CHECK(fb_get_pixel(&fb, 190, 140) == 2);     // the disc
-    CHECK(fb_get_pixel(&fb, 500, 300) == 14);    // the popup, above window 2
+    CHECK(fb_get_pixel(&fb, 560, 450) == 14);    // the popup, moved (copied)
+    CHECK(fb_get_pixel(&fb, 480, 300) == 15);    // window 2, repainted where it was
+    CHECK(fb_get_pixel(&fb, 260, 110) == 11);    // window 6, resized and repainted
     CHECK(fb_get_pixel(&fb, 60, 200) == 2);      // repainted after the passing window
     CHECK(reference_match(&fb, "skeleton_gui"));
     comm_stop();

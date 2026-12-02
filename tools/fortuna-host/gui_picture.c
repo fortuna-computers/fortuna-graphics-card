@@ -134,5 +134,18 @@ int gui_picture_build(uint8_t *buf, size_t max)
         text(&o, 8, 10, 0, i == 0 ? "at 24,24" : "at 48,48");
     }
 
+    // Configure (0x92, task 17.6). The popup moves down: the card copies its
+    // pixels, so it isn't repainted; window 2 and the root repaint what it
+    // uncovered. The second placed window grows: a resize exposes it whole,
+    // so it is repainted at its new size.
+    add(&o, fc_configure_window(AT(&o), POPUP, 450, 380, 170, 90));
+    paint_root(&o);
+    paint_window_2(&o, true);
+    add(&o, fc_configure_window(AT(&o), CASCADE_2, 48, 48, 230, 76));
+    paint_frame(&o, CASCADE_2, 230, 76, "Placed next, then resized");
+    target(&o, CASCADE_2, FC_PART_CLIENT);
+    text(&o, 8, 10, 0, "configure: 230x76");
+    text(&o, 8, 30, 0, "the card exposed all of it");
+
     return o.full ? -1 : (int)o.len;
 }

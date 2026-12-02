@@ -220,6 +220,17 @@ int fc_create_window(uint8_t *buf, size_t max, const FcWindow *window);
 // its id right away: events for it may still be on their way.
 int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id);
 
+// Configure window (0x92), GUI mode: moves or resizes the window to this
+// outer rectangle (frame included), keeping its place in the stack. A move
+// copies what showed of it, so only the parts that come out from under
+// other windows or the screen's edge get Exposes; a resize exposes the
+// whole window. The windows it uncovers get Exposes too. No FC_EV_CONFIGURED
+// comes back: the geometry is the one given (FC_PLACE_AUTO is an ordinary
+// position here). Dropped (logged by the card) for the root, an unknown
+// window, or w or h = 0.
+int fc_configure_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t y,
+                        uint16_t w, uint16_t h);
+
 // Set target (0x94), GUI mode: drawing commands (0x20-0x2B) then draw into
 // this part of the window, in that part's coordinates, clipped to it.
 // Entering GUI mode targets the root's client area (the whole screen; the

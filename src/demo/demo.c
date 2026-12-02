@@ -186,12 +186,21 @@ static void menu_key(uint8_t hid)
 // False for keys the navigation doesn't use.
 static bool page_key(uint8_t hid)
 {
+    // Left and right turn pages only where there are pages to turn; a
+    // section of one page gets them (the GUI page moves windows with them).
+    bool pages = demo.section == MENU || sections[demo.section].page_count > 1;
     switch (hid) {
-    case KEY_PAGE_DOWN:
     case KEY_RIGHT:
+        if (!pages)
+            return false;
+        [[fallthrough]];
+    case KEY_PAGE_DOWN:
     case KEY_SPACE: turn_page(1); return true;
-    case KEY_PAGE_UP:
-    case KEY_LEFT: turn_page(-1); return true;
+    case KEY_LEFT:
+        if (!pages)
+            return false;
+        [[fallthrough]];
+    case KEY_PAGE_UP: turn_page(-1); return true;
     case KEY_ESCAPE:
     case KEY_BACKSPACE:
     case KEY_HOME: go_back(); return true;

@@ -13,7 +13,11 @@
 // B takes the newest app window's frame off or puts it back with set insets
 // (task 17.4). The card places app windows, cascading from the top-left,
 // and says where with a "configured" event (task 17.5); the WM places the
-// popups itself.
+// popups itself. The arrow keys move the newest app window (8 px, Shift: 1
+// px; held, they repeat) and M maximizes it below the menu bar or restores
+// it, with configure: a move copies its pixels, so it is repainted only
+// where it comes out from under something; a resize repaints it whole
+// (task 17.6).
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -31,7 +35,7 @@ enum {
     CLOCK_MARGIN = 10,                        // from the right edge
     PANEL_Y = 232,
     PANEL_W = 400,
-    PANEL_H = 192,
+    PANEL_H = 208,
     SHADOW = 4,
     MAX_OPEN = 8,                             // windows open at once
     TITLE_H = 20,                             // frame insets: title bar, border
@@ -39,6 +43,11 @@ enum {
     APP_W = 260, APP_H = 160,
     POPUP_W = 180, POPUP_H = 70,
     STAGGER = 6,                              // popup positions before starting over
+    MOVE_STEP = 8,                            // arrow keys; Shift: 1 px
+    REPEAT_DELAY = 20,                        // frames before a held arrow repeats
+    REPEAT_EVERY = 2,                         // frames between repeats
+    KEEP_SHOWING = 16,                        // px of a moved window kept on the desk
+    KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52, // USB HID
 };
 
 typedef struct {
@@ -49,6 +58,9 @@ typedef struct {
     uint16_t w, h;
     uint8_t color;
     bool framed;         // app windows: insets on (B toggles)
+    bool maximized;      // M; saved: the geometry M restores
+    int16_t saved_x, saved_y;
+    uint16_t saved_w, saved_h;
     unsigned repaints;   // one per batch of Exposes (they come in a row)
     uint8_t parts;       // parts exposed in the current batch (1 << FcPart)
 } AppWindow;
@@ -63,6 +75,10 @@ static struct {
     int count;
     uint16_t next_id;    // ids aren't reused right away (events may be on their way)
     unsigned apps, popups;   // opened so far, for numbering and placing
+    uint32_t frame;          // the page's frame count
+    uint8_t held_key;        // the arrow held (0: none), repeated from held_since
+    int held_dx, held_dy;
+    uint32_t held_since;
 } host;
 
 // ---- Commands, run on the card at once ---------------------------------------
@@ -231,6 +247,7 @@ static void paint_panel(Box area)
         "",
         "N: new window (the card places it)  P: popup",
         "X: close the newest  B: its frame off / on",
+        "Arrows (Shift: 1 px): move it  M: maximize",
         "The WM paints frames, apps their client areas.",
     };
     int x = p.x + 16, y = PANEL_Y + 12;
@@ -349,19 +366,73 @@ static void open_window(bool popup)
                                 .flags = popup ? FC_WINDOW_POPUP : 0, .insets = insets_of(&w) }));
 }
 
+// The window the keys act on: the newest app window (popups aren't the
+// WM's to manage). Null when there is none. Focus comes with task 17.7.
+static AppWindow *newest_app(void)
+{
+    for (int i = host.count - 1; i >= 0; i--)
+        if (!host.open[i].popup)
+            return &host.open[i];
+    return nullptr;
+}
+
 // B: the newest app window's frame off or back on. The card exposes the
 // whole window again, and the Exposes say which parts to repaint.
 static void toggle_frame(void)
 {
-    for (int i = host.count - 1; i >= 0; i--) {
-        AppWindow *w = &host.open[i];
-        if (w->popup)
-            continue;
-        w->framed = !w->framed;
-        uint8_t b[16];
-        run(b, fc_set_insets(b, sizeof b, w->id, insets_of(w)));
+    AppWindow *w = newest_app();
+    if (w == nullptr)
+        return;
+    w->framed = !w->framed;
+    uint8_t b[16];
+    run(b, fc_set_insets(b, sizeof b, w->id, insets_of(w)));
+}
+
+// Configure: the WM knows the geometry it asks for (no event comes back),
+// and paints to it on the Exposes that follow.
+static void configure(AppWindow *w, int x, int y, int width, int height)
+{
+    w->x = (int16_t)x;
+    w->y = (int16_t)y;
+    w->w = (uint16_t)width;
+    w->h = (uint16_t)height;
+    uint8_t b[16];
+    run(b, fc_configure_window(b, sizeof b, w->id, w->x, w->y, w->w, w->h));
+}
+
+static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// Arrows: the newest app window moves, keeping a corner of it on the desk.
+// A maximized one keeps its size but is no longer maximized.
+static void move_newest(int dx, int dy)
+{
+    AppWindow *w = newest_app();
+    if (w == nullptr)
+        return;
+    w->maximized = false;
+    configure(w, clamp(w->x + dx, KEEP_SHOWING - w->w, host.width - KEEP_SHOWING),
+              clamp(w->y + dy, MENU_HEIGHT, DESK_BOTTOM - KEEP_SHOWING), w->w, w->h);
+}
+
+// M: the newest app window fills the desk (below the menu bar, above the
+// footer), or goes back to where it was.
+static void toggle_maximize(void)
+{
+    AppWindow *w = newest_app();
+    if (w == nullptr)
+        return;
+    if (w->maximized) {
+        w->maximized = false;
+        configure(w, w->saved_x, w->saved_y, w->saved_w, w->saved_h);
         return;
     }
+    w->maximized = true;
+    w->saved_x = w->x;
+    w->saved_y = w->y;
+    w->saved_w = w->w;
+    w->saved_h = w->h;
+    Box d = desk();
+    configure(w, d.x, d.y, d.w, d.h);
 }
 
 static void close_newest(void)
@@ -455,9 +526,14 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
         uint8_t b[1];
         run(b, fc_info(b, sizeof b));
     }
+    host.frame = frame;
     read_events();
     if (host.width == 0)
         return;   // not in GUI mode yet
+    // A held arrow repeats (the card's input has no key repeat).
+    uint32_t held = frame - host.held_since;
+    if (host.held_key != 0 && held >= REPEAT_DELAY && held % REPEAT_EVERY == 0)
+        move_newest(host.held_dx, host.held_dy);
     char clock[sizeof host.clock];
     clock_text(clock, sizeof clock);
     if (strcmp(clock, host.clock) != 0) {
@@ -469,13 +545,30 @@ static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
 // The demo's own keys (input routing to windows comes with task 17.7).
 static void input(const InputEvent *ev)
 {
-    if (ev->type != INPUT_KEY || !ev->pressed)
+    if (ev->type != INPUT_KEY)
         return;
+    if (!ev->pressed) {
+        if (ev->hid == host.held_key)
+            host.held_key = 0;
+        return;
+    }
+    int step = ev->modifiers & INPUT_MOD_SHIFT ? 1 : MOVE_STEP;
+    int dx = ev->hid == KEY_RIGHT ? step : ev->hid == KEY_LEFT ? -step : 0;
+    int dy = ev->hid == KEY_DOWN ? step : ev->hid == KEY_UP ? -step : 0;
+    if (dx != 0 || dy != 0) {
+        move_newest(dx, dy);
+        host.held_key = ev->hid;
+        host.held_dx = dx;
+        host.held_dy = dy;
+        host.held_since = host.frame;
+        return;
+    }
     switch (ev->ch) {
     case 'n': case 'N': open_window(false); break;
     case 'p': case 'P': open_window(true); break;
     case 'x': case 'X': close_newest(); break;
     case 'b': case 'B': toggle_frame(); break;
+    case 'm': case 'M': toggle_maximize(); break;
     default: break;
     }
 }

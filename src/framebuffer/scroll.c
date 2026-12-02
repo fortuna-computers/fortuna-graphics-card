@@ -4,8 +4,11 @@
 // Vertical scrolling moves whole rows in one memmove. Horizontal scrolling
 // moves each row: an even offset is a byte move, an odd one must also shift
 // every byte by half a byte (one pixel).
+//
+// fb_copy_rects copies rectangles inside the buffer (GUI mode's window moves).
 #include "framebuffer.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -80,4 +83,86 @@ void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg)
     int fill_top = dy > 0 ? kept : 0;
     for (int y = fill_top; y < fill_top + abs(dy); y++)
         fb_hline(fb, 0, (int16_t)y, (int16_t)w, bg);
+}
+
+// Copies n pixels from (sx, sy) to (tx, ty), all inside the framebuffer.
+// Within one row the copy runs away from the destination, so overlapping
+// spans work. When both ends share their nibble position the middle is a
+// byte move and only the edge pixels go one by one.
+static void copy_span(Framebuffer *fb, int sx, int sy, int tx, int ty, int n)
+{
+    fb_count_pixels(fb, (uint64_t)n);
+    if (sx % 2 == tx % 2) {
+        int head = sx % 2;                 // a lone low nibble at the start
+        int body = (n - head) / 2;         // whole bytes after it
+        int tail = (n - head) % 2;         // a lone high nibble at the end
+        uint8_t first = fb_get_pixel(fb, (int16_t)sx, (int16_t)sy);
+        uint8_t last = fb_get_pixel(fb, (int16_t)(sx + n - 1), (int16_t)sy);
+        memmove(&fb->pixels[ty * fb->stride + (tx + head) / 2],
+                &fb->pixels[sy * fb->stride + (sx + head) / 2], (size_t)body);
+        if (head)
+            fb_write_pixel(fb, tx, ty, first);
+        if (tail)
+            fb_write_pixel(fb, tx + n - 1, ty, last);
+        return;
+    }
+    if (sy == ty && tx > sx) {
+        for (int i = n - 1; i >= 0; i--)
+            fb_write_pixel(fb, tx + i, ty, fb_get_pixel(fb, (int16_t)(sx + i), (int16_t)sy));
+    } else {
+        for (int i = 0; i < n; i++)
+            fb_write_pixel(fb, tx + i, ty, fb_get_pixel(fb, (int16_t)(sx + i), (int16_t)sy));
+    }
+}
+
+static bool rect_inside(const Framebuffer *fb, FbRect r)
+{
+    return r.left >= 0 && r.top >= 0 && r.right <= fb->width && r.bottom <= fb->height
+           && r.left <= r.right && r.top <= r.bottom;
+}
+
+bool fb_copy_rects(Framebuffer *fb, const FbRect *boxes, int count, int16_t dx, int16_t dy)
+{
+    if (count > FB_COPY_MAX_RECTS) {
+        fprintf(stderr, "fb: copy of %d rectangles refused (at most %d)\n", count,
+                FB_COPY_MAX_RECTS);
+        return false;
+    }
+    int top = fb->height, bottom = 0;
+    for (int k = 0; k < count; k++) {
+        FbRect b = boxes[k];
+        FbRect to = { (int16_t)(b.left + dx), (int16_t)(b.top + dy), (int16_t)(b.right + dx),
+                      (int16_t)(b.bottom + dy) };
+        if (!rect_inside(fb, b) || !rect_inside(fb, to)) {
+            fprintf(stderr, "fb: copy refused: %d,%d-%d,%d by %d,%d leaves the framebuffer\n",
+                    b.left, b.top, b.right, b.bottom, dx, dy);
+            return false;
+        }
+        top = b.top < top ? b.top : top;
+        bottom = b.bottom > bottom ? b.bottom : bottom;
+    }
+
+    // Pieces of a row, leftmost first; taken rightmost first when moving
+    // right, so a piece never lands on one not read yet.
+    int order[FB_COPY_MAX_RECTS];
+    for (int k = 0; k < count; k++) {
+        int at = k;
+        while (at > 0 && boxes[order[at - 1]].left > boxes[k].left) {
+            order[at] = order[at - 1];
+            at--;
+        }
+        order[at] = k;
+    }
+    // Rows: moving down, the bottom row first, so a row is read before the
+    // rows above it land on it.
+    int step = dy > 0 ? -1 : 1;
+    int first = dy > 0 ? bottom - 1 : top;
+    for (int y = first; y >= top && y < bottom; y += step) {
+        for (int i = 0; i < count; i++) {
+            const FbRect *b = &boxes[order[dx > 0 ? count - 1 - i : i]];
+            if (y >= b->top && y < b->bottom && b->right > b->left)
+                copy_span(fb, b->left, y, b->left + dx, y + dy, b->right - b->left);
+        }
+    }
+    return true;
 }

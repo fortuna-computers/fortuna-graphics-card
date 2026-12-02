@@ -3,6 +3,7 @@
 #include "region.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // A window: its outer rectangle (frame included) and the insets that split
@@ -29,6 +30,7 @@ static struct {
     GuiPart target_part;
     Region target_region;   // the target part's visible region, the fb's clip
     Region exposed[2];      // scratch: what a change shows of one window, per part
+    Region before, copied;  // scratch: what a moved window showed, and kept (configure)
 } gui;
 
 static int max_int(int a, int b) { return a > b ? a : b; }
@@ -141,15 +143,21 @@ static int expose_count(const Region *area)
     return area->count > GUI_EXPOSE_RECTS ? 1 : area->count;
 }
 
-// Window i shows what it has of `within` (screen) again: fill it with the
+// Window i shows what it has of `within` (screen) again, except `kept`
+// (screen; null: nothing), which still holds its pixels: fill it with the
 // background, then report it, client area first, then frame, each in its
 // part's coordinates; the count runs down over both parts.
-static void expose(int i, FbRect within)
+static void expose(int i, FbRect within, const Region *kept)
 {
     const Window *w = &gui.stack[i];
     Region *parts = gui.exposed;
     visible(i, GUI_PART_CLIENT, within, &parts[GUI_PART_CLIENT]);
     visible(i, GUI_PART_FRAME, within, &parts[GUI_PART_FRAME]);
+    for (int p = GUI_PART_CLIENT; p <= GUI_PART_FRAME && kept != nullptr; p++)
+        for (int k = 0; k < kept->count && parts[p].count > 0; k++)
+            if (!region_subtract(&parts[p], kept->boxes[k]))
+                fprintf(stderr, "gui: window %u's exposed area has too many pieces; "
+                                "some of it stays blank\n", w->id);
     int left = expose_count(&parts[GUI_PART_CLIENT]) + expose_count(&parts[GUI_PART_FRAME]);
     if (left == 0)
         return;
@@ -190,7 +198,7 @@ void gui_enter(Framebuffer *fb, GuiExposeFn expose_fn, GuiConfiguredFn configure
     gui.target_window = GUI_ROOT;
     gui.target_part = GUI_PART_CLIENT;
     printf("gui: GUI mode %dx%d, root created\n", fb->width, fb->height);
-    expose(0, window_box(&gui.stack[0]));
+    expose(0, window_box(&gui.stack[0]), nullptr);
     update_clip();
 }
 
@@ -258,7 +266,7 @@ bool gui_create(const GuiWindowSpec *spec)
     if (chosen)
         gui.configured(spec->id, rect);
 
-    expose(at, window_box(&gui.stack[at]));
+    expose(at, window_box(&gui.stack[at]), nullptr);
     update_clip();
     return true;
 }
@@ -283,7 +291,7 @@ bool gui_destroy(uint16_t id)
 
     // The windows that were below it, topmost first, get what it uncovers.
     for (int i = at - 1; i >= 0; i--)
-        expose(i, gone);
+        expose(i, gone, nullptr);
     update_clip();
     return true;
 }
@@ -308,11 +316,87 @@ bool gui_set_insets(uint16_t id, GuiInsets insets)
     w->insets = insets;
     printf("gui: window %u: insets %u,%u,%u,%u, exposed again\n", id, insets.top, insets.left,
            insets.bottom, insets.right);
-    expose(at, window_box(w));
+    expose(at, window_box(w), nullptr);
     update_clip();
     return true;
 }
 
+static FbRect shifted(FbRect r, int dx, int dy)
+{
+    return (FbRect){ (int16_t)(r.left + dx), (int16_t)(r.top + dy), (int16_t)(r.right + dx),
+                     (int16_t)(r.bottom + dy) };
+}
+
+// A move of window i by (dx, dy), its rectangle already changed: copies
+// what showed of it before and still shows after, and returns that area at
+// its new place in `copied` (what keeps its pixels). `before` is what the
+// window showed at its old place.
+static void copy_moved(int i, const Region *before, int dx, int dy, Region *copied)
+{
+    static_assert((int)GUI_REGION_BOXES <= (int)FB_COPY_MAX_RECTS, "a region fits one copy");
+    copied->count = 0;
+    if (abs(dx) >= gui.fb->width || abs(dy) >= gui.fb->height)
+        return;   // nothing it showed can still show
+    // Sources whose destination is on screen and not under a window above.
+    FbRect screen = { 0, 0, gui.fb->width, gui.fb->height };
+    FbRect reach = shifted(screen, -dx, -dy);
+    for (int k = 0; k < before->count; k++) {
+        FbRect b = rect_intersect(before->boxes[k], reach);
+        if (!rect_empty(b))
+            copied->boxes[copied->count++] = b;
+    }
+    for (int j = i + 1; j < gui.count && copied->count > 0; j++)
+        if (!region_subtract(copied, shifted(window_box(&gui.stack[j]), -dx, -dy)))
+            fprintf(stderr, "gui: window %u's move copies too many pieces; "
+                            "the rest is exposed\n", gui.stack[i].id);
+    fb_clip_none(gui.fb);
+    if (!fb_copy_rects(gui.fb, copied->boxes, copied->count, (int16_t)dx, (int16_t)dy))
+        copied->count = 0;   // nothing kept: the whole window is exposed
+    for (int k = 0; k < copied->count; k++)
+        copied->boxes[k] = shifted(copied->boxes[k], dx, dy);
+}
+
+bool gui_configure(uint16_t id, GuiRect rect)
+{
+    int at = find(id);
+    if (id == GUI_ROOT || at < 0) {
+        fprintf(stderr, "gui: configure window %u dropped: %s\n", id,
+                id == GUI_ROOT ? "the root stays as it is" : "no such window");
+        return false;
+    }
+    Window *w = &gui.stack[at];
+    GuiRect old = w->rect;
+    if (memcmp(&old, &rect, sizeof rect) == 0) {
+        printf("gui: window %u: configure to %d,%d %ux%u again, nothing to do\n", id, rect.x,
+               rect.y, rect.w, rect.h);
+        return true;
+    }
+    FbRect gone = window_box(w);
+    Region *before = &gui.before, *copied = &gui.copied;
+    bool moved_only = old.w == rect.w && old.h == rect.h;
+    if (moved_only) {
+        region_set(before, gone);
+        for (int j = at + 1; j < gui.count && before->count > 0; j++)
+            region_subtract(before, window_box(&gui.stack[j]));
+    }
+    w->rect = rect;
+    if (moved_only) {
+        copy_moved(at, before, rect.x - old.x, rect.y - old.y, copied);
+        printf("gui: window %u moved to %d,%d (%d pieces copied)\n", id, rect.x, rect.y,
+               copied->count);
+    } else {
+        printf("gui: window %u configured to %d,%d %ux%u, exposed again\n", id, rect.x, rect.y,
+               rect.w, rect.h);
+    }
+
+    // The window first (a move: only what it didn't bring along), then the
+    // windows below, topmost first, get what it uncovered.
+    expose(at, window_box(w), moved_only ? copied : nullptr);
+    for (int i = at - 1; i >= 0; i--)
+        expose(i, gone, nullptr);
+    update_clip();
+    return true;
+}
 int gui_window_ids(uint16_t *ids, int max)
 {
     int n = gui.count < max ? gui.count : max;

@@ -109,6 +109,14 @@ bool gui_destroy(uint16_t id);
 // root, a popup or an unknown id. The same insets again change nothing.
 bool gui_set_insets(uint16_t id, GuiInsets insets);
 
+// Moves or resizes a window (configure), keeping its place in the stack.
+// A move (same size) copies the pixels it showed and still shows, and
+// exposes only what shows of it that it didn't show before; a resize
+// exposes all of it. Either way the windows below get what it uncovers.
+// Returns false, after logging, for the root or an unknown id. The same
+// rectangle again changes nothing. Byte-level checks (sizes) are the caller's.
+bool gui_configure(uint16_t id, GuiRect rect);
+
 // The ids of the windows, root first, bottom to top (up to max); returns
 // how many.
 int gui_window_ids(uint16_t *ids, int max);

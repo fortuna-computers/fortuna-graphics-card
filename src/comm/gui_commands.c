@@ -146,6 +146,24 @@ void cmd_destroy_window(Framebuffer *fb, const uint8_t *params)
         events_drop_window(window);
 }
 
+// 0x92: id, x, y, width, height. Always the geometry given (no placement,
+// no default size), so the card sends no "configured" back.
+void cmd_configure_window(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(&params[0]);
+    GuiRect rect = { get_i16(&params[2]), get_i16(&params[4]), get_u16(&params[6]),
+                     get_u16(&params[8]) };
+    const char *why = !gui_active()               ? "not in GUI mode"
+                      : rect.w == 0 || rect.h == 0 ? "width and height must not be 0"
+                                                   : nullptr;
+    if (why != nullptr) {
+        fprintf(stderr, "comm: configure window %u dropped: %s\n", window, why);
+        return;
+    }
+    gui_configure(window, rect);
+}
+
 // 0x95: id, insets top, left, bottom, right. The whole window is exposed
 // again.
 void cmd_set_insets(Framebuffer *fb, const uint8_t *params)

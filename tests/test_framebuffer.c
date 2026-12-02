@@ -1,5 +1,5 @@
 // Framebuffer tasks 6.1 (inline pixel access, hline) and 6.2 (clipping with
-// signed 16-bit coordinates).
+// signed 16-bit coordinates); fb_copy_rects (task 17.6).
 #include "check.h"
 #include "reference.h"
 #include "row_text.h"
@@ -280,8 +280,55 @@ static void test_clip(void)
     fb_free(&fb);
 }
 
+// fb_copy_rects against a copy through a separate buffer: two rectangles
+// side by side and one below, moved by every small offset (odd and even,
+// overlapping themselves and each other), on an odd-width buffer.
+enum { COPY_W = 33, COPY_H = 20 };
+
+static uint8_t pattern(int x, int y)
+{
+    return (uint8_t)((x * 7 + y * 3 + x * y) % 16);
+}
+
+static void test_copy_rects(void)
+{
+    static const FbRect boxes[3] = { { 8, 5, 15, 9 }, { 15, 5, 22, 12 }, { 9, 12, 20, 14 } };
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, COPY_W, COPY_H));
+    int failures = 0;
+    for (int dy = -4; dy <= 4; dy++)
+        for (int dx = -5; dx <= 5; dx++) {
+            uint8_t want[COPY_H][COPY_W];
+            for (int y = 0; y < COPY_H; y++)
+                for (int x = 0; x < COPY_W; x++) {
+                    fb_write_pixel(&fb, x, y, pattern(x, y));
+                    want[y][x] = pattern(x, y);
+                }
+            for (int k = 0; k < 3; k++)
+                for (int y = boxes[k].top; y < boxes[k].bottom; y++)
+                    for (int x = boxes[k].left; x < boxes[k].right; x++)
+                        want[y + dy][x + dx] = pattern(x, y);
+            CHECK(fb_copy_rects(&fb, boxes, 3, (int16_t)dx, (int16_t)dy));
+            for (int y = 0; y < COPY_H; y++)
+                for (int x = 0; x < COPY_W; x++)
+                    failures += fb_get_pixel(&fb, (int16_t)x, (int16_t)y) != want[y][x];
+            failures += (fb.pixels[fb.stride - 1] & 0x0F) != 0;   // padding nibble stays 0
+        }
+    CHECK(failures == 0);
+
+    // Refused, nothing copied: a destination off the buffer, too many boxes.
+    memset(fb.pixels, 0, (size_t)fb.stride * COPY_H);
+    fb_write_pixel(&fb, 0, 0, 7);
+    CHECK(!fb_copy_rects(&fb, &(FbRect){ 0, 0, 2, 2 }, 1, -1, 0));
+    CHECK(!fb_copy_rects(&fb, boxes, FB_COPY_MAX_RECTS + 1, 1, 0));
+    CHECK(fb_get_pixel(&fb, 0, 0) == 7 && fb_get_pixel(&fb, 1, 0) == 0);
+    CHECK(fb_copy_rects(&fb, boxes, 0, 1, 0));
+    fb_free(&fb);
+}
+
 int main(void)
 {
+    test_copy_rects();
     test_hline_alignment();
     test_hline_empty();
     test_hline_clipping();

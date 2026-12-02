@@ -5,7 +5,7 @@
 // 0x91), stacking, clipping to what shows, and Exposes (task 17.3); frame
 // and client through insets, set target on the frame, set insets (0x95)
 // (task 17.4); placement by the card, the default size and "configured"
-// (task 17.5).
+// (task 17.5); configure (0x92): moves copy, resizes expose (task 17.6).
 #include "check.h"
 
 #include "comm/comm.h"
@@ -236,6 +236,12 @@ static void test_builders(void)
                                               0x08, 0x07 };
     CHECK(memcmp(c, insets_bytes, sizeof insets_bytes) == 0);
     CHECK(fc_set_insets(c, 10, 1, (FcInsets){}) == -1);
+
+    CHECK(fc_configure_window(c, sizeof c, 0x0102, -2, 0x0304, 0x0506, 7) == 11);
+    static const uint8_t configure_bytes[11] = { 0x92, 0x02, 0x01, 0xFE, 0xFF, 0x04, 0x03,
+                                                 0x06, 0x05, 0x07, 0x00 };
+    CHECK(memcmp(c, configure_bytes, sizeof configure_bytes) == 0);
+    CHECK(fc_configure_window(c, 10, 1, 0, 0, 1, 1) == -1);
 }
 
 // Entering GUI mode: the root fills the screen with black and the card
@@ -826,6 +832,196 @@ static void test_exposes_never_lost(void)
     CHECK(is_expose(&ev[n - 1], 1, 50, 50, 50, 50, 0));   // the newest is still there
 }
 
+static void configure(uint16_t id, int x, int y, int w, int h)
+{
+    uint8_t b[16];
+    send(b, fc_configure_window(b, sizeof b, id, (int16_t)x, (int16_t)y, (uint16_t)w,
+                                (uint16_t)h));
+}
+
+// A pattern drawn into a window's client area (w x h), every pixel its own
+// color in a run of 15, so a pixel copied one off shows.
+static uint8_t paint_color(int x, int y)
+{
+    return (uint8_t)(1 + (x + 2 * y) % 15);
+}
+
+static void paint(uint16_t window, int w, int h)
+{
+    set_target(window, FC_PART_CLIENT);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t b[8];
+            send(b, fc_pixel(b, sizeof b, (int16_t)x, (int16_t)y, paint_color(x, y)));
+        }
+}
+
+// Whether the pattern shows at (sx, sy) on screen, for the window's pixels
+// in [x0, x1) x [y0, y1).
+static bool pattern_at(int sx, int sy, int x0, int y0, int x1, int y1)
+{
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++)
+            if (screen_pixel(sx + x, sy + y) != paint_color(x, y))
+                return false;
+    return true;
+}
+
+// A move, fully visible before and after: the pixels come along (odd and
+// even offsets, every direction, overlapping the old place), the window
+// gets no Expose, the root gets what it uncovered. Drawing follows the
+// window.
+static void test_move_copies(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 100, .y = 100, .w = 30, .h = 20, .background = 4 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    paint(1, 30, 20);
+
+    configure(1, 110, 105, 30, 20);
+    int n = drain(ev, 8);
+    CHECK(n == 2 && ev[0].window == 0 && ev[1].window == 0 && ev[1].expose.count == 0);
+    CHECK(exposed_area(ev, n, 0, FC_PART_CLIENT) == 30 * 20 - 20 * 15);
+    CHECK(pattern_at(110, 105, 0, 0, 30, 20));
+    CHECK(area_is(100, 100, 10, 20, 0) && area_is(100, 100, 30, 5, 0));
+
+    static const int steps[][2] = { { 1, 0 }, { -3, 0 }, { 0, -1 }, { 5, 3 }, { -7, -2 } };
+    int x = 110, y = 105, failures = 0;
+    for (size_t k = 0; k < sizeof steps / sizeof steps[0]; k++) {
+        x += steps[k][0];
+        y += steps[k][1];
+        configure(1, x, y, 30, 20);
+        n = drain(ev, 8);
+        for (int i = 0; i < n; i++)
+            failures += ev[i].window != 0;
+        failures += !pattern_at(x, y, 0, 0, 30, 20);
+    }
+    CHECK(failures == 0);
+
+    uint8_t b[2];
+    send(b, fc_clear(b, sizeof b, 9));   // the target followed the window
+    CHECK(area_is(x, y, 30, 20, 9) && screen_pixel(x - 1, y) == 0);
+    CHECK(info_mode() == 0x30);
+}
+
+// A move of a window partly covered: what showed and still shows is
+// copied; what comes out from under the window above is exposed, filled;
+// the window above keeps its pixels.
+static void test_move_covered(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 100, .h = 40, .background = 4 });
+    create((FcWindow){ .id = 2, .x = 50, .y = 0, .w = 50, .h = 40, .background = 2 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    paint(1, 100, 40);
+
+    configure(1, 20, 0, 100, 40);
+    int n = drain(ev, 8);
+    CHECK(n == 2);
+    CHECK(is_expose(&ev[0], 1, 80, 0, 20, 40, 0));   // out from under window 2
+    CHECK(is_expose(&ev[1], 0, 0, 0, 20, 40, 0));    // the root, uncovered
+    CHECK(pattern_at(20, 0, 0, 0, 30, 40));          // copied
+    CHECK(area_is(100, 0, 20, 40, 4));               // exposed, filled
+    CHECK(area_is(50, 0, 50, 40, 2));                // window 2 untouched
+    CHECK(area_is(0, 0, 20, 40, 0));
+
+    // Under a window, coming out from under it: its old pixels are gone.
+    configure(1, 0, 0, 100, 40);
+    n = drain(ev, 8);
+    CHECK(n == 2 && is_expose(&ev[0], 1, 30, 0, 20, 40, 0));
+    CHECK(is_expose(&ev[1], 0, 100, 0, 20, 40, 0));
+    CHECK(pattern_at(0, 0, 0, 0, 30, 40) && area_is(30, 0, 20, 40, 4));
+    CHECK(info_mode() == 0x30);
+}
+
+// Off the screen's edge and back: what was off the screen is exposed; a
+// window moved entirely off and back is exposed whole. Frame and client
+// keep their own Exposes.
+static void test_move_off_screen(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 600, .y = 10, .w = 80, .h = 30, .background = 4 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    paint(1, 40, 30);   // only its first 40 columns show
+
+    configure(1, 500, 10, 80, 30);
+    int n = drain(ev, 8);
+    CHECK(n == 2 && is_expose(&ev[0], 1, 40, 0, 40, 30, 0));
+    CHECK(is_expose(&ev[1], 0, 600, 10, 40, 30, 0));
+    CHECK(pattern_at(500, 10, 0, 0, 40, 30) && area_is(540, 10, 40, 30, 4));
+
+    configure(1, -32768, 10, 80, 30);   // an ordinary position: off the screen
+    n = drain(ev, 8);
+    CHECK(n == 1 && is_expose(&ev[0], 0, 500, 10, 80, 30, 0));
+    CHECK(area_is(500, 10, 80, 30, 0));
+    configure(1, 200, 10, 80, 30);
+    n = drain(ev, 8);
+    CHECK(n == 1 && is_expose(&ev[0], 1, 0, 0, 80, 30, 0));
+
+    set_insets(1, (FcInsets){ .top = 10, .left = 2, .bottom = 2, .right = 2 });
+    drain(ev, 8);
+    configure(1, 590, 10, 80, 30);   // its right 30 columns go off the screen
+    n = drain(ev, 8);
+    CHECK(n == 1 && is_expose(&ev[0], 0, 200, 10, 80, 30, 0));
+    configure(1, 570, 10, 80, 30);   // 20 of them come back: client, then frame
+    n = drain(ev, 8);
+    CHECK(n == 3 && is_expose(&ev[0], 1, 48, 0, 20, 18, 2));
+    CHECK(ev[1].window == 1 && ev[1].part == FC_PART_FRAME && ev[2].expose.count == 0);
+    CHECK(exposed_area(ev, n, 1, FC_PART_FRAME) == 20 * 30 - 20 * 18);
+    CHECK(info_mode() == 0x30);
+}
+
+// A resize (with or without a move) exposes the whole window, both parts,
+// refilled; the windows below get what it uncovered.
+static void test_resize(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 10, .y = 10, .w = 100, .h = 60, .background = 4,
+                       .insets = { .top = 10, .left = 2, .bottom = 2, .right = 2 } });
+    FcEvent ev[8];
+    drain(ev, 8);
+    paint(1, 96, 48);
+
+    configure(1, 10, 10, 60, 40);
+    int n = drain(ev, 8);
+    CHECK(n >= 3 && is_expose(&ev[0], 1, 0, 0, 56, 28, n - 3));
+    CHECK(exposed_area(ev, n, 1, FC_PART_FRAME) == 60 * 40 - 56 * 28);
+    CHECK(exposed_area(ev, n, 0, FC_PART_CLIENT) == 100 * 60 - 60 * 40);
+    CHECK(ev[n - 1].window == 0 && ev[n - 1].expose.count == 0);
+    CHECK(area_is(10, 10, 60, 40, 4) && area_is(70, 10, 40, 60, 0));
+
+    configure(1, 300, 200, 200, 100);   // moved and grown
+    n = drain(ev, 8);
+    CHECK(is_expose(&ev[0], 1, 0, 0, 196, 88, n - 2) && ev[n - 1].window == 0);
+    CHECK(is_expose(&ev[n - 1], 0, 10, 10, 60, 40, 0));
+    CHECK(area_is(300, 200, 200, 100, 4) && area_is(10, 10, 60, 40, 0));
+    CHECK(info_mode() == 0x30);
+}
+
+// Configure is dropped for the root, an unknown window, a 0 width or
+// height, and outside GUI mode; the same geometry again does nothing.
+static void test_configure_dropped(void)
+{
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 10, .y = 10, .w = 50, .h = 50, .background = 4 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    configure(0, 10, 10, 100, 100);
+    configure(7, 10, 10, 100, 100);
+    configure(1, 10, 10, 0, 50);
+    configure(1, 10, 10, 50, 0);
+    configure(1, 10, 10, 50, 50);
+    CHECK(drain(ev, 8) == 0);
+    CHECK(area_is(10, 10, 50, 50, 4) && screen_pixel(70, 70) == 0);
+
+    switch_mode(FC_MODE_SINGLE, FC_RESOLUTION_640X480);
+    configure(1, 0, 0, 10, 10);
+    CHECK(info_mode() == 0x10);
+}
+
 int main(void)
 {
     test_builders();
@@ -850,6 +1046,11 @@ int main(void)
     test_placement();
     test_placement_wraps();
     test_default_size();
+    test_move_copies();
+    test_move_covered();
+    test_move_off_screen();
+    test_resize();
+    test_configure_dropped();
     comm_stop();
     output_stop();
     fb_free(&card);

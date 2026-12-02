@@ -505,6 +505,35 @@ static bool step_wide(const Link *link)
     return set_aspect(link, FC_ASPECT_4_3);
 }
 
+// Configure (0x92, task 17.6), live: window 7 (the default-size one) slides
+// right and down in 8-pixel steps; the card copies its pixels, so it gets
+// Exposes only where it comes out from under the other windows, and the
+// windows it uncovers get theirs (printed, an echo marks their end). Then it
+// shrinks: a resize exposes all of it. The host doesn't repaint here: the
+// Exposes show as the windows' background colors.
+static bool step_gui_configure(const Link *link, int x, int y, int w, int h)
+{
+    enum { WINDOW = 7, STEPS = 12 };
+    printf("\n== configure window (0x92): window 7 slides (its pixels are copied), then "
+           "shrinks (exposed whole)\n");
+    uint8_t cmd[64];
+    for (int i = 1; i <= STEPS; i++) {
+        int len = fc_configure_window(cmd, sizeof cmd, WINDOW, (int16_t)(x + 8 * i),
+                                      (int16_t)(y + 4 * i), (uint16_t)w, (uint16_t)h);
+        if (!send_commands(link, cmd, (size_t)len))
+            return false;
+        pause_seconds(0.05);
+    }
+    int len = fc_configure_window(cmd, sizeof cmd, WINDOW, (int16_t)(x + 8 * STEPS),
+                                  (int16_t)(y + 4 * STEPS), (uint16_t)(w / 2), (uint16_t)(h / 2));
+    len += fc_echo(cmd + len, sizeof cmd - (size_t)len, 0x18);
+    FcEvent ev;
+    if (!command_and_wait(link, cmd, (size_t)len, FC_EV_ECHO, &ev, false))
+        return false;
+    pause_seconds(MODE_SHOW_SECONDS);
+    return true;
+}
+
 // Placement by the card and the default size (task 17.5): a framed window
 // created with neither position nor size; the card answers "configured"
 // (the next place in the cascade, half the screen) before its Exposes, and
@@ -541,7 +570,7 @@ static bool step_gui_default_size(const Link *link)
     if (!send_commands(link, cmd, (size_t)len))
         return false;
     pause_seconds(MODE_SHOW_SECONDS);
-    return true;
+    return step_gui_configure(link, c->x, c->y, c->w, c->h);
 }
 
 // GUI windows (tasks 17.3, 17.4): create (0x90) and destroy (0x91), frames

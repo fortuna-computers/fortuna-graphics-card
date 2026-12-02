@@ -272,6 +272,16 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
 // byte by half a byte, so it is the slowest.
 void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg);
 
+// Copy (src/framebuffer/scroll.c, GUI mode's window moves): copies the
+// pixels of disjoint rectangles (screen coordinates) by (dx, dy), as if
+// through a temporary buffer: sources and destinations may overlap. Rows and
+// the pieces of a row are taken in an order that reads every pixel before
+// anything overwrites it. Ignores the clip. Returns false, after logging,
+// and copies nothing when there are more than FB_COPY_MAX_RECTS rectangles
+// or one of them, or its destination, is not inside the framebuffer.
+enum { FB_COPY_MAX_RECTS = 64 };
+bool fb_copy_rects(Framebuffer *fb, const FbRect *boxes, int count, int16_t dx, int16_t dy);
+
 // Packed pixels (src/framebuffer/blit.c): draws count pixels of src, packed
 // two per byte like the framebuffer (first pixel in the high nibble),
 // starting at src's pixel first_pixel, rightwards from (x, y). Pixels of

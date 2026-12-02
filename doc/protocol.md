@@ -174,6 +174,7 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 - Outside GUI mode, all of them except 0x96 are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged). In terminal mode all are dropped, as with other commands.
 - Create flags: bit 0 popup, bit 1 motion events, bit 2 always on top (reserved for a later version: must be 0), bits 3–7 reserved. A reserved bit set drops the create (logged).
 - Create is dropped when: the id is 0 or in use, the table is full, only one of width and height is 0, a popup has insets.
+- Configure is always the geometry given: x = y = -32768 is an ordinary position and no "configured" event comes back. It is dropped when the id is 0 or unknown, or width or height is 0. The same geometry again changes nothing.
 - Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
 - Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
 

@@ -297,6 +297,18 @@ int fc_destroy_window(uint8_t *buf, size_t max, uint16_t id)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_configure_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t y,
+                        uint16_t w, uint16_t h)
+{
+    uint8_t cmd[11] = { 0x92 };
+    uint8_t *p = put_u16(&cmd[1], id);
+    p = put_u16(p, (uint16_t)x);
+    p = put_u16(p, (uint16_t)y);
+    p = put_u16(p, w);
+    put_u16(p, h);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part)
 {
     uint8_t cmd[4] = { 0x94 };

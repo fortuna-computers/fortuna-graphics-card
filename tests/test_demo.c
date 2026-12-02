@@ -29,6 +29,9 @@ enum {
     KEY_P = 0x13,
     KEY_X = 0x1B,
     KEY_B = 0x05,
+    KEY_M = 0x10,
+    KEY_RIGHT = 0x4F,
+    KEY_LEFT_SHIFT = 0xE1,
     KEY_ENTER = 0x28,
     KEY_ESCAPE = 0x29,
     KEY_TAB = 0x2B,
@@ -367,6 +370,36 @@ static void test_gui(void)
     CHECK(fb_get_pixel(&fb, 30, 30) == 1);
     CHECK(fb_get_pixel(&fb, 25, 25) == 15);    // the bevel's highlight
     CHECK(rx[0] == 0xFF);
+
+    // Task 17.6: the arrows move the newest app window (window 1, at 24,24,
+    // 260x160) with configure. The card copies its pixels, so only the
+    // desktop strip it uncovers is repainted. Shift moves 1 px; a held
+    // arrow repeats. M maximizes it below the menu bar, M again restores.
+    drawn = fb.pixels_drawn;
+    key(KEY_RIGHT);
+    // The copy (each pixel counts), the 8 px strip and the panel's status
+    // line (about 49,300); a repaint would also fill the window and draw its
+    // frame and disc again (over 60,000).
+    CHECK(fb.pixels_drawn - drawn < 260 * 160 + 10000);
+    CHECK(fb_get_pixel(&fb, 25, 30) != 1);        // the desktop where the bar was
+    CHECK(fb_get_pixel(&fb, 38, 30) == 1);        // the title bar, moved
+    CHECK(fb_get_pixel(&fb, 258, 160) == 5);      // the disc, copied
+    input_key(KEY_LEFT_SHIFT, true);
+    key(KEY_RIGHT);
+    input_key(KEY_LEFT_SHIFT, false);
+    CHECK(fb_get_pixel(&fb, 33, 33) == 0 && fb_get_pixel(&fb, 34, 33) == 15);   // border at 33
+    input_key(KEY_RIGHT, true);
+    run_frames(30);   // the first move at once, then repeats from frame 20 every 2 frames
+    input_key(KEY_RIGHT, false);
+    run_frames(10);
+    CHECK(fb_get_pixel(&fb, 33 + 8 * 7, 33) == 0);   // moved 7 times in all
+    CHECK(fb_get_pixel(&fb, 33 + 8 * 7 + 1, 33) == 15);
+    key(KEY_M);
+    CHECK(fb_get_pixel(&fb, 0, 20) == 0 && fb_get_pixel(&fb, 1, 21) == 15);   // maximized
+    CHECK(fb_get_pixel(&fb, 620, 30) == 1);       // its title bar spans the desk
+    CHECK(fb_get_pixel(&fb, 2, 2) == 15);         // the menu bar stays
+    key(KEY_M);
+    CHECK(fb_get_pixel(&fb, 620, 30) != 1 && fb_get_pixel(&fb, 33 + 56, 33) == 0);
 
     key(KEY_ESCAPE);
     CHECK(on_menu());
