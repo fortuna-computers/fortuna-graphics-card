@@ -17,6 +17,7 @@ Hobby projects. Working with Claude has two goals:
 ## Iterative process
 - Work iteratively: make something work first, refine later.
 - For every important request, interview me **one question at a time** before acting.
+- Each interview question starts with a short background: what the thing is and why it's being asked.
 - Exception (to save tokens): for minor choices, group 2–3 closely related questions in one turn.
   Major decisions (interfaces, structure, infrastructure) stay one at a time.
 - Prefer asking me over deciding yourself on anything major.
