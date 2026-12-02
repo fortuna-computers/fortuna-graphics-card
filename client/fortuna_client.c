@@ -5,12 +5,12 @@
 
 enum {
     IDLE = 0xFF,
-    INFO_SIZE = 20,
-    ECHO_SIZE = 2,
-    KEY_MIN_SIZE = 3,   // header, key code, first byte of the character
-    KEY_MAX_SIZE = 6,
-    MOUSE_BUTTON_SIZE = 6,
-    MOUSE_MOTION_SIZE = 10,
+    INFO_SIZE = 22,
+    ECHO_SIZE = 3,
+    KEY_MIN_SIZE = 6,   // type, flags, window, key code, first byte of the character
+    KEY_MAX_SIZE = 9,
+    MOUSE_BUTTON_SIZE = 10,
+    MOUSE_MOTION_SIZE = 14,
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
               && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE);
@@ -262,9 +262,12 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
-int fc_motion_events(uint8_t *buf, size_t max, bool on)
+int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on)
 {
-    return put_bytes(buf, max, (const uint8_t[]){ 0xF1, on ? 1 : 0 }, 2);
+    uint8_t cmd[4] = { 0x96 };
+    uint8_t *p = put_u16(&cmd[1], window);
+    *p = on ? 1 : 0;
+    return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
 int fc_pointer(uint8_t *buf, size_t max, bool show)
@@ -315,12 +318,12 @@ static uint32_t utf8_decode(const uint8_t *p)
 }
 
 // Total size of the event whose first `len` bytes (at least one) are in e;
-// 0 = type not supported. A key event's size is only known from its third
-// byte: until then this asks for three.
+// 0 = type not supported. A key event's size is only known from its sixth
+// byte (the character's first): until then this asks for six.
 static size_t event_size(const uint8_t *e, size_t len)
 {
-    switch (e[0] >> 5) {
-    case FC_EV_KEYBOARD: return len < KEY_MIN_SIZE ? KEY_MIN_SIZE : 2 + utf8_length(e[2]);
+    switch (e[0]) {
+    case FC_EV_KEYBOARD: return len < KEY_MIN_SIZE ? KEY_MIN_SIZE : 5 + utf8_length(e[5]);
     case FC_EV_MOUSE_BUTTON: return MOUSE_BUTTON_SIZE;
     case FC_EV_MOUSE_MOTION: return MOUSE_MOTION_SIZE;
     case FC_EV_INFO: return INFO_SIZE;
@@ -341,46 +344,54 @@ static uint16_t get_u16(const uint8_t *p)
 
 static void decode(const uint8_t *e, FcEvent *out)
 {
-    out->type = (FcEventType)(e[0] >> 5);
-    out->pressed = (e[0] & 0x10) != 0;
-    out->modifiers = e[0] & 0x0F;
+    *out = (FcEvent){
+        .type = (FcEventType)e[0],
+        .pressed = (e[1] & 0x10) != 0,
+        .modifiers = e[1] & 0x0F,
+    };
     switch (out->type) {
     case FC_EV_INFO:
         out->info = (FcInfo){
-            .protocol_version = e[1],
-            .mode = e[2] >> 4,
-            .resolution = e[2] & 0x0F,
-            .total_memory = get_u32(&e[3]),
-            .available_memory = get_u32(&e[7]),
-            .largest_free_block = get_u32(&e[11]),
-            .resolutions_single = e[15],
-            .resolutions_double = e[16],
-            .keyboard_connected = (e[17] & 1) != 0,
-            .mouse_connected = (e[17] & 2) != 0,
-            .output_type = (e[17] >> 2) & 7,
-            .max_spi_clock_khz = (uint16_t)(e[18] | e[19] << 8),
+            .protocol_version = e[2],
+            .mode = e[3] >> 4,
+            .resolution = e[3] & 0x0F,
+            .total_memory = get_u32(&e[4]),
+            .available_memory = get_u32(&e[8]),
+            .largest_free_block = get_u32(&e[12]),
+            .resolutions_single = e[16],
+            .resolutions_double = e[17],
+            .keyboard_connected = (e[18] & 1) != 0,
+            .mouse_connected = (e[18] & 2) != 0,
+            .output_type = (e[18] >> 2) & 7,
+            .max_spi_clock_khz = get_u16(&e[19]),
+            .max_windows = e[21],
         };
         break;
     case FC_EV_ECHO:
-        out->echo = e[1];
+        out->echo = e[2];
         break;
     case FC_EV_KEYBOARD:
-        out->key = (FcKey){ .hid = e[1], .ch = utf8_decode(&e[2]) };
+        out->window = get_u16(&e[2]);
+        out->key = (FcKey){ .hid = e[4], .ch = utf8_decode(&e[5]) };
         break;
     case FC_EV_MOUSE_BUTTON:
+        out->window = get_u16(&e[2]);
+        out->part = (FcPart)e[4];
         out->mouse_button = (FcMouseButton){
-            .button = e[1],
-            .x = get_u16(&e[2]),
-            .y = get_u16(&e[4]),
+            .button = e[5],
+            .x = (int16_t)get_u16(&e[6]),
+            .y = (int16_t)get_u16(&e[8]),
         };
         break;
     case FC_EV_MOUSE_MOTION:
+        out->window = get_u16(&e[2]);
+        out->part = (FcPart)e[4];
         out->mouse_motion = (FcMouseMotion){
-            .x = get_u16(&e[1]),
-            .y = get_u16(&e[3]),
-            .dx = (int16_t)get_u16(&e[5]),
-            .dy = (int16_t)get_u16(&e[7]),
-            .buttons = e[9],
+            .x = (int16_t)get_u16(&e[5]),
+            .y = (int16_t)get_u16(&e[7]),
+            .dx = (int16_t)get_u16(&e[9]),
+            .dy = (int16_t)get_u16(&e[11]),
+            .buttons = e[13],
         };
         break;
     default:

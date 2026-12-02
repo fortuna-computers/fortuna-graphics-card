@@ -125,8 +125,8 @@ static uint8_t info_mode(void)
     uint8_t tx[FC_EVENT_MAX_SIZE], rx[FC_EVENT_MAX_SIZE];
     memset(tx, 0xFF, sizeof tx);
     comm_test_transfer(tx, rx, sizeof tx);
-    CHECK(rx[0] == 0x60);
-    return rx[2];
+    CHECK(rx[0] == 3);   // info
+    return rx[3];
 }
 
 static int cell_x(int col)
@@ -1329,7 +1329,7 @@ static void test_settings_checked(void)
 
 // Sends an echo and reads the event stream until it goes idle (the bytes
 // sent while the echo command goes out count too: SPI is full duplex).
-// Returns the first byte of the first event; 0x80 when the echo came first.
+// Returns the type of the first event; 0x04 (echo) when the echo came first.
 static uint8_t first_event_after_echo(void)
 {
     uint8_t tx[64], rx[64];
@@ -1343,7 +1343,7 @@ static uint8_t first_event_after_echo(void)
     int end = start;
     while (end < (int)sizeof rx && rx[end] != 0xFF)
         end++;
-    CHECK(end - start >= 2 && rx[end - 2] == 0x80 && rx[end - 1] == 0x5A);
+    CHECK(end - start >= 3 && rx[end - 3] == 0x04 && rx[end - 2] == 0x00 && rx[end - 1] == 0x5A);
     return start < (int)sizeof rx ? rx[start] : 0xFF;
 }
 
@@ -1367,7 +1367,7 @@ static void test_graphics_commands_skipped(void)
     // and motion events stay off once in graphics mode (checked below).
     spi_send(b, fc_pointer(b, sizeof b, false));
     CHECK(!atomic_load(&card.pointer.hidden));
-    spi_send(b, fc_motion_events(b, sizeof b, true));
+    spi_send(b, fc_motion_events(b, sizeof b, 0, true));
 
     // Keys and the mouse go to the terminal, not to the event stream: the
     // echo is the first event.
@@ -1377,7 +1377,7 @@ static void test_graphics_commands_skipped(void)
     hold(KEY_A, false);
     mouse_buttons_now(1, 0);
     mouse_buttons_now(0, 0);
-    CHECK(first_event_after_echo() == 0x80);
+    CHECK(first_event_after_echo() == 0x04);
 
     // To graphics: the terminal stops, UART bytes are ignored.
     spi_send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_320X240));
@@ -1387,9 +1387,9 @@ static void test_graphics_commands_skipped(void)
     spi_send(b, fc_clear(b, sizeof b, 9));
     CHECK(fb_get_pixel(&card, 0, 0) == 9);
     input_mouse_report(5, 5, 0, 0);
-    CHECK(first_event_after_echo() == 0x80);   // motion events still off
+    CHECK(first_event_after_echo() == 0x04);   // motion events still off
     hold(KEY_A, true);
-    CHECK(first_event_after_echo() == 0x10);   // keyboard, pressed
+    CHECK(first_event_after_echo() == 0x00);   // keyboard
     hold(KEY_A, false);
     first_event_after_echo();
     input_keyboard_connected(false);

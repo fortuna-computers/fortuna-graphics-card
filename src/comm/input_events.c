@@ -6,7 +6,11 @@
 
 #include <stdint.h>
 
-enum { KEY_EVENT_MAX_SIZE = 6, BUTTON_EVENT_SIZE = 6, MOTION_EVENT_SIZE = 10 };
+enum { KEY_EVENT_MAX_SIZE = 9, BUTTON_EVENT_SIZE = 10, MOTION_EVENT_SIZE = 14 };
+
+// Outside GUI mode the whole screen is window 0, part client, in screen
+// coordinates (protocol.md § Events).
+enum { SCREEN_WINDOW = 0 };
 
 static bool motion_on;
 
@@ -48,31 +52,39 @@ static size_t put_utf8(uint8_t *out, uint32_t c)
 static void send_key(const InputEvent *ev)
 {
     uint8_t e[KEY_EVENT_MAX_SIZE];
-    e[0] = event_header(EVENT_KEYBOARD, ev->pressed, ev->modifiers);
-    e[1] = ev->hid;
-    size_t len = 2 + put_utf8(&e[2], ev->ch);
+    e[0] = EVENT_KEYBOARD;
+    e[1] = event_flags(ev->pressed, ev->modifiers);
+    put_u16(&e[2], SCREEN_WINDOW);
+    e[4] = ev->hid;
+    size_t len = 5 + put_utf8(&e[5], ev->ch);
     event_push(e, len);
 }
 
 static void send_button(const InputEvent *ev)
 {
     uint8_t e[BUTTON_EVENT_SIZE];
-    e[0] = event_header(EVENT_MOUSE_BUTTON, ev->pressed, ev->modifiers);
-    e[1] = ev->button;
-    put_u16(&e[2], (uint16_t)ev->x);
-    put_u16(&e[4], (uint16_t)ev->y);
+    e[0] = EVENT_MOUSE_BUTTON;
+    e[1] = event_flags(ev->pressed, ev->modifiers);
+    put_u16(&e[2], SCREEN_WINDOW);
+    e[4] = EVENT_PART_CLIENT;
+    e[5] = ev->button;
+    put_u16(&e[6], (uint16_t)ev->x);
+    put_u16(&e[8], (uint16_t)ev->y);
     event_push(e, sizeof e);
 }
 
 static void send_motion(const InputEvent *ev)
 {
     uint8_t e[MOTION_EVENT_SIZE];
-    e[0] = event_header(EVENT_MOUSE_MOTION, false, ev->modifiers);
-    put_u16(&e[1], (uint16_t)ev->x);
-    put_u16(&e[3], (uint16_t)ev->y);
-    put_u16(&e[5], (uint16_t)ev->dx);
-    put_u16(&e[7], (uint16_t)ev->dy);
-    e[9] = ev->buttons;
+    e[0] = EVENT_MOUSE_MOTION;
+    e[1] = event_flags(false, ev->modifiers);
+    put_u16(&e[2], SCREEN_WINDOW);
+    e[4] = EVENT_PART_CLIENT;
+    put_u16(&e[5], (uint16_t)ev->x);
+    put_u16(&e[7], (uint16_t)ev->y);
+    put_u16(&e[9], (uint16_t)ev->dx);
+    put_u16(&e[11], (uint16_t)ev->dy);
+    e[13] = ev->buttons;
     event_push(e, sizeof e);
 }
 

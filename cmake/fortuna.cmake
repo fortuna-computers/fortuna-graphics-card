@@ -23,7 +23,7 @@ option(FORTUNA_WORK_COUNTERS "Count pixels drawn (emulator timing model)" ON)
 
 # Communication queues (doc/modules/communication.md).
 set(FORTUNA_SPI_QUEUE_SIZE 8192 CACHE STRING "SPI receive queue size in bytes")
-set(FORTUNA_EVENT_QUEUE_SIZE 64 CACHE STRING "Event queue size in events")
+set(FORTUNA_EVENT_QUEUE_BYTES 8192 CACHE STRING "Event queue size in bytes")
 
 # Size of the slot memory arena for uploaded images and fonts
 # (slot_memory.h), in bytes; 0 = the heap's largest free block minus

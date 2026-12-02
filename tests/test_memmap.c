@@ -208,9 +208,9 @@ static void test_graphics(void)
     // The host gets Ctrl and Shift (pressed and released), never F12.
     uint8_t rx[64];
     size_t len = receive_events(rx, sizeof rx);
-    CHECK(len == 12);
-    for (size_t i = 0; i + 2 < len; i += 3)
-        CHECK(rx[i + 1] != KEY_F12);
+    CHECK(len == 24);   // four 6-byte key events
+    for (size_t i = 0; i + 5 < len; i += 6)
+        CHECK(rx[i + 4] != KEY_F12);
 
     // Core 0 keeps running: a host command draws under the map.
     uint8_t buf[8];
@@ -232,7 +232,7 @@ static void test_graphics(void)
     CHECK(!fb_box_shown(&card));
     CHECK(receive_events(rx, sizeof rx) == 0);
     press(KEY_A);   // the next one goes to the host again
-    CHECK(receive_events(rx, sizeof rx) == 6 && rx[1] == KEY_A);
+    CHECK(receive_events(rx, sizeof rx) == 12 && rx[4] == KEY_A);
     free(before);
 }
 

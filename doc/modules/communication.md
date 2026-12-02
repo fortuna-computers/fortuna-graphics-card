@@ -13,7 +13,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](
 - Maximum SPI clock: reported by each card in the info query (in kHz); 1.2 MHz on the Pico 2 and the emulators, since drawing keeps up with the link up to about 1.7 MHz (see DECISIONS.md).
 - Two connectors: a dedicated serial header with the standard 6-pin FTDI cable layout, so the cable plugs straight in (the only way to the terminal; only TX, RX and power are used, no flow control), and the 10-pin host connector J3 (SPI, the host pins and power; no UART).
 - SPI receive queue: 8 KB by default, configurable at build time through a CMake parameter. The busy pin goes high when the queue reaches about 75%, leaving margin for bytes already in flight, and while a defragment (0xF4) waits or runs.
-- Event queue: 64 events by default, configurable at build time through a CMake parameter. When full, the oldest events are dropped.
+- Event queue: a byte ring, events back to back, 8 KB by default (`FORTUNA_EVENT_QUEUE_BYTES`, CMake). When an event doesn't fit, the oldest events are dropped to make room (in GUI mode, never an Expose).
 
 ## Related
 

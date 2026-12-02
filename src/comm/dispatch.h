@@ -7,7 +7,10 @@
 
 #include "framebuffer/framebuffer.h"
 
-#define PROTOCOL_VERSION 1
+#define PROTOCOL_VERSION 2
+
+// Info query's maximum windows, root included: 0 = no GUI mode (yet: task 17.2).
+#define GUI_MAX_WINDOWS 0
 
 // Sets the framebuffer the drawing commands draw into and forgets any
 // command half received.

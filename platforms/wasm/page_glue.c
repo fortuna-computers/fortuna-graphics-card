@@ -83,6 +83,13 @@ static void append_info(char *out, int max, int *len, const FcInfo *i)
            i->mouse_connected ? "yes" : "no");
     append(out, max, len, "  output               %s\n", output_name(i->output_type));
     append(out, max, len, "  max SPI clock        %u kHz\n", i->max_spi_clock_khz);
+    append(out, max, len, "  max windows          %u%s\n", i->max_windows,
+           i->max_windows ? "" : " (no GUI mode)");
+}
+
+static const char *part_name(FcPart part)
+{
+    return part == FC_PART_CLIENT ? "client" : part == FC_PART_FRAME ? "frame" : "part ?";
 }
 
 static void append_modifiers(char *out, int max, int *len, uint8_t modifiers)
@@ -105,6 +112,7 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
             append(out, max, len, ", char U+%04lX", (unsigned long)k->ch);
         else if (k->ch != 0)
             append(out, max, len, ", control char 0x%02lX", (unsigned long)k->ch);
+        append(out, max, len, ", window %u", ev->window);
         append_modifiers(out, max, len, ev->modifiers);
         append(out, max, len, "\n");
         break;
@@ -119,14 +127,15 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
         static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
         const FcMouseButton *b = &ev->mouse_button;
         const char *name = b->button < 5 ? names[b->button] : "unknown";
-        append(out, max, len, "mouse button %u (%s) %s at %u,%u\n", b->button, name,
-               ev->pressed ? "pressed" : "released", b->x, b->y);
+        append(out, max, len, "mouse button %u (%s) %s at %d,%d in window %u %s\n", b->button,
+               name, ev->pressed ? "pressed" : "released", b->x, b->y, ev->window,
+               part_name(ev->part));
         break;
     }
     case FC_EV_MOUSE_MOTION: {
         const FcMouseMotion *m = &ev->mouse_motion;
-        append(out, max, len, "mouse motion to %u,%u (moved %d,%d), buttons 0x%02X\n", m->x, m->y,
-               m->dx, m->dy, m->buttons);
+        append(out, max, len, "mouse motion to %d,%d (moved %d,%d), buttons 0x%02X, in window %u %s\n",
+               m->x, m->y, m->dx, m->dy, m->buttons, ev->window, part_name(ev->part));
         break;
     }
     case FC_EV_ERROR:

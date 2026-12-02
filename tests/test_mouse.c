@@ -1,7 +1,7 @@
 // Mouse round (tasks 2.1, 2.3, 2.6, 3.3) on the test emulator: the pointer
 // state and its drawing (framebuffer pointer.h), the input core (movement
 // kept on screen, button and wheel events, hot-plug, queue overflow) and
-// the protocol side (0xF1, 0xF2, mouse events, the info query's mouse bit).
+// the protocol side (0x96, 0xF2, mouse events, the info query's mouse bit).
 #include "check.h"
 #include "reference.h"
 
@@ -321,16 +321,21 @@ static void test_mouse_events(void)
     CHECK(ev[0].type == FC_EV_MOUSE_BUTTON && ev[0].pressed && ev[0].modifiers == 0);
     CHECK(ev[0].mouse_button.button == FC_BUTTON_RIGHT);
     CHECK(ev[0].mouse_button.x == 323 && ev[0].mouse_button.y == 244);
+    CHECK(ev[0].window == 0 && ev[0].part == FC_PART_CLIENT);
 
-    uint8_t cmd[4];
-    CHECK(fc_motion_events(cmd, sizeof cmd, true) == 2 && cmd[0] == 0xF1 && cmd[1] == 1);
-    send(cmd, 2);
+    uint8_t cmd[8];
+    CHECK(fc_motion_events(cmd, sizeof cmd, 0, true) == 4 && cmd[0] == 0x96 && cmd[1] == 0
+          && cmd[2] == 0 && cmd[3] == 1);
+    send(cmd, 4);
+    // Outside GUI mode only window 0 exists: another window is dropped.
+    send(cmd, fc_motion_events(cmd, sizeof cmd, 1, false));
     input_mouse_report(-2, 1, 0, 1 << INPUT_BUTTON_RIGHT);
     CHECK(receive(ev, 8) == 1);
     CHECK(ev[0].type == FC_EV_MOUSE_MOTION && !ev[0].pressed);
     CHECK(ev[0].mouse_motion.x == 321 && ev[0].mouse_motion.y == 245);
     CHECK(ev[0].mouse_motion.dx == -2 && ev[0].mouse_motion.dy == 1);
     CHECK(ev[0].mouse_motion.buttons == 1 << FC_BUTTON_RIGHT);
+    CHECK(ev[0].window == 0 && ev[0].part == FC_PART_CLIENT);
 
     // Motions waiting together are merged; a click in between keeps them apart.
     input_mouse_report(1, 0, 0, 2);
@@ -345,10 +350,10 @@ static void test_mouse_events(void)
     CHECK(ev[3].type == FC_EV_MOUSE_BUTTON && ev[3].mouse_button.button == FC_BUTTON_WHEEL_UP);
 
     // Off again; a new comm_init also starts with it off.
-    send(cmd, fc_motion_events(cmd, sizeof cmd, false));
+    send(cmd, fc_motion_events(cmd, sizeof cmd, 0, false));
     input_mouse_report(1, 1, 0, 0);
     CHECK(receive(ev, 8) == 0);
-    send(cmd, fc_motion_events(cmd, sizeof cmd, true));
+    send(cmd, fc_motion_events(cmd, sizeof cmd, 0, true));
     CHECK(comm_init(&card_fb));
     input_mouse_report(1, 1, 0, 0);
     CHECK(receive(ev, 8) == 0);

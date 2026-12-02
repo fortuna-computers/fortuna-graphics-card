@@ -13,7 +13,7 @@
 
 #include <string.h>
 
-enum { INFO_SIZE = 20 };
+enum { INFO_SIZE = 22, ECHO_SIZE = 3 };
 
 static Framebuffer fb;
 
@@ -26,8 +26,8 @@ static void reset_card(void)
 // number of events decoded into events[].
 static int read_events(size_t n, FcEvent *events, int max)
 {
-    uint8_t tx[2048];
-    uint8_t rx[2048];
+    static uint8_t tx[FORTUNA_EVENT_QUEUE_BYTES];
+    static uint8_t rx[FORTUNA_EVENT_QUEUE_BYTES];
     if (n > sizeof tx)
         return -1;
     memset(tx, 0xFF, n);
@@ -101,6 +101,8 @@ static void test_info_round_trip(void)
     CHECK(!info->mouse_connected);
     CHECK(info->output_type == FC_OUTPUT_EMULATOR);
     CHECK(info->max_spi_clock_khz == 1200);
+    CHECK(info->max_windows == 0);   // no GUI mode yet
+    CHECK(ev[0].window == 0 && ev[0].part == FC_PART_CLIENT);
     CHECK(!comm_irq());
 }
 
@@ -113,14 +115,16 @@ static void test_info_bytes(void)
     uint8_t rx[INFO_SIZE];
     memset(tx, 0xFF, sizeof tx);
     comm_test_transfer(tx, rx, sizeof tx);
-    CHECK(rx[0] == 0x60);   // type 3 in bits 7..5
-    CHECK(rx[1] == 1);      // protocol version
-    CHECK(rx[2] == 0x10);   // graphics single buffer, 640x480
-    CHECK(rx[3] == 0x00 && rx[4] == 0x20 && rx[5] == 0x08 && rx[6] == 0x00);   // 520 KiB, little endian
-    CHECK(rx[15] == 0x07);   // all three resolutions, single buffer
-    CHECK(rx[16] == 0x07);   // and double
-    CHECK(rx[17] == 2 << 2);   // output type emulator in bits 4..2
-    CHECK(rx[18] == 0xB0 && rx[19] == 0x04);   // 1200 kHz, little endian
+    CHECK(rx[0] == 3);      // type: info
+    CHECK(rx[1] == 0);      // flags
+    CHECK(rx[2] == 2);      // protocol version
+    CHECK(rx[3] == 0x10);   // graphics single buffer, 640x480
+    CHECK(rx[4] == 0x00 && rx[5] == 0x20 && rx[6] == 0x08 && rx[7] == 0x00);   // 520 KiB, little endian
+    CHECK(rx[16] == 0x07);   // all three resolutions, single buffer
+    CHECK(rx[17] == 0x07);   // and double
+    CHECK(rx[18] == 2 << 2);   // output type emulator in bits 4..2
+    CHECK(rx[19] == 0xB0 && rx[20] == 0x04);   // 1200 kHz, little endian
+    CHECK(rx[21] == 0);      // maximum windows: no GUI mode
 }
 
 static void test_irq_stays_until_event_fully_sent(void)
@@ -152,35 +156,61 @@ static void test_replies_during_a_command(void)
     send_info(1);
     uint8_t cmd[INFO_SIZE];
     uint8_t rx[INFO_SIZE];
-    memset(cmd, 0x00, sizeof cmd);   // 20 more info queries
+    memset(cmd, 0x00, sizeof cmd);   // 22 more info queries
     comm_test_transfer(cmd, rx, sizeof cmd);
-    CHECK(rx[0] == 0x60);
-    CHECK(rx[18] == 0xB0 && rx[19] == 0x04);   // 1200 kHz, little endian
+    CHECK(rx[0] == 3);
+    CHECK(rx[19] == 0xB0 && rx[20] == 0x04);   // 1200 kHz, little endian
 }
 
 static void test_event_queue_drops_oldest(void)
 {
     reset_card();
     // Echo events carry a counter, so the order that survives is visible.
-    for (int i = 0; i < FORTUNA_EVENT_QUEUE_SIZE + 5; i++) {
-        uint8_t e[2] = { event_header(EVENT_ECHO, false, 0), (uint8_t)i };
+    // Each takes its 3 bytes plus the ring's length byte.
+    enum { FIT = FORTUNA_EVENT_QUEUE_BYTES / (ECHO_SIZE + 1) };
+    for (int i = 0; i < FIT + 5; i++) {
+        uint8_t e[3] = { EVENT_ECHO, event_flags(false, 0), (uint8_t)i };
         CHECK(event_push(e, sizeof e));
     }
     CHECK(events_take_dropped() == 5);
 
-    FcEvent ev[FORTUNA_EVENT_QUEUE_SIZE + 1];
-    CHECK(read_events(2 * (FORTUNA_EVENT_QUEUE_SIZE + 1), ev, FORTUNA_EVENT_QUEUE_SIZE + 1)
-          == FORTUNA_EVENT_QUEUE_SIZE);
+    static FcEvent ev[FIT + 1];
+    CHECK(read_events(ECHO_SIZE * (FIT + 1), ev, FIT + 1) == FIT);
     CHECK(ev[0].type == FC_EV_ECHO);
     CHECK(ev[0].echo == 5);   // events 0..4 were dropped
-    CHECK(ev[FORTUNA_EVENT_QUEUE_SIZE - 1].echo == FORTUNA_EVENT_QUEUE_SIZE + 4);
+    CHECK(ev[FIT - 1].echo == (uint8_t)(FIT + 4));
+}
+
+static void test_event_queue_mixed_sizes(void)
+{
+    // A big event dropped from a full ring of small ones frees several of
+    // them; events of every size come out whole, in order, across the
+    // ring's wrap.
+    reset_card();
+    enum { FIT = FORTUNA_EVENT_QUEUE_BYTES / (ECHO_SIZE + 1) };
+    for (int i = 0; i < FIT; i++) {
+        uint8_t e[3] = { EVENT_ECHO, event_flags(false, 0), (uint8_t)i };
+        CHECK(event_push(e, sizeof e));
+    }
+    CHECK(events_take_dropped() == 0);
+    uint8_t info[INFO_SIZE] = { EVENT_INFO, event_flags(false, 0), FC_PROTOCOL_VERSION };
+    CHECK(event_push(info, sizeof info));   // 22 bytes + 1: drops six echoes (6 x 4 = 24)
+    CHECK(events_take_dropped() == 6);
+
+    static FcEvent ev[FIT];
+    CHECK(read_events(ECHO_SIZE * FIT + INFO_SIZE, ev, FIT) == FIT - 6 + 1);
+    CHECK(ev[0].type == FC_EV_ECHO && ev[0].echo == 6);
+    CHECK(ev[FIT - 7].type == FC_EV_ECHO && ev[FIT - 7].echo == (uint8_t)(FIT - 1));
+    CHECK(ev[FIT - 6].type == FC_EV_INFO && ev[FIT - 6].info.protocol_version == FC_PROTOCOL_VERSION);
+    CHECK(!comm_irq());
 }
 
 static void test_bad_events_rejected(void)
 {
     reset_card();
-    uint8_t big[EVENT_MAX_SIZE + 1] = { 0x60 };
+    uint8_t big[EVENT_MAX_SIZE + 1] = { EVENT_INFO };
     CHECK(!event_push(big, 0));
+    CHECK(!event_push(big, 1));   // type and flags at least
     CHECK(!event_push(big, sizeof big));
     CHECK(!comm_irq());
 }
@@ -247,19 +277,30 @@ static void test_parser(void)
 
     CHECK(!fc_parser_feed(&p, 0xFF, &ev));   // idle skipped
 
-    // Echo split across two feeds, with modifiers and the pressed bit.
-    CHECK(!fc_parser_feed(&p, 0x80 | 0x10 | 0x05, &ev));
+    // Echo split across feeds, with modifiers and the pressed bit.
+    CHECK(!fc_parser_feed(&p, FC_EV_ECHO, &ev));
+    CHECK(!fc_parser_feed(&p, 0x10 | 0x05, &ev));
     CHECK(fc_parser_feed(&p, 0xFF, &ev));    // 0xFF inside an event is data
     CHECK(ev.type == FC_EV_ECHO);
     CHECK(ev.pressed);
     CHECK(ev.modifiers == 0x05);
     CHECK(ev.echo == 0xFF);
 
-    // A reserved type (5) can't be parsed: reported, one byte consumed.
+    // A type this library doesn't parse (yet): reported, one byte consumed.
     CHECK(fc_parser_feed(&p, 0xA0, &ev));
     CHECK(ev.type == FC_EV_ERROR);
     CHECK(ev.error_byte == 0xA0);
     CHECK(p.len == 0);
+
+    // Mouse coordinates are signed (a grab can go past a window's edge).
+    const uint8_t button[] = { FC_EV_MOUSE_BUTTON, 0x10, 0x07, 0x00, FC_PART_FRAME,
+                               FC_BUTTON_LEFT, 0xFB, 0xFF, 0x0A, 0x00 };
+    bool done = false;
+    for (size_t i = 0; i < sizeof button; i++)
+        done = fc_parser_feed(&p, button[i], &ev);
+    CHECK(done && ev.type == FC_EV_MOUSE_BUTTON && ev.pressed);
+    CHECK(ev.window == 7 && ev.part == FC_PART_FRAME);
+    CHECK(ev.mouse_button.x == -5 && ev.mouse_button.y == 10);
 }
 
 // 0xF3: the byte comes back, after the events queued before it.
@@ -350,6 +391,7 @@ int main(void)
     test_events_back_to_back();
     test_replies_during_a_command();
     test_event_queue_drops_oldest();
+    test_event_queue_mixed_sizes();
     test_bad_events_rejected();
     test_busy_threshold();
     test_unknown_opcode_skipped();

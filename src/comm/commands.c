@@ -50,18 +50,20 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     sysinfo_get(&info);
 
     uint8_t e[EVENT_MAX_SIZE];
-    e[0] = event_header(EVENT_INFO, false, 0);
-    e[1] = PROTOCOL_VERSION;
-    e[2] = current_mode(fb);
-    put_u32(&e[3], info.total_memory);
-    put_u32(&e[7], info.available_memory);
-    put_u32(&e[11], info.largest_free_block);
-    e[15] = info.resolutions_single;
-    e[16] = info.resolutions_double;
-    e[17] = (uint8_t)((info.keyboard_connected ? 1 : 0)
+    e[0] = EVENT_INFO;
+    e[1] = event_flags(false, 0);
+    e[2] = PROTOCOL_VERSION;
+    e[3] = current_mode(fb);
+    put_u32(&e[4], info.total_memory);
+    put_u32(&e[8], info.available_memory);
+    put_u32(&e[12], info.largest_free_block);
+    e[16] = info.resolutions_single;
+    e[17] = info.resolutions_double;
+    e[18] = (uint8_t)((info.keyboard_connected ? 1 : 0)
                       | (info.mouse_connected ? 2 : 0)
                       | (info.output_type & 7) << 2);
-    put_u16(&e[18], info.max_spi_clock_khz);
+    put_u16(&e[19], info.max_spi_clock_khz);
+    e[21] = GUI_MAX_WINDOWS;
     event_push(e, sizeof e);
 }
 
@@ -168,11 +170,17 @@ static void cmd_noop(Framebuffer *fb, const uint8_t *params)
     (void)params;
 }
 
-// 0xF1: any nonzero byte turns mouse-motion events on.
+// 0x96: window id, then any nonzero byte turns its mouse-motion events on.
+// Until GUI mode exists only window 0, the screen, does.
 static void cmd_motion_events(Framebuffer *fb, const uint8_t *params)
 {
     (void)fb;
-    input_events_set_motion(params[0] != 0);
+    uint16_t window = get_u16(params);
+    if (window != 0) {
+        fprintf(stderr, "comm: motion events for window %u dropped: no such window\n", window);
+        return;
+    }
+    input_events_set_motion(params[2] != 0);
 }
 
 // 0xF2: any nonzero byte shows the pointer (the default), zero hides it. It
@@ -187,7 +195,7 @@ static void cmd_pointer(Framebuffer *fb, const uint8_t *params)
 static void cmd_echo(Framebuffer *fb, const uint8_t *params)
 {
     (void)fb;
-    uint8_t e[2] = { event_header(EVENT_ECHO, false, 0), params[0] };
+    uint8_t e[3] = { EVENT_ECHO, event_flags(false, 0), params[0] };
     event_push(e, sizeof e);
 }
 
@@ -227,8 +235,8 @@ static const Command commands[256] = {
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
     [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll },
+    [0x96] = { .name = "motion events", .param_len = 3, .run = cmd_motion_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
-    [0xF1] = { .name = "mouse-motion events", .param_len = 1, .run = cmd_motion_events },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },
     [0xF4] = { .name = "defragment", .run = cmd_defragment },

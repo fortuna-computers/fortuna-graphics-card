@@ -10,18 +10,19 @@
 static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     (void)fb, (void)ox, (void)oy;
-    ex->len = fc_motion_events(ex->bytes, sizeof ex->bytes, true);
-    snprintf(ex->call, sizeof ex->call, "fc_motion_events(buf, max, true);");
+    ex->len = fc_motion_events(ex->bytes, sizeof ex->bytes, 0, true);
+    snprintf(ex->call, sizeof ex->call, "fc_motion_events(buf, max, 0, true);");
     api_field(ex, "motion", 1);
+    api_field(ex, "window", 2);
     api_field(ex, "on", 1);
 }
 
 const ApiFunc api_fc_motion_events = {
-    "fc_motion_events", 0xF1, "Mouse-motion events",
-    "int fc_motion_events(uint8_t *buf, size_t max, bool on);",
-    { "Sends an event on every mouse move: position, movement, buttons",
-      "held. Off at start; button events always come in graphics mode." },
-    { { "on", "true sends them, false stops" } },
+    "fc_motion_events", 0x96, "Mouse-motion events",
+    "int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on);",
+    { "Sends an event on every mouse move over a window: position,",
+      "movement, buttons held. Off at start; button events always come." },
+    { { "window", "0 in graphics mode: the screen" }, { "on", "true sends them, false stops" } },
     motion_example, false, false,
 };
 

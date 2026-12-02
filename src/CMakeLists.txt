@@ -95,7 +95,7 @@ target_link_libraries(fortuna_comm PUBLIC fortuna_framebuffer fortuna_input fort
     fortuna_fonts fortuna_demo fortuna_terminal)
 target_compile_definitions(fortuna_comm PUBLIC
     FORTUNA_SPI_QUEUE_SIZE=${FORTUNA_SPI_QUEUE_SIZE}
-    FORTUNA_EVENT_QUEUE_SIZE=${FORTUNA_EVENT_QUEUE_SIZE})
+    FORTUNA_EVENT_QUEUE_BYTES=${FORTUNA_EVENT_QUEUE_BYTES})
 fortuna_warnings(fortuna_comm)
 
 

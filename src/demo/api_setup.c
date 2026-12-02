@@ -26,7 +26,7 @@ const ApiFunc api_fc_info = {
     "fc_info", 0x00, "Info query",
     "int fc_info(uint8_t *buf, size_t max);",
     { "Asks the card what it is and has. The answer is an event (type 3,",
-      "20 bytes) in the bytes the card sends back: feed them to",
+      "22 bytes) in the bytes the card sends back: feed them to",
       "fc_parser_feed, which fills an FcInfo." },
     { },
     info_example, true, false,

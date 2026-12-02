@@ -501,14 +501,15 @@ static void test_key_events_on_the_wire(void)
     input_key(KEY_F1, true);
     input_key(KEY_LSHIFT, false);
 
-    // header (type 0, pressed bit 4, modifiers), key code, UTF-8 (0 = none).
+    // Type 0, flags (pressed bit 4, modifiers), window 0, key code,
+    // UTF-8 (0 = none).
     uint8_t rx[64];
     size_t len = receive_bytes(rx, sizeof rx);
     const uint8_t expected[] = {
-        0x11, KEY_LSHIFT, 0x00,
-        0x11, KEY_A, 'A',
-        0x11, KEY_F1, 0x00,
-        0x00, KEY_LSHIFT, 0x00,
+        0x00, 0x11, 0, 0, KEY_LSHIFT, 0x00,
+        0x00, 0x11, 0, 0, KEY_A, 'A',
+        0x00, 0x11, 0, 0, KEY_F1, 0x00,
+        0x00, 0x00, 0, 0, KEY_LSHIFT, 0x00,
     };
     CHECK(len == sizeof expected && memcmp(rx, expected, sizeof expected) == 0);
 
@@ -521,7 +522,7 @@ static void test_key_events_on_the_wire(void)
             n++;
     CHECK(n == 4);
     CHECK(ev[1].type == FC_EV_KEYBOARD && ev[1].pressed && ev[1].modifiers == 1);
-    CHECK(ev[1].key.hid == KEY_A && ev[1].key.ch == 'A');
+    CHECK(ev[1].key.hid == KEY_A && ev[1].key.ch == 'A' && ev[1].window == 0);
     CHECK(ev[2].key.hid == KEY_F1 && ev[2].key.ch == 0);
     CHECK(ev[3].type == FC_EV_KEYBOARD && !ev[3].pressed && ev[3].modifiers == 0);
 }
@@ -531,11 +532,11 @@ static void test_key_events_on_the_wire(void)
 static void test_parser_utf8(void)
 {
     const uint8_t stream[] = {
-        0xFF, 0x10, 0x33, 0xC3, 0xA7,          // U+00E7 c cedilla
-        0xFF, 0xFF, 0x05, 0x08, 0xE2, 0x82, 0xAC,   // U+20AC euro, released, Shift+Alt
-        0x10, 0x04, 0xF0, 0x9F, 0x98, 0x80,    // U+1F600
-        0x10, 0x04, 0x80,                      // invalid lead byte: one byte, U+FFFD
-        0x10, 0x2C, ' ',
+        0xFF, 0x00, 0x10, 0, 0, 0x33, 0xC3, 0xA7,          // U+00E7 c cedilla
+        0xFF, 0xFF, 0x00, 0x05, 0, 0, 0x08, 0xE2, 0x82, 0xAC,   // U+20AC euro, released, Shift+Alt
+        0x00, 0x10, 0x34, 0x12, 0x04, 0xF0, 0x9F, 0x98, 0x80,   // U+1F600, window 0x1234
+        0x00, 0x10, 0, 0, 0x04, 0x80,          // invalid lead byte: one byte, U+FFFD
+        0x00, 0x10, 0, 0, 0x2C, ' ',
     };
     FcParser parser;
     fc_parser_init(&parser);
@@ -547,7 +548,7 @@ static void test_parser_utf8(void)
     CHECK(n == 5 && parser.len == 0);
     CHECK(ev[0].type == FC_EV_KEYBOARD && ev[0].key.hid == 0x33 && ev[0].key.ch == 0xE7);
     CHECK(ev[1].key.ch == 0x20AC && !ev[1].pressed && ev[1].modifiers == 0x05);
-    CHECK(ev[2].key.ch == 0x1F600);
+    CHECK(ev[2].key.ch == 0x1F600 && ev[2].window == 0x1234);
     CHECK(ev[3].key.ch == 0xFFFD);
     CHECK(ev[4].key.hid == 0x2C && ev[4].key.ch == ' ');
 }

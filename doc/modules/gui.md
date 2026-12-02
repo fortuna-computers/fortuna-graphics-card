@@ -82,54 +82,9 @@ The demo's GUI section (0xF0) is replaced by a desktop that uses this protocol, 
 - The old page's look (bevelled white windows on a dark green desktop) can be kept, drawn through commands now.
 - Its API-reference pages for the GUI commands and events are written at the end (task 17.11), except the existing event pages, which follow the new event format at once (task 17.1).
 
-## Proposed protocol (needs Andre's approval)
+## Protocol
 
-Not in [protocol.md](../protocol.md) yet: it moves there once approved (task 17.1). Conventions as in protocol.md: little endian, signed 16-bit coordinates, unsigned 16-bit sizes, color byte with 255 = none, and every command read in full even when it is dropped (logged, no event). No application uses the old protocol, so it changes where needed; the protocol version goes up by one.
-
-### Mode switch (0x01) and info query (0x00)
-
-- Mode-switch byte, upper 4 bits: **3 = GUI mode** (single buffer), with any resolution offered for single buffer (same resolution capabilities). Double buffer isn't available in GUI mode.
-- Info response: the "current mode" byte can now say 3; one new field at the end, **maximum windows** (1 byte, root included; 0 = this card has no GUI mode): 20 bytes of fields.
-
-### Commands (0x90–0x98)
-
-Taken from the reserved range 0x90–0xEF (0x80–0x8F stays with surfaces). Outside GUI mode, all of them except 0x96 are read, dropped and logged; 0x96 works in graphics mode for window 0 only. In terminal mode all are dropped, as today.
-
-| Opcode | Command | Parameters |
-| --- | --- | --- |
-| 0x90 | Create window | id (16 bits), x, y (signed 16 bits; x = y = -32768: placed by the card), width, height (16 bits; both 0: default size), background color (255 = none), flags (1 byte), insets top, left, bottom, right (16 bits each) |
-| 0x91 | Destroy window | id |
-| 0x92 | Configure | id, x, y, width, height |
-| 0x93 | Set focus | id (raises it too) |
-| 0x94 | Set target | id, part (1 byte: 0 = client, 1 = frame) |
-| 0x95 | Set insets | id, top, left, bottom, right (16 bits each) |
-| 0x96 | Motion events | id, on (1 byte: 0 = off, other = on); replaces 0xF1 |
-| 0x97 | Define zone set | set (1 byte, 0–7), count (1 byte, up to 16), then each zone: x1, y1, x2, y2 (signed 16 bits), action (1 byte) |
-| 0x98 | Window zone set | id, set (1 byte; 255 = none) |
-
-- **0xF1 is removed** (becomes reserved): 0x96 does its job.
-- Create flags: bit 0 popup, bit 1 motion events, bit 2 always on top (reserved for version 2: must be 0), bits 3–7 reserved. A reserved bit set drops the create (logged), like the advanced image's options.
-- Create is dropped when: the id is 0 or in use, the table is full, only one of width and height is 0, a popup has insets.
-- Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
-- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
-
-### Events
-
-New format for **every** event, in every mode: the first byte is the **type** (0–254; 255 is never used, so an event never starts with 0xFF), the second the **flags**: bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bits 7..5 reserved (0). Keyboard and mouse events always carry their window (window 0, part client, outside GUI mode), so layouts don't depend on the mode.
-
-| Type | Event | Layout after type and flags | Size |
-| --- | --- | --- | --- |
-| 0 | Keyboard | window (16 bits), key code, character (1–4 bytes UTF-8, a zero byte for none) | 6–9 bytes |
-| 1 | Mouse button | window, part (0 = client, 1 = frame), button, X, Y (signed, in the part's coordinates) | 10 bytes |
-| 2 | Mouse motion | window, part, X, Y (signed, in the part's coordinates), relative X, Y (signed), buttons (1 byte) | 14 bytes |
-| 3 | Info response | the info fields (20 bytes) | 22 bytes |
-| 4 | Echo | the byte sent with 0xF3 | 3 bytes |
-| 5 | Expose | window, part, X, Y (signed), width, height, count (1 byte: Exposes still to come for this window, 0 = last) | 14 bytes |
-| 6 | Configured | window, X, Y (signed), width, height: the geometry the card chose (automatic placement, move by drag) | 12 bytes |
-| 7 | Resize requested | window, X, Y, width, height: the rubber band's rectangle at release | 12 bytes |
-| 8 | Frame button | window, button N (1 byte), inside (1 byte: 1 = released inside the zone; 1 at the press); flags bit 4 = pressed / released | 6 bytes |
-| 9 | Focus changed | window (the new focus), previous window | 6 bytes |
-| 10–254 | Reserved | | |
+Approved on 2026-12-02 and moved to [protocol.md](../protocol.md) (task 17.1, protocol version 2): mode 3 in the mode switch, maximum windows in the info query, commands 0x90–0x98 ([GUI mode](../protocol.md#gui-mode)), 0xF1 removed, and the event format with a type byte, flags byte and window, types 5–9 for Expose and window events ([Events](../protocol.md#events)).
 
 ## Memory (estimates)
 
@@ -154,4 +109,4 @@ Not designed yet:
 
 ## Open questions
 
-None left after the 2026-12-02 interview; the protocol above still needs Andre's approval before it goes into protocol.md.
+None left after the 2026-12-02 interview; the protocol was approved the same day.

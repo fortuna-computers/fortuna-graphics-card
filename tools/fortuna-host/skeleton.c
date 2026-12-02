@@ -40,6 +40,11 @@ static void print_modifiers(uint8_t modifiers)
             printf(" +%s", names[i]);
 }
 
+static const char *part_name(FcPart part)
+{
+    return part == FC_PART_CLIENT ? "client" : part == FC_PART_FRAME ? "frame" : "part ?";
+}
+
 static void print_input_event(const FcEvent *ev)
 {
     static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
@@ -52,14 +57,16 @@ static void print_input_event(const FcEvent *ev)
             printf(", char U+%04lX", (unsigned long)k->ch);
         else if (k->ch != 0)
             printf(", control char 0x%02lX", (unsigned long)k->ch);
+        printf(", window %u", ev->window);
     } else if (ev->type == FC_EV_MOUSE_BUTTON) {
         const FcMouseButton *b = &ev->mouse_button;
-        printf("  button %u (%s) %s at %u,%u", b->button, b->button < 5 ? names[b->button] : "?",
-               ev->pressed ? "pressed" : "released", b->x, b->y);
+        printf("  button %u (%s) %s at %d,%d in window %u %s", b->button,
+               b->button < 5 ? names[b->button] : "?", ev->pressed ? "pressed" : "released", b->x,
+               b->y, ev->window, part_name(ev->part));
     } else if (ev->type == FC_EV_MOUSE_MOTION) {
         const FcMouseMotion *m = &ev->mouse_motion;
-        printf("  motion to %u,%u (moved %d,%d), buttons 0x%02X", m->x, m->y, m->dx, m->dy,
-               m->buttons);
+        printf("  motion to %d,%d (moved %d,%d), buttons 0x%02X, in window %u %s", m->x, m->y,
+               m->dx, m->dy, m->buttons, ev->window, part_name(ev->part));
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;
@@ -185,6 +192,7 @@ static bool step_info(const Link *link)
            i->mouse_connected ? "yes" : "no");
     printf("  output               %s\n", output_name(i->output_type));
     printf("  max SPI clock        %u kHz\n", i->max_spi_clock_khz);
+    printf("  max windows          %u%s\n", i->max_windows, i->max_windows ? "" : " (no GUI mode)");
     return true;
 }
 
@@ -601,14 +609,14 @@ static bool step_buffered_animation(const Link *link, int seconds)
 // after `seconds`; then motion events go off again and the pointer stays.
 static bool step_input(const Link *link, int seconds)
 {
-    printf("\n== input (0xF2 pointer, 0xF1 motion events): for %d s or until Esc\n", seconds);
+    printf("\n== input (0xF2 pointer, 0x96 motion events): for %d s or until Esc\n", seconds);
     printf("  arrows move (Shift: slowly), Space/right click: color, Tab: shape,\n"
            "  left drag: move, wheel: size\n");
     if (!switch_mode(link, FC_MODE_DOUBLE, FC_RESOLUTION_640X480))
         return false;
     uint8_t cmd[128];
     int len = fc_pointer(cmd, sizeof cmd, true);
-    len += fc_motion_events(cmd + len, sizeof cmd - (size_t)len, true);
+    len += fc_motion_events(cmd + len, sizeof cmd - (size_t)len, 0, true);
     print_bytes("send:", cmd, (size_t)len);
     if (!send_commands(link, cmd, (size_t)len))
         return false;
@@ -654,7 +662,7 @@ static bool step_input(const Link *link, int seconds)
     }
     printf("  %ld events%s\n", events, play.quit ? ", ended by Esc" : "");
 
-    len = fc_motion_events(cmd, sizeof cmd, false);
+    len = fc_motion_events(cmd, sizeof cmd, 0, false);
     print_bytes("send:", cmd, (size_t)len);
     return send_commands(link, cmd, (size_t)len);
 }

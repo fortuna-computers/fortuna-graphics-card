@@ -63,8 +63,8 @@ static Info info(void)
     uint8_t tx[FC_EVENT_MAX_SIZE], rx[FC_EVENT_MAX_SIZE];
     memset(tx, 0xFF, sizeof tx);
     comm_test_transfer(tx, rx, sizeof tx);
-    CHECK(rx[0] == 0x60);
-    return (Info){ rx[2], rx[15], rx[16] };
+    CHECK(rx[0] == 3);   // info
+    return (Info){ rx[3], rx[16], rx[17] };
 }
 
 static void test_builders(void)

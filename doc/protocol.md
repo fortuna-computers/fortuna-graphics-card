@@ -9,6 +9,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 - Most commands have no response. The card only sends data to the host for info responses and events.
 - Every ready response asserts the interrupt pin.
 - Multi-byte values are little endian.
+- Protocol version number (info query): 2, since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
 
 ## Command groups
 
@@ -21,12 +22,13 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 | 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
 | 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
 | 0x80–0x8F | Surfaces (version 2) |
-| 0x90–0xEF | Reserved |
+| 0x90–0x98 | GUI mode: windows |
+| 0x99–0xEF | Reserved |
 | 0xF0–0xFF | Special commands |
 
 ### Info (0x00)
 
-Query command. The response is not sent directly: it goes into the event queue as an info event (type 3), followed by these 19 bytes, and reaches the host through the event stream like any other event:
+Query command. The response is not sent directly: it goes into the event queue as an info event (type 3, then the flags byte, 0), followed by these 20 bytes, and reaches the host through the event stream like any other event:
 
 | Field | Size | Description |
 | --- | --- | --- |
@@ -38,12 +40,13 @@ Query command. The response is not sent directly: it goes into the event queue a
 | Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit r = resolution code r of the mode-switch byte: bits 0–2 = the 4:3 resolutions, bits 3–5 = the 16:9 ones, reported only while the monitor is set to 16:9 (0x02); other bits reserved, up to 8 resolutions) |
 | Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
 | Maximum SPI clock | 16 bits | In kHz (1200 on the Pico 2: drawing keeps up with the link up to about 1.7 MHz without a busy pin; slower chips report less) |
+| Maximum windows | 1 byte | GUI mode's windows, root included (`FORTUNA_GUI_MAX_WINDOWS`); 0 = this card has no GUI mode. 0 until GUI mode is implemented (task 17.2) |
 
 ### Initialization (0x01 — mode switch)
 
 One parameter byte:
 
-- Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
+- Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, 3 = GUI mode (single buffer plus windows, see [GUI mode](#gui-mode); same resolutions as single buffer; rejected while the card reports 0 maximum windows), others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
 - Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240 (4:3); 3 = 848x480, 4 = 848x240, 5 = 424x240 (16:9); others reserved. Codes 3–5 need the monitor set to 16:9 (0x02); otherwise the switch is rejected like any resolution the output cannot show. On a 16:9 monitor, codes 0–2 are shown pillarboxed: the 4:3 picture centered on an 848x480 signal with 104 black pixels on each side; the framebuffer and its memory are the same as on a 4:3 monitor. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
 - The switch clears the screen. A rejected switch (reserved values, not enough memory) is logged and leaves the card in its previous mode; the host sees the mode in the info query.
 - In terminal mode the card runs only info (0x00), mode switch (0x01), aspect ratio (0x02), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
@@ -72,15 +75,32 @@ One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 ### Events
 
 - Asynchronous event stream (no fetch command): SPI is full duplex, so for every byte the host sends, it receives one from the card. The card sends queued events back-to-back in this return stream, or 0xFF when it has nothing to send. When the host has no command to send but wants to read, it sends 0xFF no-ops. The host recognizes an event by its first byte (never 0xFF) and knows the rest of its length from the type, so 0xFF bytes inside an event are not confused with idle. The interrupt stays asserted while the queue is not empty.
-- Mouse-motion events are disabled by default; they are turned on or off with special command 0xF1.
+- Mouse-motion events are disabled by default; they are turned on or off per window with 0x96 (in graphics mode, for window 0).
+- Event queue: a byte ring of `FORTUNA_EVENT_QUEUE_BYTES` (CMake, 8 KB by default) holding events back to back, in every mode: about 600–1300 events depending on their mix. When an event doesn't fit, the oldest events are dropped to make room (logged). In GUI mode Expose events are never dropped (see [gui.md](modules/gui.md#window-changes-and-exposure)).
 
-Event format:
+Event format, the same in every mode:
 
-- First byte: bits 7..5 type (0 = keyboard, 1 = mouse button, 2 = mouse motion, 3 = info response, 4 = echo response, 5–6 reserved, 7 never used), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super). An info response therefore starts with 0x60. Because type 7 is never used, an event's first byte can never be 0xFF. Modifiers apply to all event types.
-- Echo response: 1 byte, the same byte the host sent with 0xF3.
+- First byte: the **type** (0–254; 255 is never used, so an event never starts with 0xFF). Second byte: the **flags**: bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bits 7..5 reserved (0). Modifiers apply to all event types.
+- Keyboard and mouse events always carry their **window** (16 bits); mouse events also the **part** (1 byte: 0 = client, 1 = frame) and coordinates in that part. Outside GUI mode the whole screen is window 0, part client, in screen coordinates, so the layouts don't depend on the mode.
+
+| Type | Event | Layout after type and flags | Size |
+| --- | --- | --- | --- |
+| 0 | Keyboard | window (16 bits), key code, character (1–4 bytes UTF-8, a zero byte for none) | 6–9 bytes |
+| 1 | Mouse button | window, part, button, X, Y (signed, in the part's coordinates) | 10 bytes |
+| 2 | Mouse motion | window, part, X, Y (signed, in the part's coordinates), relative X, Y (signed), buttons (1 byte) | 14 bytes |
+| 3 | Info response | the info fields (20 bytes) | 22 bytes |
+| 4 | Echo | the byte sent with 0xF3 | 3 bytes |
+| 5 | Expose | window, part, X, Y (signed), width, height, count (1 byte: Exposes still to come for this window, 0 = last) | 14 bytes |
+| 6 | Configured | window, X, Y (signed), width, height: the geometry the card chose (automatic placement, move by drag) | 12 bytes |
+| 7 | Resize requested | window, X, Y, width, height: the rubber band's rectangle at release | 12 bytes |
+| 8 | Frame button | window, button N (1 byte), inside (1 byte: 1 = released inside the zone; 1 at the press); flags bit 4 = pressed / released | 6 bytes |
+| 9 | Focus changed | window (the new focus), previous window | 6 bytes |
+| 10–254 | Reserved | | |
+
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte. A release carries the same character as its press (Shift let go first: 'A' pressed, 'A' released). Dead keys are composed on the card: the dead key sends zero, the next key's press carries the composed character (´ then a: á), see [input.md](modules/input.md#keyboard-layouts).
-- Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click (16 bits each). The wheel sends one pressed event per notch and no release.
-- Mouse motion: absolute X and Y (16 bits each), relative X and Y (signed 16 bits each) and 1 byte of pressed buttons.
+- Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click. The wheel sends one pressed event per notch and no release.
+- Mouse motion: X and Y of the pointer, the mouse's own movement (relative X and Y, also where the pointer stops at the screen's edge) and 1 byte of pressed buttons (bit n = button n).
+- Types 5–9 are sent only in GUI mode (tasks 17.2–17.10); see [GUI mode](#gui-mode).
 
 ### Framebuffer drawing
 
@@ -130,10 +150,32 @@ Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7
 
 - **Demo (0xF0)**: runs an on-screen demo that showcases the card and also serves as API documentation. Runs on the card itself, driven by the card's own keyboard and mouse. It opens on a landing page (what the card does) with a menu of sections: arrows and Enter, the item's number, or a mouse click open one; Tab switches the monitor's aspect ratio (see 0x02). Inside a section, Page Up / Page Down (or Left / Right) move between its pages, Esc goes back to the menu; a click on the left, middle or right third of the bottom line does the same. Sections: visual showcases (animations; color, text & images; 3D wireframe; a GUI), what the monitor says about itself (EDID), then the API reference, which opens on an index, by section, of the client-library functions, the events the card sends and the host connector's pinout (arrows and Enter, or a click, open one); each page shows one function (two short ones share a page): its C signature, what it does, its parameters, the bytes of an example call field by field, and the drawing it makes. Page Up / Page Down walk the pages in index order (column by column); Esc goes back to the index, and from there to the menu. The demo runs until the card is reset: there is no command or key to leave it. Every byte the host sends after 0xF0 (also later in the same transfer) is ignored, and the card sends no keyboard or mouse events. On the Pico 2, GPIO10 held low at power-on starts the demo without a host (internal pull-up; leave it open for normal use).
 - **No-op (0xFF)**: does nothing. Used on SPI when the host needs to read a response and has no command to send: it sends 0xFF repeatedly while reading the card's bytes.
-- **Mouse-motion events (0xF1)**: enable or disable mouse-motion events (1 byte: 0 = off, 1 = on). Off by default.
 - **Mouse pointer (0xF2)**: show or hide the pointer (1 byte: 0 = hide, 1 = show). Shown by default while a mouse is connected.
 - **Ack / echo (0xF3)**: 1 byte chosen by the host; the card answers with the same byte through the event stream. Lets the host check whether the command stream is in sync; if the answer is missing or wrong, the host pulses the resync pin.
 - **Defragment (0xF4)**: compacts uploaded images and fonts to merge free memory into one block. Possible because the host only refers to slots by number: the card moves the data and updates its slot table. The framebuffer is never moved (the video output reads it continuously). The busy pin stays high until it finishes. The host can compare available memory and largest free block in the info query to decide when to call it.
+
+### GUI mode
+
+Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10: until a command is, it is skipped as an unknown opcode.
+
+| Opcode | Command | Parameters |
+| --- | --- | --- |
+| 0x90 | Create window | id (16 bits), x, y (signed 16 bits; x = y = -32768: placed by the card), width, height (16 bits; both 0: default size), background color (255 = none), flags (1 byte), insets top, left, bottom, right (16 bits each) |
+| 0x91 | Destroy window | id |
+| 0x92 | Configure | id, x, y, width, height |
+| 0x93 | Set focus | id (raises it too) |
+| 0x94 | Set target | id, part (1 byte: 0 = client, 1 = frame) |
+| 0x95 | Set insets | id, top, left, bottom, right (16 bits each) |
+| 0x96 | Motion events | id, on (1 byte: 0 = off, other = on) |
+| 0x97 | Define zone set | set (1 byte, 0–7), count (1 byte, up to 16), then each zone: x1, y1, x2, y2 (signed 16 bits), action (1 byte) |
+| 0x98 | Window zone set | id, set (1 byte; 255 = none) |
+
+- Window ids are 16 bits, chosen by the host; 0 is the root, created on entering GUI mode.
+- Outside GUI mode, all of them except 0x96 are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged). In terminal mode all are dropped, as with other commands.
+- Create flags: bit 0 popup, bit 1 motion events, bit 2 always on top (reserved for a later version: must be 0), bits 3–7 reserved. A reserved bit set drops the create (logged).
+- Create is dropped when: the id is 0 or in use, the table is full, only one of width and height is 0, a popup has insets.
+- Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
+- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
 
 ### Version 2
 

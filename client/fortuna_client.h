@@ -10,8 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FC_PROTOCOL_VERSION 1
-#define FC_EVENT_MAX_SIZE 20   // the info event
+#define FC_PROTOCOL_VERSION 2
+#define FC_EVENT_MAX_SIZE 22   // the info event
 
 // ---- Commands ------------------------------------------------------------
 
@@ -159,10 +159,11 @@ int fc_scroll(uint8_t *buf, size_t max, int16_t dx, int16_t dy, uint8_t color);
 // after this one and sends no keyboard or mouse events.
 int fc_demo(uint8_t *buf, size_t max);
 
-// Mouse-motion events (0xF1): on or off (off when the card starts). Button
+// Mouse-motion events (0x96): on or off for one window (off when it is
+// created). In graphics mode the screen is window 0, the only one. Button
 // events are always sent in graphics mode (in terminal mode, and during the
 // demo, the mouse is the card's own).
-int fc_motion_events(uint8_t *buf, size_t max, bool on);
+int fc_motion_events(uint8_t *buf, size_t max, uint16_t window, bool on);
 
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
 // is connected; a hidden pointer stays hidden across mouse hot-plug and mode
@@ -219,13 +220,20 @@ typedef struct {
                            // (arrows, F1...); Ctrl/Alt/Super don't change it
 } FcKey;
 
+// Part of a window an event is about (FcEvent.part).
+typedef enum {
+    FC_PART_CLIENT = 0,    // the application's area (outside GUI mode: the screen)
+    FC_PART_FRAME = 1,     // the ring around it the window manager draws
+} FcPart;
+
 typedef struct {
     uint8_t button;        // FC_BUTTON_*
-    uint16_t x, y;         // pointer position, framebuffer pixels
+    int16_t x, y;          // pointer position in the part's coordinates
+                           // (outside GUI mode: framebuffer pixels)
 } FcMouseButton;
 
 typedef struct {
-    uint16_t x, y;         // pointer position after the move
+    int16_t x, y;          // pointer position after the move, as in FcMouseButton
     int16_t dx, dy;        // mouse movement (also at the screen edge, where the pointer stops)
     uint8_t buttons;       // held now, bit n = button n
 } FcMouseMotion;
@@ -246,12 +254,16 @@ typedef struct {
     bool mouse_connected;
     uint8_t output_type;   // FC_OUTPUT_*
     uint16_t max_spi_clock_khz;
+    uint8_t max_windows;   // GUI mode's windows, root included; 0 = no GUI mode
 } FcInfo;
 
 typedef struct {
     FcEventType type;
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
+    uint16_t window;       // keyboard and mouse events: their window (0 outside
+                           // GUI mode: the screen); 0 for the others
+    FcPart part;           // mouse events: the part of the window; client for the others
     union {
         FcKey key;         // FC_EV_KEYBOARD
         FcMouseButton mouse_button;   // FC_EV_MOUSE_BUTTON

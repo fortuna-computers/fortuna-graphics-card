@@ -211,11 +211,11 @@ static bool info_comes_back(void)
     uint8_t cmd[1];
     fc_info(cmd, sizeof cmd);
     comm_test_transfer(cmd, nullptr, 1);
-    uint8_t tx[20];
-    uint8_t rx[20];
+    uint8_t tx[FC_EVENT_MAX_SIZE];
+    uint8_t rx[FC_EVENT_MAX_SIZE];
     memset(tx, 0xFF, sizeof tx);
     comm_test_transfer(tx, rx, sizeof tx);
-    return rx[0] == 0x60;
+    return rx[0] == 3;   // info
 }
 
 // A pixel list far larger than the receive queue streams through as it
