@@ -37,6 +37,10 @@ jobs:
       - name: Build the WebAssembly emulator
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          # emsdk puts upstream/emscripten first in PATH, and it holds a
+          # cmake/ directory: make 4.3 stops at it ("cmake: Permission
+          # denied"). Put the real cmake's directory ahead of it.
+          PATH="$(dirname "$(command -v cmake)"):$PATH"
           make wasm BUILD_TYPE=Release
 
       - name: Build the site
