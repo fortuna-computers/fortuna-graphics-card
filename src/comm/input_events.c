@@ -6,13 +6,14 @@
 #include "gui/windows.h"
 #include "gui/zones.h"
 #include "input/input_core.h"
+#include "resize.h"
 
 #include <stdint.h>
 #include <stdio.h>
 
 enum { KEY_EVENT_MAX_SIZE = 9, BUTTON_EVENT_SIZE = 10, MOTION_EVENT_SIZE = 14 };
 
-enum { KEY_ESCAPE = 0x29 };   // HID usage: cancels a drag
+enum { KEY_ESCAPE = 0x29 };   // HID usage: cancels a drag or a resize
 
 // Outside GUI mode the whole screen is window 0, part client, in screen
 // coordinates (protocol.md § Events).
@@ -27,6 +28,7 @@ void input_events_reset(void)
 {
     motion_on = false;
     drag_reset();
+    resize_reset();
 }
 
 void input_events_set_motion(bool on)
@@ -80,8 +82,9 @@ static struct {
     bool on_zone_button;   // the left press hit a button zone: its release says "inside"
     GuiZone zone_button;   // as it was at the press (the set may change meanwhile)
     bool on_move_zone;     // the left press hit a move zone: the card drags
-    bool quiet;            // a drag's: no mouse events until every button is up
-    bool esc_swallowed;    // Esc cancelled a drag: its release is dropped too
+    uint8_t resize_zone;   // the left press hit this resize zone (0: none): the card resizes
+    bool quiet;            // a drag's or resize's: no mouse events until every button is up
+    bool esc_swallowed;    // Esc cancelled a drag or resize: its release is dropped too
     struct {
         uint8_t hid;
         uint16_t window;
@@ -93,6 +96,7 @@ void input_events_forget_windows(void)
 {
     gui_in = (typeof(gui_in)){};
     drag_reset();
+    resize_reset();
 }
 
 static Target screen_target(const InputEvent *ev)
@@ -181,6 +185,9 @@ static bool button_target(const InputEvent *ev, Target *t)
         gui_in.on_zone_button = on_zone && zone.action >= GUI_ZONE_BUTTON;
         gui_in.zone_button = zone;
         gui_in.on_move_zone = on_zone && zone.action == GUI_ZONE_MOVE;
+        bool resize_zone = on_zone && zone.action >= GUI_ZONE_RESIZE_TOP
+                           && zone.action <= GUI_ZONE_RESIZE_BOTTOM_RIGHT;
+        gui_in.resize_zone = resize_zone ? zone.action : 0;
     }
     if (!gui_in.grabbed) {   // a release whose press came before GUI mode
         *t = hit_target(ev);
@@ -207,14 +214,15 @@ static bool motion_target(const InputEvent *ev, Target *t)
     return gui_wants_motion(t->window);
 }
 
-// Esc while the card drags cancels it; neither its press nor its release
-// is sent.
+// Esc while the card drags or resizes cancels it; neither its press nor
+// its release is sent.
 static bool drag_key(const InputEvent *ev)
 {
     if (ev->hid != KEY_ESCAPE)
         return false;
-    if (ev->pressed && drag_moving()) {
+    if (ev->pressed && (drag_moving() || resize_active())) {
         drag_cancel();
+        resize_cancel();
         gui_in.esc_swallowed = true;
         return true;
     }
@@ -260,12 +268,14 @@ static void send_frame_button(const InputEvent *ev, const Target *t)
     event_push(e, sizeof e);
 }
 
-// While a drag holds the mouse (gui_in.quiet): the left release ends the
-// drag; no mouse events until every button is up.
+// While a drag or a resize holds the mouse (gui_in.quiet): the left
+// release ends it; no mouse events until every button is up.
 static void drag_button(const InputEvent *ev)
 {
-    if (ev->button == INPUT_BUTTON_LEFT && !ev->pressed)
+    if (ev->button == INPUT_BUTTON_LEFT && !ev->pressed) {
         drag_release(ev->x, ev->y);
+        resize_release(ev->x, ev->y);
+    }
     if (!ev->pressed && !is_wheel(ev->button) && (ev->buttons & HELD_BUTTONS) == 0)
         gui_in.quiet = false;
 }
@@ -283,6 +293,13 @@ static void send_button(const InputEvent *ev)
             gui_in.on_move_zone = false;
             gui_in.quiet = true;
             drag_start(t.window, ev->x, ev->y);
+            return;
+        }
+        if (gui_in.resize_zone != 0) {   // the press: the card resizes from here
+            uint8_t action = gui_in.resize_zone;
+            gui_in.resize_zone = 0;
+            gui_in.quiet = true;
+            resize_start(t.window, action, ev->x, ev->y);
             return;
         }
         // A left press on a button zone, and its release, are frame-button
@@ -312,6 +329,7 @@ static void send_motion(const InputEvent *ev)
 {
     if (gui_active() && gui_in.quiet) {
         drag_pointer(ev->x, ev->y);   // nothing if Esc cancelled it
+        resize_pointer(ev->x, ev->y);
         return;
     }
     Target t;

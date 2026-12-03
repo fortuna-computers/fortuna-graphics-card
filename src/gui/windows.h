@@ -176,6 +176,9 @@ GuiHit gui_hit(int x, int y);
 // A window's outer rectangle on screen; false for an unknown window.
 bool gui_window_rect(uint16_t window, GuiRect *rect);
 
+// A window's insets; false for an unknown window.
+bool gui_window_insets(uint16_t window, GuiInsets *insets);
+
 // Where a window part's (0, 0) is on screen; false for an unknown window.
 bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y);
 

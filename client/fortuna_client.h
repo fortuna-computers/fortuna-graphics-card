@@ -294,7 +294,11 @@ enum {
 // small window are skipped. Presses in the client area, presses that hit no
 // zone, and right or middle presses go out as mouse-button events. A move
 // zone: the card drags the window ("configured" at the release if it
-// moved; Esc puts it back). Until task 17.10, resize zones are mouse events. Entering GUI mode
+// moved; Esc puts it back). A resize zone: the card draws a rubber band
+// (an inverted outline over the screen, the window itself unchanged) that
+// follows the pointer, and sends FC_EV_RESIZE_REQUESTED at the release
+// unless the band is the window's own rectangle; the host answers with
+// configure (or doesn't); Esc cancels. Entering GUI mode
 // empties every set. Dropped (logged by the card) for a set past 7, more
 // than 16 zones, or a reserved action.
 int fc_define_zone_set(uint8_t *buf, size_t max, uint8_t set, const FcZone *zones,
@@ -338,6 +342,7 @@ typedef enum {
     FC_EV_ECHO = 4,
     FC_EV_EXPOSE = 5,      // GUI mode only
     FC_EV_CONFIGURED = 6,  // GUI mode only
+    FC_EV_RESIZE_REQUESTED = 7,   // GUI mode only
     FC_EV_FRAME_BUTTON = 8,    // GUI mode only
     FC_EV_FOCUS_CHANGED = 9,   // GUI mode only
     // Not from the card: a first byte of a type this library can't parse
@@ -401,6 +406,14 @@ typedef struct {
     uint16_t w, h;         // outer size, frame included
 } FcConfigured;
 
+// A resize zone's drag ended (GUI mode): the rubber band's rectangle at
+// the release, at least the window's insets plus one client pixel each
+// way. The window hasn't changed: the host sends configure if it agrees.
+typedef struct {
+    int16_t x, y;          // outer corner on screen (a left or top edge moves it)
+    uint16_t w, h;         // outer size, frame included
+} FcResizeRequested;
+
 // A left press on a button zone (GUI mode), and its release (FcEvent.pressed).
 // Mouse events don't come for that press and release; motion events and
 // other buttons pressed meanwhile come as usual, to the frame. A window
@@ -441,7 +454,8 @@ typedef struct {
     FcEventType type;
     bool pressed;
     uint8_t modifiers;     // bit 0 Shift, 1 Ctrl, 2 Alt, 3 Super
-    uint16_t window;       // keyboard, mouse, Expose, configured and frame-button events:
+    uint16_t window;       // keyboard, mouse, Expose, configured, resize-requested and
+                           // frame-button events:
                            // their window (0
                            // outside GUI mode: the screen); focus changed: the new
                            // focus; 0 for the others
@@ -456,6 +470,7 @@ typedef struct {
         uint8_t echo;      // FC_EV_ECHO
         FcExpose expose;   // FC_EV_EXPOSE
         FcConfigured configured;   // FC_EV_CONFIGURED
+        FcResizeRequested resize_requested;   // FC_EV_RESIZE_REQUESTED
         FcFrameButton frame_button;   // FC_EV_FRAME_BUTTON
         FcFocusChanged focus_changed;   // FC_EV_FOCUS_CHANGED
         uint8_t error_byte;   // FC_EV_ERROR

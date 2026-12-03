@@ -500,6 +500,15 @@ bool gui_window_rect(uint16_t window, GuiRect *rect)
     return true;
 }
 
+bool gui_window_insets(uint16_t window, GuiInsets *insets)
+{
+    int i = find(window);
+    if (i < 0)
+        return false;
+    *insets = gui.stack[i].insets;
+    return true;
+}
+
 bool gui_part_origin(uint16_t window, GuiPart part, int *x, int *y)
 {
     int i = find(window);

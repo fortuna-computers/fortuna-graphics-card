@@ -12,6 +12,7 @@
 #include "images/images.h"
 #include "input/input_core.h"
 #include "input_events.h"
+#include "resize.h"
 #include "rx_queue.h"
 #include "terminal/terminal.h"
 #include "terminal_mode.h"
@@ -35,6 +36,7 @@ bool comm_core_init(Framebuffer *fb)
     gui_leave();
     terminal_mode_leave();
     card_fb = fb;
+    resize_init(fb);
     rxq_reset();
     uartq_reset();
     uart_ignore_logged = false;
@@ -94,7 +96,7 @@ void comm_local_input(const InputEvent *ev)
 
 bool comm_local_dragging(void)
 {
-    return drag_moving();
+    return drag_moving() || resize_active();
 }
 
 bool comm_busy(void)
@@ -178,6 +180,7 @@ void comm_core_run(void)
         drag_step();
         dispatch_run();
     }
+    resize_step();   // in every mode: a mode switch ends a resize
 
     uint32_t lost_bytes = rxq_take_dropped();
     if (lost_bytes > 0)

@@ -22,6 +22,7 @@ fortuna_warnings(fortuna_glyphs)
 add_library(fortuna_framebuffer STATIC
     framebuffer/framebuffer.c
     framebuffer/corner_dots.c
+    framebuffer/band.c
     framebuffer/box_overlay.c
     framebuffer/fps.c
     framebuffer/primitives.c
@@ -83,6 +84,7 @@ add_library(fortuna_comm OBJECT
     comm/commands.c
     comm/dispatch.c
     comm/drag.c
+    comm/resize.c
     comm/draw_commands.c
     comm/events.c
     comm/font_commands.c

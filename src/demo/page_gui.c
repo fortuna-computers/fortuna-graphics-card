@@ -30,8 +30,11 @@
 // The rest of the title bar is a move zone: the card drags the window by
 // itself and says where it ended with "configured"; Esc during the drag
 // puts it back (the demo's navigation leaves Esc to the card then) (task
-// 17.9). The root's background is the desktop's dark green (set
-// background), so what a window uncovers is filled with it, not black.
+// 17.9). The borders and corners are resize zones: the card draws a rubber
+// band that follows the pointer and sends "resize requested" at the
+// release; the WM answers with configure (task 17.10). The root's
+// background is the desktop's dark green (set background), so what a
+// window uncovers is filled with it, not black.
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -54,6 +57,8 @@ enum {
     MAX_OPEN = 8,                             // windows open at once
     TITLE_H = 20,                             // frame insets: title bar, border
     BORDER = 3,
+    CORNER = 10,                              // resize corners: squares on the frame
+    MIN_W = 120, MIN_H = 60,                  // the WM's smallest window (resize)
     APP_W = 260, APP_H = 160,
     POPUP_W = 180, POPUP_H = 70,
     STAGGER = 6,                              // popup positions before starting over
@@ -272,7 +277,7 @@ static void paint_panel(Box area)
         "SPI: commands in, events out.",
         "N: new window (the card places it)  P: popup",
         "Click: raise and focus  Alt/Ctrl+Tab: next one",
-        "Title bar: drag (Esc: back), min/max/close",
+        "Drag: title bar moves, border resizes (Esc)",
         "Focused one: X close  B frame off/on  M maximize",
         "Arrows (Shift: 1 px) move it. Click a popup: close",
     };
@@ -537,6 +542,25 @@ static void toggle_maximize(AppWindow *w)
     configure(w, d.x, d.y, d.w, d.h);
 }
 
+// The card's rubber band ended: the WM grants it, but no smaller than
+// MIN_W x MIN_H (keeping the edge that wasn't dragged where it is).
+static void resize_window(AppWindow *w, const FcResizeRequested *r)
+{
+    int x = r->x, y = r->y, width = r->w, height = r->h;
+    if (width < MIN_W) {
+        if (x != w->x)   // the left edge was dragged: the right one stays
+            x -= MIN_W - width;
+        width = MIN_W;
+    }
+    if (height < MIN_H) {
+        if (y != w->y)
+            y -= MIN_H - height;
+        height = MIN_H;
+    }
+    w->maximized = false;
+    configure(w, x, y, width, height);
+}
+
 // X on an app window, a click on a popup. If it had the focus, the card
 // gives it to the topmost window left and says so.
 static void close_window(AppWindow *w)
@@ -711,13 +735,29 @@ static void start_gui(const FcInfo *info)
     // The card fills what windows uncover with the desktop's color, so the
     // moment before the repaint (dots, panel) hardly shows.
     run(b, fc_set_background(b, sizeof b, 0, C_DARK_GREEN));
-    // Zone set 0, which new windows use: the title bar buttons, then the
-    // rest of the title bar to drag (the first zone that matches wins).
-    FcZone zones[BUTTONS + 1];
+    // Zone set 0, which new windows use: the title bar buttons, the
+    // corners and borders to resize, then the rest of the title bar to
+    // drag (the first zone that matches wins; only the frame's pixels of a
+    // zone count, so the corners reach into the title bar but not the
+    // client area).
+    static const FcZone frame_zones[] = {
+        { 0, 0, CORNER, CORNER, FC_ZONE_RESIZE_TOP_LEFT },
+        { -CORNER, 0, 0, CORNER, FC_ZONE_RESIZE_TOP_RIGHT },
+        { 0, -CORNER, CORNER, 0, FC_ZONE_RESIZE_BOTTOM_LEFT },
+        { -CORNER, -CORNER, 0, 0, FC_ZONE_RESIZE_BOTTOM_RIGHT },
+        { 0, 0, 0, BORDER, FC_ZONE_RESIZE_TOP },
+        { 0, -BORDER, 0, 0, FC_ZONE_RESIZE_BOTTOM },
+        { 0, 0, BORDER, 0, FC_ZONE_RESIZE_LEFT },
+        { -BORDER, 0, 0, 0, FC_ZONE_RESIZE_RIGHT },
+        { BORDER, BORDER, -BORDER, TITLE_H - 1, FC_ZONE_MOVE },
+    };
+    enum { FRAME_ZONES = sizeof frame_zones / sizeof frame_zones[0] };
+    FcZone zones[BUTTONS + FRAME_ZONES];
     for (int i = 0; i < BUTTONS; i++)
         zones[i] = button_zone(i);
-    zones[BUTTONS] = (FcZone){ BORDER, BORDER, -BORDER, TITLE_H - 1, FC_ZONE_MOVE };
-    run(b, fc_define_zone_set(b, sizeof b, 0, zones, BUTTONS + 1));
+    memcpy(&zones[BUTTONS], frame_zones, sizeof frame_zones);
+    uint8_t z[3 + 9 * (BUTTONS + FRAME_ZONES)];
+    run(z, fc_define_zone_set(z, sizeof z, 0, zones, BUTTONS + FRAME_ZONES));
 }
 
 static void handle(const FcEvent *ev)
@@ -740,6 +780,12 @@ static void handle(const FcEvent *ev)
     }
     if (ev->type == FC_EV_FOCUS_CHANGED) {
         focus_changed(ev->window, ev->focus_changed.previous);
+        return;
+    }
+    if (ev->type == FC_EV_RESIZE_REQUESTED) {
+        AppWindow *w = find_window(ev->window);
+        if (w != nullptr)
+            resize_window(w, &ev->resize_requested);
         return;
     }
     if (ev->type == FC_EV_CONFIGURED) {

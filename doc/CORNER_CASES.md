@@ -30,6 +30,7 @@ Each entry: the situation, what the card does, the fix if it ever matters, and w
 
 - **A grab's window, or a held key's window, destroyed before the release.** The release (and the grab's other mouse events until every button is up) is dropped and logged: the host destroyed the window, so it knows (Andre, task 17.7). Fix if a host ever needs it: send them tagged with the old id. Lives in: `src/comm/input_events.c` (`grab_target`, `key_window`).
 - **More than 16 keys held at once in GUI mode.** The card remembers the window of 16 held keys (a boot keyboard sends 6 plus the modifiers); a 17th key's release goes to the focused window instead of its press's. Fix: a bigger `HELD_KEYS`. Lives in: `src/comm/input_events.c`.
+- **The WM configures a window while the card resizes it.** The band's dragged edges keep following the pointer from where they were at the press; the other edges jump to the window's new place, so the band can look odd for the rest of that resize (and the request carries that mix). Fix: restart the resize from the new geometry, or end it. Lives in: `src/comm/resize.c` (`band_now`).
 
 ## Terminal
 

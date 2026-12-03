@@ -4,12 +4,14 @@
 // goes, the implicit grab, the wheel, key releases to their press's window,
 // per-window motion (create flag, 0x96), and 0x2E dropped in GUI mode.
 // Frame zones (task 17.8): zone sets (0x97, 0x98), anchored corners, first
-// match wins, frame-button events. Move by dragging (task 17.9).
+// match wins, frame-button events. Move by dragging (task 17.9). Resize by
+// dragging (task 17.10).
 #include "check.h"
 
 #include "comm/comm.h"
 #include "comm_test.h"
 #include "fortuna_client.h"
+#include "framebuffer/band.h"
 #include "framebuffer/framebuffer.h"
 #include "input/input.h"
 #include "input/input_core.h"
@@ -577,10 +579,9 @@ static void test_frame_button_slide_off(void)
     CHECK(events(ev, MAX_EVENTS) == 1 && is_frame_button(&ev[0], 2, 0, false, true));
 }
 
-// Presses that aren't a left press on a button zone are mouse events:
-// right and middle presses, move and resize zones (until tasks 17.9 and
-// 17.10), the frame outside every zone, and the client area, which wins
-// over a zone covering it.
+// Presses that aren't a left press on a zone are mouse events: right and
+// middle presses, the frame outside every zone, and the client area, which
+// wins over a zone covering it.
 static void test_zones_left_button_only(void)
 {
     start_with_zones();
@@ -591,8 +592,10 @@ static void test_zones_left_button_only(void)
     CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_RIGHT, true, 185, 10));
     n = click(250, 160, ev);   // the move zone: a drag that went nowhere
     CHECK(n == 0);
-    n = click(397, 298, ev);   // the resize corner (in the frame: the client area wins)
-    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 197, 148));
+    n = click(397, 298, ev);   // the resize corner (in the frame): a resize to its own size
+    CHECK(n == 0);
+    n = click(394, 294, ev);   // the client area wins over the corner zone
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 191, 124));
     n = click(201, 250, ev);   // left border: no zone
     CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 1, 100));
 
@@ -984,6 +987,217 @@ static void test_drag_mode_switch(void)
     CHECK(n == 1 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, false, 320, 240));
 }
 
+// ---- Resize by dragging (task 17.10) -------------------------------------------
+
+static bool is_resize(const FcEvent *ev, uint16_t window, int x, int y, int w, int h)
+{
+    return ev->type == FC_EV_RESIZE_REQUESTED && ev->window == window
+           && ev->resize_requested.x == x && ev->resize_requested.y == y
+           && ev->resize_requested.w == w && ev->resize_requested.h == h;
+}
+
+// The band as the video shows it: on, around x, y, w, h.
+static bool band_at(int x, int y, int w, int h)
+{
+    FbBandFrame b = fb_band_frame(&card);
+    return b.on && b.rect.left == x && b.rect.top == y && b.rect.right == x + w
+           && b.rect.bottom == y + h;
+}
+
+static bool band_off(void)
+{
+    return !fb_band_frame(&card).on;
+}
+
+// A left press on window 2's bottom-right corner (start_with_zones), with
+// motion events on, so any that leaks out shows. Nothing is sent; the band
+// shows around the window.
+static void press_corner(void)
+{
+    start_with_zones();
+    motion(2, true);
+    motion(0, true);
+    flush();
+    press_at(397, 298);
+    FcEvent ev[MAX_EVENTS];
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    CHECK(band_at(200, 150, 200, 150));
+}
+
+// The band follows the pointer; the window doesn't change and no mouse
+// event goes out; at the release, "resize requested" with the band, which
+// goes. Then the mouse is the host's again.
+static void test_resize_corner(void)
+{
+    press_corner();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(427, 318, 1 << INPUT_BUTTON_LEFT);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    CHECK(band_at(200, 150, 230, 170));
+    CHECK(window2_at(200, 150));
+    output_frame();
+    pointer_to(437, 328, 1 << INPUT_BUTTON_LEFT);
+    CHECK(events(ev, MAX_EVENTS) == 0 && band_at(200, 150, 240, 180));
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_resize(&ev[0], 2, 200, 150, 240, 180));
+    CHECK(band_off() && window2_at(200, 150));
+    pointer_to(300, 290, 0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_motion(&ev[0], 2, FC_PART_CLIENT, 97, 120));
+}
+
+// Each resize zone drags its edges: a zone over the whole frame, a press
+// on the left border, the pointer 10 right and 20 down.
+static void test_resize_edges(void)
+{
+    static const struct {
+        uint8_t action;
+        int x, y, w, h;
+    } cases[] = {
+        { FC_ZONE_RESIZE_TOP, 200, 170, 200, 130 },
+        { FC_ZONE_RESIZE_BOTTOM, 200, 150, 200, 170 },
+        { FC_ZONE_RESIZE_LEFT, 210, 150, 190, 150 },
+        { FC_ZONE_RESIZE_RIGHT, 200, 150, 210, 150 },
+        { FC_ZONE_RESIZE_TOP_LEFT, 210, 170, 190, 130 },
+        { FC_ZONE_RESIZE_TOP_RIGHT, 200, 170, 210, 130 },
+        { FC_ZONE_RESIZE_BOTTOM_LEFT, 210, 150, 190, 170 },
+        { FC_ZONE_RESIZE_BOTTOM_RIGHT, 200, 150, 210, 170 },
+    };
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const FcZone zone = { 0, 0, 0, 0, cases[i].action };
+        define_zones(0, &zone, 1);
+        press_at(201, 250);
+        pointer_to(211, 270, 1 << INPUT_BUTTON_LEFT);
+        buttons(0);
+        int n = events(ev, MAX_EVENTS);
+        CHECK(n == 1 && is_resize(&ev[0], 2, cases[i].x, cases[i].y, cases[i].w, cases[i].h));
+        CHECK(band_off());
+    }
+}
+
+// The band never gets smaller than the insets (20 + 3 high, 3 + 3 wide)
+// plus one client pixel; the edges not dragged stay.
+static void test_resize_minimum(void)
+{
+    press_corner();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(0, 0, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    CHECK(band_at(200, 150, 7, 24));
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_resize(&ev[0], 2, 200, 150, 7, 24));
+
+    const FcZone zone = { 0, 0, 0, 0, FC_ZONE_RESIZE_TOP_LEFT };
+    define_zones(0, &zone, 1);
+    press_at(201, 250);
+    pointer_to(639, 479, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_resize(&ev[0], 2, 393, 276, 7, 24));
+}
+
+// A release on the window's own rectangle sends nothing: a click on the
+// corner, or a drag that came back.
+static void test_resize_nowhere(void)
+{
+    press_corner();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(500, 400, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    CHECK(band_at(200, 150, 303, 252));
+    pointer_to(397, 298, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0 && band_off());
+}
+
+// Esc cancels: the band goes, no event (neither Esc's press nor its
+// release); the mouse stays quiet until the left release, which sends
+// nothing. Then Esc is an ordinary key again.
+static void test_resize_cancel(void)
+{
+    press_corner();
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(450, 350, 1 << INPUT_BUTTON_LEFT);
+    flush();
+    input_key(KEY_ESCAPE, true);
+    CHECK(events(ev, MAX_EVENTS) == 0 && band_off());
+    input_key(KEY_ESCAPE, false);
+    pointer_to(460, 360, 1 << INPUT_BUTTON_LEFT);
+    CHECK(events(ev, MAX_EVENTS) == 0 && band_off());
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0 && window2_at(200, 150));
+    input_key(KEY_ESCAPE, true);
+    input_key(KEY_ESCAPE, false);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_key(&ev[0], 2, KEY_ESCAPE, true) && is_key(&ev[1], 2, KEY_ESCAPE, false));
+}
+
+// The host moving the window during a resize: the dragged edges follow the
+// pointer from where they were, the others are the window's now. The host
+// destroying it ends the resize quietly (the band goes); then resizes work
+// again.
+static void test_resize_host_changes(void)
+{
+    press_corner();
+    FcEvent ev[MAX_EVENTS];
+    uint8_t b[16];
+    send(b, fc_configure_window(b, sizeof b, 2, 300, 200, 100, 100));
+    flush();
+    pointer_to(417, 318, 1 << INPUT_BUTTON_LEFT);   // right 400 + 20, bottom 300 + 20
+    flush();
+    CHECK(band_at(300, 200, 120, 120));
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_resize(&ev[0], 2, 300, 200, 120, 120));
+
+    press_at(397, 297);   // the corner of window 2 as it is now (300,200 100x100)
+    flush();
+    CHECK(band_at(300, 200, 100, 100));
+    destroy(2);
+    flush();
+    CHECK(band_off());
+    pointer_to(420, 320, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    press_at(297, 247);   // window 1's corner (100,100 200x150)
+    pointer_to(307, 257, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_resize(&ev[n - 1], 1, 100, 100, 210, 160));
+}
+
+// A mode switch in the middle of a resize ends it: the band goes and the
+// mouse is the host's in graphics mode at once.
+static void test_resize_mode_switch(void)
+{
+    press_corner();
+    uint8_t b[2];
+    send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    flush();
+    CHECK(band_off());
+    FcEvent ev[MAX_EVENTS];
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, false, 320, 240));
+}
+
+// The event's bytes (type 7), parsed by the client library.
+static void test_resize_parser(void)
+{
+    const uint8_t bytes[] = { 7, 0, 0x02, 0x00, 0xF6, 0xFF, 0x14, 0x00, 0x40, 0x01, 0xF0, 0x00 };
+    FcParser p;
+    fc_parser_init(&p);
+    FcEvent ev;
+    for (size_t i = 0; i + 1 < sizeof bytes; i++)
+        CHECK(!fc_parser_feed(&p, bytes[i], &ev));
+    CHECK(fc_parser_feed(&p, bytes[sizeof bytes - 1], &ev));
+    CHECK(is_resize(&ev, 2, -10, 20, 320, 240));
+}
+
 int main(void)
 {
     test_builder_and_parser();
@@ -1010,6 +1224,14 @@ int main(void)
     test_drag_edges_and_host();
     test_drag_mode_switch();
     test_drag_follows_the_beam();
+    test_resize_parser();
+    test_resize_corner();
+    test_resize_edges();
+    test_resize_minimum();
+    test_resize_nowhere();
+    test_resize_cancel();
+    test_resize_host_changes();
+    test_resize_mode_switch();
     fb_free(&card);
     return check_exit_code();
 }

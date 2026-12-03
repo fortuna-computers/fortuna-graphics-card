@@ -48,8 +48,9 @@ static const FcInsets FRAME = { .top = 18, .left = 3, .bottom = 3, .right = 3 };
 // The close box at the title bar's right (task 17.8): frame button 0 in
 // zone set 0, which new windows use. Its corners count from the right, so
 // it follows the window's width. The rest of the title bar is a move zone
-// (task 17.9): the close box comes first, so it wins.
-enum { CLOSE_W = 14, CLOSE_H = 13, CLOSE_RIGHT = 3, CLOSE_TOP = 3 };
+// (task 17.9): the close box comes first, so it wins. The bottom-right
+// corner, the right border and the bottom border resize (task 17.10).
+enum { CLOSE_W = 14, CLOSE_H = 13, CLOSE_RIGHT = 3, CLOSE_TOP = 3, CORNER = 10 };
 
 static void define_zones(Out *o)
 {
@@ -57,8 +58,11 @@ static void define_zones(Out *o)
         { -(CLOSE_RIGHT + CLOSE_W), CLOSE_TOP, -CLOSE_RIGHT, CLOSE_TOP + CLOSE_H,
           FC_ZONE_BUTTON(0) },
         { (int16_t)FRAME.left, 0, -(int16_t)FRAME.right, (int16_t)FRAME.top, FC_ZONE_MOVE },
+        { -CORNER, -CORNER, 0, 0, FC_ZONE_RESIZE_BOTTOM_RIGHT },
+        { -(int16_t)FRAME.right, 0, 0, 0, FC_ZONE_RESIZE_RIGHT },
+        { 0, -(int16_t)FRAME.bottom, 0, 0, FC_ZONE_RESIZE_BOTTOM },
     };
-    add(o, fc_define_zone_set(AT(o), 0, zones, 2));
+    add(o, fc_define_zone_set(AT(o), 0, zones, sizeof zones / sizeof zones[0]));
 }
 
 // Decorations in a window's frame (frame coordinates: the outer corner).

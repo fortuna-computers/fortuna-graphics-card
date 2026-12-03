@@ -23,7 +23,7 @@ uint8_t comm_local_event_byte(void);
 // and focuses it), and so reach the event stream.
 void comm_local_input(const InputEvent *ev);
 
-// Whether the card is dragging a window (a left press on a move zone, until
-// the release or Esc): the demo then leaves Esc to the card, which cancels
-// the drag with it.
+// Whether the card is dragging or resizing a window (a left press on a move
+// or resize zone, until the release or Esc): the demo then leaves Esc to
+// the card, which cancels the drag or resize with it.
 bool comm_local_dragging(void);

@@ -2,6 +2,7 @@
 
 #include "corner_dots.h"
 #include "box_overlay.h"
+#include "band.h"
 #include "fps.h"
 
 #include <string.h>
@@ -58,12 +59,14 @@ void fb_shown_to_rgb(const Framebuffer *fb, uint8_t *out, int channels)
 void fb_screen_to_rgb(const Framebuffer *fb, FbPointerFrame pointer, uint8_t *out, int channels)
 {
     const uint8_t *pixels = fb_shown(fb);
+    FbBandFrame band = fb_band_frame(fb);
     uint8_t row[FB_MAX_STRIDE];
     for (int y = 0; y < fb->height; y++) {
         const uint8_t *src = &pixels[y * fb->stride];
-        if (fb_pointer_on_row(pointer, y) || fb_fps_on_row(fb, y) || fb_corner_dots_on_row(fb, y)
+        if (fb_band_on_row(band, y) || fb_pointer_on_row(pointer, y) || fb_fps_on_row(fb, y) || fb_corner_dots_on_row(fb, y)
             || fb_box_on_row(fb, y)) {
             memcpy(row, src, (size_t)fb->stride);
+            fb_band_overlay_row(fb, band, y, row);
             fb_box_overlay_row(fb, y, row);
             fb_fps_overlay_row(fb, y, row);
             fb_pointer_overlay_row(fb, pointer, y, row);

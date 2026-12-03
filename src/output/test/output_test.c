@@ -9,6 +9,7 @@
 
 #include "output/aspect.h"
 
+#include "framebuffer/band.h"
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/box_overlay.h"
 #include "framebuffer/fps.h"
@@ -126,9 +127,11 @@ bool output_test_save_hex(const char *path)
     }
     const uint8_t *pixels = fb_shown(shown);
     FbPointerFrame pointer = fb_pointer_frame(shown);
+    FbBandFrame band = fb_band_frame(shown);
     uint8_t row[FB_MAX_STRIDE];
     for (int y = 0; y < shown->height; y++) {
         memcpy(row, &pixels[y * shown->stride], (size_t)shown->stride);
+        fb_band_overlay_row(shown, band, y, row);
         fb_box_overlay_row(shown, y, row);
         fb_fps_overlay_row(shown, y, row);
         fb_pointer_overlay_row(shown, pointer, y, row);

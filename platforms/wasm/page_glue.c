@@ -171,6 +171,12 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
                ev->window, c->x, c->y, c->w, c->h);
         break;
     }
+    case FC_EV_RESIZE_REQUESTED: {
+        const FcResizeRequested *r = &ev->resize_requested;
+        append(out, max, len, "resize requested for window %u: %d,%d %ux%u\n", ev->window, r->x,
+               r->y, r->w, r->h);
+        break;
+    }
     case FC_EV_FRAME_BUTTON:
         append(out, max, len, "frame button %u %s in window %u", ev->frame_button.button,
                !ev->pressed ? (ev->frame_button.inside ? "released inside" : "released outside")

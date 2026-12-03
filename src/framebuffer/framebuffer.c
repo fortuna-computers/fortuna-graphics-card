@@ -1,5 +1,7 @@
 #include "framebuffer.h"
 
+#include "band.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +38,7 @@ static void reset(Framebuffer *fb)
     fb->resolution = FB_RES_CUSTOM;
     atomic_store(&fb->swap_pending, false);
     fb_clip_none(fb);
+    fb_band_hide(fb);
     // pixels_drawn survives a mode switch: the visual emulator subtracts
     // readings taken before and after a command.
 }

@@ -1,9 +1,11 @@
 // Framebuffer tasks 6.1 (inline pixel access, hline) and 6.2 (clipping with
-// signed 16-bit coordinates); fb_copy_rects (task 17.6).
+// signed 16-bit coordinates); fb_copy_rects (task 17.6); the rubber band
+// (task 17.10).
 #include "check.h"
 #include "reference.h"
 #include "row_text.h"
 
+#include "framebuffer/band.h"
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/framebuffer.h"
 #include "framebuffer/palette.h"
@@ -326,6 +328,82 @@ static void test_copy_rects(void)
     fb_free(&fb);
 }
 
+// Rows with the rubber band drawn on, as the outputs do it.
+static void with_band(const Framebuffer *fb, Framebuffer *screen)
+{
+    CHECK(fb_init(screen, fb->width, fb->height));
+    FbBandFrame band = fb_band_frame(fb);
+    for (int y = 0; y < fb->height; y++) {
+        uint8_t *row = &screen->pixels[y * screen->stride];
+        memcpy(row, &fb->pixels[y * fb->stride], (size_t)fb->stride);
+        fb_band_overlay_row(fb, band, y, row);
+    }
+}
+
+// Shows the band at rect on fb and checks the screen's rows against want.
+static void check_band(Framebuffer *fb, FbRect rect, const char *const *want)
+{
+    Framebuffer screen = {};
+    fb_band_show(fb, rect);
+    with_band(fb, &screen);
+    for (int y = 0; y < fb->height; y++)
+        CHECK_ROW(&screen, y, want[y]);
+    fb_free(&screen);
+}
+
+// The band inverts the outline's pixels (c becomes 15 - c), 1 pixel wide,
+// never touching the framebuffer; edges off the screen aren't drawn; a
+// hidden band draws nothing; freeing or switching the mode hides it.
+static void test_band(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 9, 7));
+    for (int y = 0; y < 7; y++)
+        for (int x = 0; x < 9; x++)
+            fb_set_pixel(&fb, (int16_t)x, (int16_t)y, (uint8_t)(x + y));
+    uint8_t before[5 * 7];
+    memcpy(before, fb.pixels, sizeof before);
+    CHECK(!fb_band_frame(&fb).on);
+
+    // Odd left, even right: the span's ends are nibbles.
+    check_band(&fb, (FbRect){ 1, 1, 8, 5 },
+               (const char *const[]){ "012345678", "1dcba9879", "2c456786a", "3b567895b",
+                                      "4a987654c", "56789abcd", "6789abcde" });
+    FbBandFrame b = fb_band_frame(&fb);
+    CHECK(b.on && b.rect.left == 1 && b.rect.top == 1 && b.rect.right == 8 && b.rect.bottom == 5);
+    // Even left, odd right; the top row is the screen's.
+    check_band(&fb, (FbRect){ 2, 0, 5, 2 },
+               (const char *const[]){ "01dcb5678", "12cba6789", "23456789a", "3456789ab",
+                                      "456789abc", "56789abcd", "6789abcde" });
+    // Only the bottom edge is on the screen.
+    check_band(&fb, (FbRect){ -2, -1, 20, 3 },
+               (const char *const[]){ "012345678", "123456789", "dcba98765", "3456789ab",
+                                      "456789abc", "56789abcd", "6789abcde" });
+    // One pixel wide: the column once.
+    check_band(&fb, (FbRect){ 3, 0, 4, 3 },
+               (const char *const[]){ "012c45678", "123b56789", "234a6789a", "3456789ab",
+                                      "456789abc", "56789abcd", "6789abcde" });
+    CHECK(memcmp(fb.pixels, before, sizeof before) == 0);   // never touched
+
+    fb_band_hide(&fb);
+    check_band(&fb, (FbRect){}, (const char *const[]){ "012345678", "123456789", "23456789a",
+                                                      "3456789ab", "456789abc", "56789abcd",
+                                                      "6789abcde" });
+    fb_band_hide(&fb);
+    CHECK(!fb_band_frame(&fb).on);
+
+    // The screen conversion (emulator windows, test capture) draws it too.
+    fb_band_show(&fb, (FbRect){ 0, 0, 2, 2 });
+    uint8_t rgb[9 * 7 * 3], plain[9 * 7 * 3];
+    fb_screen_to_rgb(&fb, fb_pointer_frame(&fb), rgb, 3);
+    fb_to_rgb(&fb, plain, 3);
+    CHECK(memcmp(&rgb[9 * 3], &plain[9 * 3], sizeof rgb - 9 * 3) != 0);   // row 1 inverted
+    CHECK(memcmp(&rgb[3 * 9 * 3], &plain[3 * 9 * 3], sizeof rgb - 3 * 9 * 3) == 0);
+
+    fb_free(&fb);
+    CHECK(!fb_band_frame(&fb).on);
+}
+
 int main(void)
 {
     test_copy_rects();
@@ -342,5 +420,6 @@ int main(void)
     test_corner_dots();
     test_edge_frame();
     test_clip();
+    test_band();
     return check_exit_code();
 }

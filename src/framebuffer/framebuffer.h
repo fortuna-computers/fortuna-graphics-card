@@ -82,6 +82,16 @@ typedef struct {
     uint16_t *row_start;     // offset of each row in data
 } FbBox;
 
+// Rubber band (band.h): a rectangle's outline the output draws inverted.
+// Core 0 writes it, the output reads it once per frame; seq (odd while
+// written) keeps the four edges together.
+typedef struct {
+    atomic_uint seq;
+    atomic_uint top_left;       // left in the high 16 bits, top in the low
+    atomic_uint bottom_right;   // exclusive right and bottom, likewise
+    atomic_bool on;
+} FbBand;
+
 // A rectangle with exclusive right and bottom edges.
 typedef struct {
     int16_t left, top, right, bottom;
@@ -111,6 +121,7 @@ typedef struct Framebuffer {
     FbFps fps;            // kept by fb_init / fb_set_mode
     atomic_bool edge_frame;   // corner_dots.h; kept by fb_init / fb_set_mode
     FbBox box;                // box_overlay.h; kept by fb_init / fb_set_mode
+    FbBand band;              // band.h; hidden by fb_init / fb_set_mode
     FbClip clip;              // reset by fb_init / fb_set_mode
 #if FORTUNA_WORK_COUNTERS
     // Pixels written so far; the visual emulator turns it into the time the

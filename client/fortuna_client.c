@@ -13,6 +13,7 @@ enum {
     MOUSE_MOTION_SIZE = 14,
     EXPOSE_SIZE = 14,
     CONFIGURED_SIZE = 12,
+    RESIZE_REQUESTED_SIZE = 12,
     FRAME_BUTTON_SIZE = 6,
     FOCUS_CHANGED_SIZE = 6,
 };
@@ -434,6 +435,7 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_ECHO: return ECHO_SIZE;
     case FC_EV_EXPOSE: return EXPOSE_SIZE;
     case FC_EV_CONFIGURED: return CONFIGURED_SIZE;
+    case FC_EV_RESIZE_REQUESTED: return RESIZE_REQUESTED_SIZE;
     case FC_EV_FRAME_BUTTON: return FRAME_BUTTON_SIZE;
     case FC_EV_FOCUS_CHANGED: return FOCUS_CHANGED_SIZE;
     default:         return 0;
@@ -516,6 +518,15 @@ static void decode(const uint8_t *e, FcEvent *out)
     case FC_EV_CONFIGURED:
         out->window = get_u16(&e[2]);
         out->configured = (FcConfigured){
+            .x = (int16_t)get_u16(&e[4]),
+            .y = (int16_t)get_u16(&e[6]),
+            .w = get_u16(&e[8]),
+            .h = get_u16(&e[10]),
+        };
+        break;
+    case FC_EV_RESIZE_REQUESTED:
+        out->window = get_u16(&e[2]);
+        out->resize_requested = (FcResizeRequested){
             .x = (int16_t)get_u16(&e[4]),
             .y = (int16_t)get_u16(&e[6]),
             .w = get_u16(&e[8]),

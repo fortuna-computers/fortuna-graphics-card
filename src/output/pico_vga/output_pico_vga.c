@@ -41,6 +41,7 @@
 #include "output/aspect.h"
 #include "ddc.h"
 
+#include "framebuffer/band.h"
 #include "framebuffer/corner_dots.h"
 #include "framebuffer/box_overlay.h"
 #include "framebuffer/fps.h"
@@ -102,6 +103,7 @@ static bool flip_at_vsync;              // the frame being sent comes from the o
 static volatile uint32_t vsyncs;        // bumped as vertical blanking starts
 static volatile bool out_of_step;       // the line count no longer matches the screen
 static FbPointerFrame frame_pointer;    // the pointer as the frame being sent shows it
+static FbBandFrame frame_band;          // the rubber band likewise
 static uint32_t line_buffers[2][FB_MAX_STRIDE / 4];   // rows with the pointer drawn on
 static int line_buffer;                 // the one prepared last
 
@@ -115,13 +117,13 @@ static OutputAspect aspect_wanted;
 
 static bool in_vblank(void);
 
-// The row for a screen line, or a copy of it with the box overlay, the FPS overlay, the pointer and the corner dots drawn on (about
+// The row for a screen line, or a copy of it with the rubber band, the box overlay, the FPS overlay, the pointer and the corner dots drawn on (about
 // 2 us of work in the interrupt). Rows are 160 to 424 bytes, multiples of 4, from a calloc'd buffer, so they copy as whole words.
 static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int line)
 {
     int row = fb->height == SCREEN_LINES ? line : line / 2;
     const uint8_t *src = pixels + (size_t)row * (size_t)fb->stride;
-    if (!fb_pointer_on_row(frame_pointer, row) && !fb_fps_on_row(fb, row) && !fb_corner_dots_on_row(fb, row)
+    if (!fb_band_on_row(frame_band, row) && !fb_pointer_on_row(frame_pointer, row) && !fb_fps_on_row(fb, row) && !fb_corner_dots_on_row(fb, row)
         && !fb_box_on_row(fb, row))
         return src;
     line_buffer ^= 1;
@@ -129,6 +131,7 @@ static const void *__not_in_flash_func(line_address)(const uint8_t *pixels, int 
     const uint32_t *src32 = (const uint32_t *)src;
     for (int i = fb->stride / 4 - 1; i >= 0; i--)
         dst[i] = src32[i];
+    fb_band_overlay_row(fb, frame_band, row, (uint8_t *)dst);
     fb_box_overlay_row(fb, row, (uint8_t *)dst);
     fb_fps_overlay_row(fb, row, (uint8_t *)dst);
     fb_pointer_overlay_row(fb, frame_pointer, row, (uint8_t *)dst);
@@ -165,6 +168,7 @@ static void __not_in_flash_func(dma_handler)(void)
         // `pixels` is the shown buffer anyway.
         frame_pixels = flip_at_vsync ? fb->pixels : fb_shown(fb);
         frame_pointer = fb_pointer_frame(fb);
+        frame_band = fb_band_frame(fb);
     }
     next_line_address = line_address(frame_pixels, next_line);
     if (current_line == 0)

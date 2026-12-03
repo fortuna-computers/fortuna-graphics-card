@@ -11,6 +11,7 @@
 #include "demo/demo.h"
 #include "demo/pages.h"
 #include "fortuna_client.h"
+#include "framebuffer/band.h"
 #include "gui/windows.h"
 #include "input/input.h"
 #include "input/input_core.h"
@@ -540,6 +541,57 @@ static void test_gui_drag(void)
     CHECK(on_menu());
 }
 
+// The newest window's rectangle is x, y, w, h.
+static bool newest_at(int x, int y, int w, int h)
+{
+    uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
+    int n = gui_window_ids(ids, FORTUNA_GUI_MAX_WINDOWS);
+    GuiRect r;
+    return n > 1 && gui_window_rect(ids[n - 1], &r) && r.x == x && r.y == y && r.w == w
+           && r.h == h;
+}
+
+// Task 17.10: the borders and corners are resize zones. While the pointer
+// drags one the card shows a rubber band and the window stays; at the
+// release the WM configures it to the band, no smaller than 120x60 (the
+// edge not dragged stays). Esc cancels and stays on the page.
+static void test_gui_resize(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    key(KEY_N);
+    CHECK(newest_at(24, 24, 260, 160));
+    mouse_to(283, 183, 0);   // the bottom-right corner
+    mouse_to(283, 183, 1);
+    mouse_to(333, 213, 1);
+    FbBandFrame b = fb_band_frame(&fb);
+    CHECK(b.on && b.rect.left == 24 && b.rect.top == 24 && b.rect.right == 334
+          && b.rect.bottom == 214);
+    CHECK(newest_at(24, 24, 260, 160));
+    mouse_to(333, 213, 0);
+    CHECK(!fb_band_frame(&fb).on && newest_at(24, 24, 310, 190));
+    CHECK(fb_get_pixel(&fb, 280, 30) == 1);   // navy title bar, left of the buttons
+
+    mouse_to(24, 100, 1);    // the left border, to 110 wide: the WM makes it 120
+    mouse_to(224, 100, 1);
+    mouse_to(224, 100, 0);
+    CHECK(newest_at(214, 24, 120, 190));
+
+    mouse_to(333, 213, 1);   // the corner again, then Esc
+    mouse_to(400, 300, 1);
+    CHECK(fb_band_frame(&fb).on);
+    key(KEY_ESCAPE);
+    CHECK(!on_menu() && !fb_band_frame(&fb).on);
+    mouse_to(400, 300, 0);
+    CHECK(newest_at(214, 24, 120, 190));
+    key(KEY_ESCAPE);
+    CHECK(on_menu());
+}
+
 // Pixels on the bare desktop (no window, not the panel or its shadow, not
 // the menu bar or the footer) that aren't the desktop's: dark green with a
 // green dot every 8 px from (4, 24). The card fills what windows uncover
@@ -683,6 +735,7 @@ int main(void)
     test_gui_drag();
     test_gui_drag_fast();
     test_gui_drag_beam();
+    test_gui_resize();
     test_gui_wide();
     demo_stop();
     return check_exit_code();

@@ -78,6 +78,11 @@ static void print_input_event(const FcEvent *ev)
         printf("  configured window %u: %d,%d %ux%u (chosen by the card)\n", ev->window, c->x,
                c->y, c->w, c->h);
         return;
+    } else if (ev->type == FC_EV_RESIZE_REQUESTED) {
+        const FcResizeRequested *r = &ev->resize_requested;
+        printf("  resize requested for window %u: %d,%d %ux%u\n", ev->window, r->x, r->y, r->w,
+               r->h);
+        return;
     } else if (ev->type == FC_EV_FRAME_BUTTON) {
         printf("  frame button %u %s in window %u", ev->frame_button.button,
                !ev->pressed                 ? (ev->frame_button.inside ? "released inside"
@@ -790,14 +795,19 @@ static bool step_buffered_animation(const Link *link, int seconds)
 // button 0, task 17.8) released inside it closes that window, as a window
 // manager would. Dragging a title bar moves the window (the card does it,
 // task 17.9): "configured" at the release, Esc during the drag puts it
-// back. This step doesn't repaint: what a drag uncovers shows the windows'
+// back. Dragging the bottom-right corner or the right or bottom border
+// shows the card's rubber band (task 17.10); at the release the card
+// sends "resize requested" and this step answers with configure, as a
+// window manager would; Esc during the drag cancels. This step doesn't
+// repaint: what a drag or a resize uncovers or exposes shows the windows'
 // backgrounds (their Exposes are printed). Ends on Esc or after `seconds`.
 static bool step_gui_input(const Link *link, int seconds)
 {
     printf("\n== GUI input: for %d s or until Esc; click the windows (raised and focused), "
            "type, hold a button and drag out of a window (the grab), click a close box "
            "(press, slide off and release to cancel), drag a title bar (Esc during the drag "
-           "puts it back; uncovered areas aren't repainted)\n", seconds);
+           "puts it back), drag the bottom-right corner or the right or bottom border to "
+           "resize (Esc cancels); exposed areas aren't repainted\n", seconds);
     uint8_t cmd[8];
     int len = fc_motion_events(cmd, sizeof cmd, 2, true);
     print_bytes("send:", cmd, (size_t)len);
@@ -810,23 +820,31 @@ static bool step_gui_input(const Link *link, int seconds)
     while (now_seconds() < end && !quit) {
         if (!link->transfer(idle, rx, sizeof idle))
             return false;
-        // Closes are sent after the chunk is parsed: the bytes received
-        // with them come after these.
-        uint8_t close[sizeof rx];
-        size_t closes = 0;
+        // Answers (close, configure) are sent after the chunk is parsed:
+        // the bytes received with them come after these.
+        uint8_t answer[sizeof rx];
+        size_t answered = 0;
         FcEvent ev;
-        for (size_t i = 0; i < sizeof rx; i++)
-            if (fc_parser_feed(&stream, rx[i], &ev)) {
-                print_input_event(&ev);
-                quit |= ev.type == FC_EV_KEYBOARD && ev.pressed && ev.key.hid == 0x29;   // Esc
-                if (ev.type == FC_EV_FRAME_BUTTON && !ev.pressed && ev.frame_button.inside
-                    && ev.frame_button.button == 0)
-                    closes += (size_t)fc_destroy_window(close + closes, sizeof close - closes,
-                                                        ev.window);
+        for (size_t i = 0; i < sizeof rx; i++) {
+            if (!fc_parser_feed(&stream, rx[i], &ev))
+                continue;
+            print_input_event(&ev);
+            quit |= ev.type == FC_EV_KEYBOARD && ev.pressed && ev.key.hid == 0x29;   // Esc
+            int n = 0;
+            if (ev.type == FC_EV_FRAME_BUTTON && !ev.pressed && ev.frame_button.inside
+                && ev.frame_button.button == 0)
+                n = fc_destroy_window(answer + answered, sizeof answer - answered, ev.window);
+            if (ev.type == FC_EV_RESIZE_REQUESTED) {
+                const FcResizeRequested *r = &ev.resize_requested;
+                n = fc_configure_window(answer + answered, sizeof answer - answered, ev.window,
+                                        r->x, r->y, r->w, r->h);
             }
-        if (closes > 0) {
-            print_bytes("send:", close, closes);
-            if (!send_commands(link, close, closes))
+            if (n > 0)
+                answered += (size_t)n;
+        }
+        if (answered > 0) {
+            print_bytes("send:", answer, answered);
+            if (!send_commands(link, answer, answered))
                 return false;
         }
         pause_seconds(0.01);
