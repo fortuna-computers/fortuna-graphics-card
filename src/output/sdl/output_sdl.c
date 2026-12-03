@@ -416,14 +416,18 @@ bool output_frame(void)
             save_screenshot();
     }
 
-    // VSync: a requested swap or mode switch takes effect before the frame
-    // is shown.
-    SDL_AddAtomicInt(&vsyncs, 1);
+    // A requested swap or mode switch takes effect before the frame is
+    // shown (they were asked for during the last blanking or before).
     switch_mode_if_asked();
     fb_vsync(shown);
     fb_fps_vsync(shown);
 
+    // Reading the framebuffer out is the VGA's active frame; the VSync
+    // count goes up after it, at the start of blanking, as on the Pico. So
+    // Core 0, which draws as soon as it sees a VSync (a window dragged by
+    // the card), draws while nothing is read out, instead of racing it.
     upload_framebuffer();
+    SDL_AddAtomicInt(&vsyncs, 1);
     SDL_RenderClear(renderer);
     SDL_FRect picture;
     output_sdl_picture(&picture);

@@ -539,6 +539,78 @@ static void test_gui_drag(void)
     CHECK(on_menu());
 }
 
+// Pixels on the bare desktop (no window, not the panel or its shadow, not
+// the menu bar or the footer) that are black: the root's background, filled
+// by the card, that the WM didn't repaint.
+static int black_on_desk(void)
+{
+    enum { PANEL_X = 120, PANEL_Y = 232, PANEL_RIGHT = 524, PANEL_BOTTOM = 444 };
+    uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
+    int n = gui_window_ids(ids, FORTUNA_GUI_MAX_WINDOWS);
+    int black = 0;
+    for (int y = 20; y < 480 - DEMO_FOOTER_HEIGHT; y++)
+        for (int x = 0; x < 640; x++) {
+            if (x >= PANEL_X && x < PANEL_RIGHT && y >= PANEL_Y && y < PANEL_BOTTOM)
+                continue;
+            bool covered = false;
+            for (int i = 1; i < n && !covered; i++) {
+                GuiRect r;
+                covered = gui_window_rect(ids[i], &r) && x >= r.x && x < r.x + r.w
+                          && y >= r.y && y < r.y + r.h;
+            }
+            black += !covered && fb_get_pixel(&fb, (int16_t)x, (int16_t)y) == 0;
+        }
+    return black;
+}
+
+// Fast, wide drags of the app windows, several moves per frame, partly off
+// the screen: the desktop is always repainted. Windows above the top edge
+// have negative coordinates, whose bytes hold 0xFF; the WM once took that
+// for "no more events" and lost the Exposes that followed (a black shadow).
+static void test_gui_drag_fast(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    key(KEY_N);
+    key(KEY_N);
+    key(KEY_P);
+    CHECK(black_on_desk() == 0);
+    uint32_t seed = 12345;
+    for (int round = 0; round < 40; round++) {
+        uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
+        // Root, the two app windows, the popup (unless a press landed on it,
+        // which closes it).
+        int n = gui_window_ids(ids, FORTUNA_GUI_MAX_WINDOWS);
+        GuiRect r;
+        CHECK(n >= 3 && gui_window_rect(ids[1 + round % 2], &r));
+        int x = r.x + 40, y = r.y + 10;   // on its title bar, left of the buttons
+        if (x < 0 || x >= 640 || y < 0 || y >= 480)
+            continue;
+        mouse_to(x, y, 0);
+        input_mouse_report(0, 0, 0, 1);
+        for (int k = 0; k < 10; k++) {
+            seed = seed * 1103515245 + 12345;
+            int dx = (int)(seed >> 16) % 161 - 80;
+            seed = seed * 1103515245 + 12345;
+            int dy = (int)(seed >> 16) % 121 - 60;
+            input_mouse_report((int16_t)dx, (int16_t)dy, 0, 1);
+            if (k % 3 == 0)
+                run_frames(1);
+        }
+        input_mouse_report(0, 0, 0, 0);
+        run_frames(3);
+        if (black_on_desk() > 0) {
+            CHECK(!"black left on the desktop");
+            printf("  after round %d\n", round);
+            break;
+        }
+    }
+}
+
 // On a 16:9 monitor the GUI page's WM asks the card (info query) and runs
 // GUI mode at 848x480, without pillar bars; the desktop spans the width.
 static void test_gui_wide(void)
@@ -575,6 +647,7 @@ int main(void)
     test_gui();
     test_gui_buttons();
     test_gui_drag();
+    test_gui_drag_fast();
     test_gui_wide();
     demo_stop();
     return check_exit_code();

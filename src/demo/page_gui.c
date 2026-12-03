@@ -773,13 +773,19 @@ static void handle(const FcEvent *ev)
     w->parts = 0;
 }
 
+// 0xFF means "no event" only where an event would start: inside one it is
+// an ordinary byte (a negative coordinate, -1 = FF FF), so every byte goes
+// to the parser, and reading stops at a 0xFF with no event under way.
 static void read_events(void)
 {
-    uint8_t byte;
-    FcEvent ev;
-    while ((byte = comm_local_event_byte()) != 0xFF)
+    for (;;) {
+        uint8_t byte = comm_local_event_byte();
+        if (byte == 0xFF && host.parser.len == 0)
+            return;
+        FcEvent ev;
         if (fc_parser_feed(&host.parser, byte, &ev))
             handle(&ev);
+    }
 }
 
 static void draw_page(Framebuffer *fb, uint32_t frame, bool full)
