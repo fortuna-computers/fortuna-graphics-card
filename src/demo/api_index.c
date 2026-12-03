@@ -190,7 +190,8 @@ void api_page_footer(int page, char *keys, size_t keys_size, char *where, size_t
 static struct {
     bool in_section;   // false: the main page
     int section;       // the selected tile, or the section shown
-    int entry;         // the selected entry on the section's page
+    int entry;         // the selected entry on entry_section's page
+    int entry_section; // the main page moves `section` on its own
 } at;
 
 void api_index_reset(void)
@@ -198,6 +199,7 @@ void api_index_reset(void)
     at.in_section = false;
     at.section = 0;
     at.entry = 0;
+    at.entry_section = 0;
 }
 
 void api_index_show_main(void)
@@ -213,12 +215,16 @@ void api_index_show_page(int page)
     at.in_section = true;
     at.section = s;
     at.entry = e;
+    at.entry_section = s;
 }
 
+// Opening a section other than the one the selection is in starts at its
+// first entry.
 static void open_section(int s)
 {
-    if (s != at.section)
+    if (s != at.entry_section)
         at.entry = 0;
+    at.entry_section = s;
     at.section = s;
     at.in_section = true;
 }

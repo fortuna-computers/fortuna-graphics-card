@@ -224,6 +224,34 @@ static void test_keyboard_navigation(void)
     CHECK(shown_matches("demo_api_index_guides"));
 }
 
+// A selection deep in one section must not carry over to another chosen on
+// the main page (it crashed the Pico: an entry past the section's end).
+static void test_selection_stays_with_its_section(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    key(KEY_ENTER);       // the API reference (the menu starts on it)
+    key(KEY_RIGHT);       // the Drawing tile
+    key(KEY_ENTER);
+    for (int i = 0; i < 7; i++)   // its last entry, fc_rect
+        key(KEY_DOWN);
+    key(KEY_ESCAPE);      // the main page, on Drawing
+    key(KEY_DOWN);
+    key(KEY_DOWN);
+    key(KEY_DOWN);        // the Hardware tile: one entry
+    key(KEY_ENTER);
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_10"));
+    key(KEY_ESCAPE);      // back to Drawing by the arrows: from its first entry
+    key(KEY_UP);
+    key(KEY_UP);
+    key(KEY_UP);
+    key(KEY_ENTER);
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_01"));
+}
+
 static void test_mouse_navigation(void)
 {
     start_card();
@@ -758,6 +786,7 @@ int main(void)
     test_host_locked_out();
     test_menu_picture();
     test_keyboard_navigation();
+    test_selection_stays_with_its_section();
     test_mouse_navigation();
     test_every_page();
     test_edid_no_answer();
