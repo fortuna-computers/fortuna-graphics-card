@@ -21,6 +21,15 @@ extern const ApiFunc api_fc_motion_events, api_fc_pointer, api_fc_defragment, ap
 // Events (api_events.c)
 extern const ApiFunc api_fc_parser_feed, api_ev_keyboard, api_ev_mouse_button,
     api_ev_mouse_motion, api_ev_info, api_ev_echo;
+// Windows (api_windows.c)
+extern const ApiFunc api_fc_create_window, api_fc_destroy_window, api_fc_configure_window,
+    api_fc_set_focus, api_fc_set_target, api_fc_set_insets, api_fc_define_zone_set,
+    api_fc_window_zone_set, api_fc_set_background;
+// Window events (api_window_events.c)
+extern const ApiFunc api_ev_expose, api_ev_configured, api_ev_resize_requested,
+    api_ev_frame_button, api_ev_focus_changed;
+// Guides (api_guides.c): pages of their own (draw_page).
+extern const ApiFunc api_guide_first_window, api_guide_window_manager;
 // Hardware (api_connector.c): not a function, so only name, command and
 // explain are set (for the index); its page is drawn by api_connector_draw.
 extern const ApiFunc api_hw_connector;

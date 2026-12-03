@@ -5,6 +5,7 @@
 #include "framebuffer/framebuffer.h"
 #include "input/input_core.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Height of the navigation bar demo.c draws at the bottom of every section
@@ -29,8 +30,11 @@ typedef struct {
     const char *name;     // menu item
     const char *blurb;    // one line under it
     const DemoPage *const *pages;
-    int page_count;       // 0 = not there yet: shown, but can't be opened
-    bool has_index;       // opens on the API index, Esc on a page goes back to it
+    int page_count;       // 0 = not there yet (unless has_index): shown, but can't be opened
+    // The API reference: opens on its index, Esc on a page goes back to it;
+    // its pages (no `pages`, `page_count` from api_page_count) are drawn by
+    // api_page_draw.
+    bool has_index;
 } DemoSection;
 
 // ---- Menu (page_menu.c): the landing page --------------------------------
@@ -68,24 +72,37 @@ extern const DemoPage page_edid;
 
 // ---- API reference (api_index.c) ---------------------------------------------
 
-// One page per function (two short ones share one), in index order, and
-// the connector's pinout last.
-enum { API_PAGES = 30 };
-extern const DemoPage *const api_pages[API_PAGES];
+// Three levels: the index's main page (a tile per section), a section's
+// page (its functions), and a page per function, numbered across the
+// sections in order, so turning pages runs through them all.
+int api_page_count(void);
 
-// The index: 640x480, double buffer, the whole page every frame.
-void api_index_draw(Framebuffer *fb, uint32_t frame);
+// A function's page: 640x480, single buffer, drawn once.
+void api_page_draw(Framebuffer *fb, int page);
 
-// Moves the selection (arrows); Enter or Space returns the page of the
-// selected function, other keys -1.
+// The footer's texts for a function's page: the keys, and where it is
+// ("API > Drawing > fc_line 5/8").
+void api_page_footer(int page, char *keys, size_t keys_size, char *where, size_t where_size);
+
+// The index (main page or a section's page): 640x480, double buffer, the
+// whole page every frame, its own footer included.
+void api_index_draw(Framebuffer *fb);
+
+// What a key or a click on the index asks for: a function's page (>= 0),
+// nothing more (it moved or changed pages inside the index), or leaving the
+// reference (Esc on the main page).
+enum { API_INDEX_NONE = -1, API_INDEX_LEAVE = -2 };
 int api_index_key(uint8_t hid);
+int api_index_click(int x, int y, int width, int height);
 
-// Selects the function under the mouse, if any.
+// Selects the tile or function under the mouse, if any.
 void api_index_hover(int x, int y);
 
-// The page of the function at (x, y) (and selects it), or -1.
-int api_index_page_at(int x, int y);
-
-// Selects the (first) function of a page: back from it, the index shows
-// where you were.
+// Back from a function's page: its section's page, the function selected.
 void api_index_show_page(int page);
+
+// The main page, its selected tile kept (entering from the menu).
+void api_index_show_main(void);
+
+// The main page, the first tile selected (the demo starting over).
+void api_index_reset(void);

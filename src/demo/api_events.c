@@ -10,47 +10,6 @@
 
 #include <stdio.h>
 
-static void put8(ApiExample *ex, uint8_t v)
-{
-    ex->bytes[ex->len++] = v;
-}
-
-static void put16(ApiExample *ex, uint16_t v)
-{
-    put8(ex, (uint8_t)v);
-    put8(ex, (uint8_t)(v >> 8));
-}
-
-static void put32(ApiExample *ex, uint32_t v)
-{
-    put16(ex, (uint16_t)v);
-    put16(ex, (uint16_t)(v >> 16));
-}
-
-// The two bytes every event starts with.
-static void put_start(ApiExample *ex, uint8_t type, bool pressed, uint8_t modifiers)
-{
-    put8(ex, type);
-    put8(ex, event_flags(pressed, modifiers));
-}
-
-// Feeds the example's bytes to the parser; false if no event came out.
-static bool parse(const ApiExample *ex, FcEvent *out)
-{
-    FcParser p;
-    fc_parser_init(&p);
-    bool done = false;
-    for (int i = 0; i < ex->len; i++)
-        done = fc_parser_feed(&p, ex->bytes[i], out) || done;
-    return done;
-}
-
-static void show_lines(Framebuffer *fb, int ox, int oy, const char *const *lines, int n)
-{
-    for (int i = 0; i < n; i++)
-        api_label(fb, ox, oy, 6, 4 + i * 17, lines[i]);
-}
-
 static const char *bool_text(bool b)
 {
     return b ? "true" : "false";
@@ -61,15 +20,15 @@ static const char *bool_text(bool b)
 static void parser_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     ex->len = 0;
-    put8(ex, EVENT_IDLE);
-    put8(ex, EVENT_IDLE);
-    put_start(ex, EVENT_MOUSE_BUTTON, true, 0);
-    put16(ex, 0);
-    put8(ex, FC_PART_CLIENT);
-    put8(ex, FC_BUTTON_LEFT);
-    put16(ex, 100);
-    put16(ex, 50);
-    put8(ex, EVENT_IDLE);
+    api_put8(ex, EVENT_IDLE);
+    api_put8(ex, EVENT_IDLE);
+    api_put_event_start(ex, EVENT_MOUSE_BUTTON, true, 0);
+    api_put16(ex, 0);
+    api_put8(ex, FC_PART_CLIENT);
+    api_put8(ex, FC_BUTTON_LEFT);
+    api_put16(ex, 100);
+    api_put16(ex, 50);
+    api_put8(ex, EVENT_IDLE);
     snprintf(ex->call, sizeof ex->call,
              "while (receiving) if (fc_parser_feed(&p, byte, &ev)) handle(&ev);");
     api_field(ex, "idle", 1);
@@ -107,7 +66,7 @@ const ApiFunc api_fc_parser_feed = {
       "read). Feed every byte; true when an event is complete." },
     { { "p", "set up once with fc_parser_init(&p)" }, { "byte", "one byte from the card" },
       { "out", "the event: type, pressed, modifiers, window, part, its fields" } },
-    parser_example, true, true,
+    parser_example, true, true, nullptr,
 };
 
 // ---- Keyboard ------------------------------------------------------------------
@@ -115,10 +74,10 @@ const ApiFunc api_fc_parser_feed = {
 static void keyboard_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     ex->len = 0;
-    put_start(ex, EVENT_KEYBOARD, true, 0x01);   // Shift
-    put16(ex, 0);                                // window 0: the screen
-    put8(ex, 0x04);                              // HID: A
-    put8(ex, 'A');
+    api_put_event_start(ex, EVENT_KEYBOARD, true, 0x01);   // Shift
+    api_put16(ex, 0);                                // window 0: the screen
+    api_put8(ex, 0x04);                              // HID: A
+    api_put8(ex, 'A');
     snprintf(ex->call, sizeof ex->call, "Shift+A pressed");
     api_field(ex, "keyboard", 1);
     api_field(ex, "pressed, Shift", 1);
@@ -126,7 +85,7 @@ static void keyboard_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "HID key", 1);
     api_field(ex, "char, UTF-8", 1);
     FcEvent ev;
-    if (!parse(ex, &ev))
+    if (!api_parse_event(ex, &ev))
         return;
     char l[4][48];
     snprintf(l[0], sizeof l[0], "type = FC_EV_KEYBOARD (%d)", ev.type);
@@ -135,7 +94,7 @@ static void keyboard_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(l[2], sizeof l[2], "window = %d, key.hid = 0x%02X", ev.window, ev.key.hid);
     snprintf(l[3], sizeof l[3], "key.ch = '%c' (U+%04X)", (char)ev.key.ch, (unsigned)ev.key.ch);
     const char *lines[] = { "fc_parser_feed gives:", l[0], l[1], l[2], l[3] };
-    show_lines(fb, ox, oy, lines, 5);
+    api_show_lines(fb, ox, oy, lines, 5);
 }
 
 const ApiFunc api_ev_keyboard = {
@@ -146,7 +105,7 @@ const ApiFunc api_ev_keyboard = {
       "for keys without one (arrows, F1...). Window 0 = the screen." },
     { { "hid", "USB HID key code (modifier keys 0xE0-0xE7)" },
       { "ch", "Unicode character, 0 = none" } },
-    keyboard_example, true, true,
+    keyboard_example, true, true, nullptr,
 };
 
 // ---- Mouse button --------------------------------------------------------------
@@ -154,12 +113,12 @@ const ApiFunc api_ev_keyboard = {
 static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     ex->len = 0;
-    put_start(ex, EVENT_MOUSE_BUTTON, true, 0);
-    put16(ex, 0);
-    put8(ex, FC_PART_CLIENT);
-    put8(ex, FC_BUTTON_LEFT);
-    put16(ex, 320);
-    put16(ex, 240);
+    api_put_event_start(ex, EVENT_MOUSE_BUTTON, true, 0);
+    api_put16(ex, 0);
+    api_put8(ex, FC_PART_CLIENT);
+    api_put8(ex, FC_BUTTON_LEFT);
+    api_put16(ex, 320);
+    api_put16(ex, 240);
     snprintf(ex->call, sizeof ex->call, "left button pressed at (320, 240)");
     api_field(ex, "button", 1);
     api_field(ex, "pressed", 1);
@@ -169,7 +128,7 @@ static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "x", 2);
     api_field(ex, "y", 2);
     FcEvent ev;
-    if (!parse(ex, &ev))
+    if (!api_parse_event(ex, &ev))
         return;
     char l[3][48];
     snprintf(l[0], sizeof l[0], "type = FC_EV_MOUSE_BUTTON (%d)", ev.type);
@@ -178,7 +137,7 @@ static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(l[2], sizeof l[2], "button %d, x %d, y %d", ev.mouse_button.button,
              ev.mouse_button.x, ev.mouse_button.y);
     const char *lines[] = { "fc_parser_feed gives:", l[0], l[1], l[2] };
-    show_lines(fb, ox, oy, lines, 4);
+    api_show_lines(fb, ox, oy, lines, 4);
 }
 
 const ApiFunc api_ev_mouse_button = {
@@ -189,7 +148,7 @@ const ApiFunc api_ev_mouse_button = {
       "buttons 3 (up) and 4 (down), one per notch, with no release." },
     { { "button", "0 left, 1 right, 2 middle, 3 wheel up, 4 wheel down" },
       { "x, y", "pointer position, in pixels (window 0, client: the screen)" } },
-    button_example, true, true,
+    button_example, true, true, nullptr,
 };
 
 // ---- Mouse motion --------------------------------------------------------------
@@ -197,14 +156,14 @@ const ApiFunc api_ev_mouse_button = {
 static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     ex->len = 0;
-    put_start(ex, EVENT_MOUSE_MOTION, false, 0);
-    put16(ex, 0);
-    put8(ex, FC_PART_CLIENT);
-    put16(ex, 330);
-    put16(ex, 236);
-    put16(ex, 10);
-    put16(ex, (uint16_t)-4);
-    put8(ex, 1 << FC_BUTTON_LEFT);
+    api_put_event_start(ex, EVENT_MOUSE_MOTION, false, 0);
+    api_put16(ex, 0);
+    api_put8(ex, FC_PART_CLIENT);
+    api_put16(ex, 330);
+    api_put16(ex, 236);
+    api_put16(ex, 10);
+    api_put16(ex, (uint16_t)-4);
+    api_put8(ex, 1 << FC_BUTTON_LEFT);
     snprintf(ex->call, sizeof ex->call, "moved 10 right, 4 up, left button held");
     api_field(ex, "motion", 1);
     api_field(ex, "flags", 1);
@@ -216,7 +175,7 @@ static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "dy", 2);
     api_field(ex, "buttons", 1);
     FcEvent ev;
-    if (!parse(ex, &ev))
+    if (!api_parse_event(ex, &ev))
         return;
     char l[3][48];
     snprintf(l[0], sizeof l[0], "type = FC_EV_MOUSE_MOTION (%d)", ev.type);
@@ -224,7 +183,7 @@ static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
              ev.mouse_motion.y, ev.mouse_motion.dx, ev.mouse_motion.dy);
     snprintf(l[2], sizeof l[2], "buttons = 0x%02X (left held)", ev.mouse_motion.buttons);
     const char *lines[] = { "fc_parser_feed gives:", l[0], l[1], l[2] };
-    show_lines(fb, ox, oy, lines, 4);
+    api_show_lines(fb, ox, oy, lines, 4);
 }
 
 const ApiFunc api_ev_mouse_motion = {
@@ -235,7 +194,7 @@ const ApiFunc api_ev_mouse_motion = {
       "screen edge where the pointer stops." },
     { { "x, y", "pointer position after the move" }, { "dx, dy", "movement, signed" },
       { "buttons", "held now, bit n = button n" } },
-    motion_example, true, true,
+    motion_example, true, true, nullptr,
 };
 
 // ---- Info answer ---------------------------------------------------------------
@@ -243,16 +202,16 @@ const ApiFunc api_ev_mouse_motion = {
 static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     ex->len = 0;
-    put_start(ex, EVENT_INFO, false, 0);
-    put8(ex, FC_PROTOCOL_VERSION);
-    put8(ex, 0x10);            // single buffer, 640x480
-    put32(ex, 532480);         // total memory
-    put32(ex, 346112);         // available
-    put32(ex, 346112);         // largest block
-    put16(ex, 0x0707);         // all resolutions, single and double
-    put8(ex, 0x03 | 2 << 2);   // keyboard, mouse, emulator
-    put16(ex, 1200);
-    put8(ex, 0);               // no GUI mode
+    api_put_event_start(ex, EVENT_INFO, false, 0);
+    api_put8(ex, FC_PROTOCOL_VERSION);
+    api_put8(ex, 0x10);            // single buffer, 640x480
+    api_put32(ex, 532480);         // total memory
+    api_put32(ex, 346112);         // available
+    api_put32(ex, 346112);         // largest block
+    api_put16(ex, 0x0707);         // all resolutions, single and double
+    api_put8(ex, 0x03 | 2 << 2);   // keyboard, mouse, emulator
+    api_put16(ex, 1200);
+    api_put8(ex, 0);               // no GUI mode
     snprintf(ex->call, sizeof ex->call, "the answer to fc_info");
     api_field(ex, "info", 1);
     api_field(ex, "flags", 1);
@@ -266,7 +225,7 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "SPI kHz", 2);
     api_field(ex, "windows", 1);
     FcEvent ev;
-    if (!parse(ex, &ev))
+    if (!api_parse_event(ex, &ev))
         return;
     char l[5][48];
     snprintf(l[0], sizeof l[0], "version %d, mode %d, res %d", ev.info.protocol_version,
@@ -280,7 +239,7 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(l[4], sizeof l[4], "output %d, SPI %d kHz, windows %d", ev.info.output_type,
              ev.info.max_spi_clock_khz, ev.info.max_windows);
     const char *lines[] = { "ev.info:", l[0], l[1], l[2], l[3], l[4] };
-    show_lines(fb, ox, oy, lines, 6);
+    api_show_lines(fb, ox, oy, lines, 6);
 }
 
 const ApiFunc api_ev_info = {
@@ -293,7 +252,7 @@ const ApiFunc api_ev_info = {
     { { "memory", "total, available, largest free block (bytes)" },
       { "max_spi_clock", "fastest SPI clock the card keeps up with, kHz" },
       { "max_windows", "GUI mode's windows, root included; 0 = no GUI mode" } },
-    info_example, true, true,
+    info_example, true, true, nullptr,
 };
 
 // ---- Echo ----------------------------------------------------------------------
@@ -302,8 +261,8 @@ static void echo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 {
     (void)fb, (void)ox, (void)oy;
     ex->len = 0;
-    put_start(ex, EVENT_ECHO, false, 0);
-    put8(ex, 0x5A);
+    api_put_event_start(ex, EVENT_ECHO, false, 0);
+    api_put8(ex, 0x5A);
     snprintf(ex->call, sizeof ex->call, "the answer to fc_echo(buf, max, 0x5A)");
     api_field(ex, "echo", 1);
     api_field(ex, "flags", 1);
@@ -317,5 +276,5 @@ const ApiFunc api_ev_echo = {
       "the events queued before it, so a host can check the stream is",
       "in sync." },
     { { "echo", "the byte sent with 0xF3" } },
-    echo_example, false, true,
+    echo_example, false, true, nullptr,
 };

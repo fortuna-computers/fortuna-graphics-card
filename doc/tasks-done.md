@@ -105,6 +105,22 @@ Sections of [tasks.md](tasks.md) whose tasks are all done, moved here with their
 - [x] 9.12 Support for copy & paste in naked terminal using the mouse
 - [x] 9.13 Insets: vertical and horizontal, cells left empty around the terminal (setup menu, scrolling list)
 
+### 17. GUI mode, window manager v1 — [requirements](modules/gui.md)
+
+The protocol was approved on 2026-12-02 and is in protocol.md (17.1). From 17.2 on, the demo's GUI section is a built-in host (a WM and apps on the card, talking through the protocol) that grows with every task, so each step can be seen on the Pico, the SDL emulator and wasm. Every task that adds a command also adds its client-library builder (and event parser), its test, a step in the skeleton (`tools/fortuna-host`, with its picture in `tests/test_skeleton`) and its wasm `COMMANDS` entry and `EXPORTED_FUNCTIONS`; the demo's API-reference pages for the GUI waited for 17.11, which also reorganized the reference into three levels (sections, functions, pages).
+
+- [x] 17.1 Protocol: the approved proposal moves to protocol.md (version + 1). New event format everywhere (type byte, flags byte, window tag; window 0 outside GUI mode): card, client-library parser, fortuna-host, wasm page, the demo's existing event pages. Event queue as an 8 KB byte ring. 0xF1 removed, motion events per window (0x96, window 0 in graphics mode). Info query's maximum windows
+- [x] 17.2 GUI mode in the mode switch: window table with the root (background, one Expose), set target (0x94) on the root, drawing through the target; any mode switch destroys the windows. Demo: the old GUI page is replaced by the built-in host (comm entry point for command bytes from inside the card, client library in the firmware), drawing its desktop on the root and repainting on Expose
+- [x] 17.3 Clip rectangle in the framebuffer (`fb_set_pixel` / `fb_hline`). Create and destroy windows (0x90, 0x91) at given positions: popups above normal windows, visible regions (banded rectangles, scratch buffer, conservative merging; CORNER_CASES entry), each command run per visible rectangle, background fill and Expose events (count, one rectangle per part above 4, never lost); destroy drops the window's queued events. Demo: app windows that overlap, opened and closed from the keyboard (done with a clip region in the framebuffer instead of a re-run per rectangle: DECISIONS 2026-12-02)
+- [x] 17.4 Frame and client: insets at create and set insets (0x95), set target on the frame, clipping per part. Demo: the WM draws decorations in the frames
+- [x] 17.5 Automatic placement (cascade) and default size, "configured" event. Demo: new windows cascade
+- [x] 17.6 Configure (0x92): a move copies the visible pixels and exposes only what shows up; a resize exposes the whole window. Demo: keys to move, maximize and restore the focused window
+- [x] 17.7 Input in GUI mode: hit-test, events tagged with window and part, a press raises and focuses, "focus changed", set focus (0x93, raises), focus when the focused window goes, implicit grab, wheel to the window under the pointer, key releases to their press's window, per-window motion events (create flag, 0x96), 0x2E dropped in GUI mode. Demo: click to raise and focus, active title bar, Alt+Tab in the WM
+- [x] 17.8 Zones: zone sets (0x97, 0x98), anchored corners, first match wins; frame-button events (press, release with "inside"; left button only). Demo: close, maximize and minimize buttons
+- [x] 17.9 Move by dragging a move zone: the card drags the window at 60 Hz, "configured" on release, Esc cancels. Demo: drag windows by the title bar
+- [x] 17.10 Resize by dragging a resize zone: rubber-band video overlay, "resize requested" (x, y, w, h) on release, Esc cancels. Demo: resize by the borders and corners
+- [x] 17.11 Documentation: the demo's API reference for the GUI commands and events (and the landing/menu text), client-library docs for WMs (swallow a key's release with its press, read the modifier bits)
+
 ## Other deliverables
 
 ### 10. Build and test infrastructure — [overview](overview.md#implementation)

@@ -334,6 +334,24 @@ int fc_defragment(uint8_t *buf, size_t max);
 
 // ---- Events --------------------------------------------------------------
 
+// For window managers (GUI mode). Every keyboard and mouse event goes to the
+// WM first, tagged with its window and part; the WM handles it, passes it on
+// to the application, or drops it (the card has no key grabs: Alt+Tab and
+// other shortcuts are the WM's).
+// - A key's release is tagged with the window its press went to, even if
+//   the focus moved since. A WM that keeps a press for itself (a shortcut)
+//   must keep its release too, or the application sees a release without
+//   a press.
+// - Applications read FcEvent.modifiers, which every event carries, rather
+//   than tracking modifier keys themselves: those presses may have gone to
+//   another window or been kept by the WM.
+// - Decorations are drawn after fc_set_target(id, FC_PART_FRAME), on Expose
+//   events for the frame; frame drawing never touches the client area.
+// - Zones (fc_define_zone_set) let the card move and resize windows and
+//   press frame buttons; act on a frame button's release with `inside` set.
+// The demo's API reference (fc_demo) has a page on this and a first-window
+// example.
+
 typedef enum {
     FC_EV_KEYBOARD = 0,
     FC_EV_MOUSE_BUTTON = 1,

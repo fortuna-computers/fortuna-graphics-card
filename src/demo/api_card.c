@@ -23,7 +23,7 @@ const ApiFunc api_fc_motion_events = {
     { "Sends an event on every mouse move over a window: position,",
       "movement, buttons held. Off at start; button events always come." },
     { { "window", "0 in graphics mode: the screen" }, { "on", "true sends them, false stops" } },
-    motion_example, false, false,
+    motion_example, false, false, nullptr,
 };
 
 static void pointer_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -42,7 +42,7 @@ const ApiFunc api_fc_pointer = {
       "and draws over the picture. Shown whenever a mouse is connected." },
     { { "show", "false hides it, also across mouse hot-plug and graphics mode switches; "
                 "switching to terminal mode shows it again" } },
-    pointer_example, false, false,
+    pointer_example, false, false, nullptr,
 };
 
 static void defragment_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -78,7 +78,7 @@ const ApiFunc api_fc_defragment = {
       "becomes one block; slots keep their numbers. Worth it when an",
       "upload doesn't fit in the largest free block (see fc_info)." },
     { },
-    defragment_example, true, false,
+    defragment_example, true, false, nullptr,
 };
 
 static void echo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -96,7 +96,7 @@ const ApiFunc api_fc_echo = {
     { "The card sends the byte back as an echo event, after the events",
       "queued before it: a host checks the command stream is in sync." },
     { { "byte", "any value; it comes back in ev.echo" } },
-    echo_example, false, false,
+    echo_example, false, false, nullptr,
 };
 
 static void demo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -113,5 +113,5 @@ const ApiFunc api_fc_demo = {
     { "Starts this demo, until the card is reset. The card then ignores",
       "the host and sends no events. GPIO10 low at power-on does it too." },
     { },
-    demo_example, false, false,
+    demo_example, false, false, nullptr,
 };

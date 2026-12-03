@@ -29,7 +29,7 @@ const ApiFunc api_fc_info = {
       "22 bytes) in the bytes the card sends back: feed them to",
       "fc_parser_feed, which fills an FcInfo." },
     { },
-    info_example, true, false,
+    info_example, true, false, nullptr,
 };
 
 static void mode_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -68,7 +68,7 @@ const ApiFunc api_fc_mode_switch = {
                 "FC_MODE_TERMINAL (resolution ignored: the setup menu's is used)" },
       { "resolution", "FC_RESOLUTION_640X480, _640X240 (tall pixels), _320X240; "
                       "16:9: _848X480, _848X240, _424X240" } },
-    mode_example, true, false,
+    mode_example, true, false, nullptr,
 };
 
 static void aspect_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
@@ -94,5 +94,5 @@ const ApiFunc api_fc_aspect_ratio = {
       "shows 0-2 with black bars left and right. 4:3 is refused while a",
       "16:9 resolution shows. The screen's contents stay." },
     { { "aspect", "FC_ASPECT_4_3 (640x480 signal), FC_ASPECT_16_9 (848x480 signal)" } },
-    aspect_example, true, false,
+    aspect_example, true, false, nullptr,
 };

@@ -55,7 +55,7 @@ static const DemoSection sections[] = {
     { "GUI", "A window manager on the card", gui_pages, COUNT(gui_pages), false },
     { "Monitor", "What it says about itself (EDID)", monitor_pages, COUNT(monitor_pages),
       false },
-    { "API reference", "Every function, its bytes", api_pages, API_PAGES, true },
+    { "API reference", "Every command and event; guides", nullptr, 0, true },
 };
 
 enum { MENU = -1 };
@@ -75,6 +75,12 @@ static struct {
 
 static const DemoPage menu_page = { "Menu", FB_RES_640X480, true, nullptr, nullptr };
 static const DemoPage index_page = { "API index", FB_RES_640X480, true, nullptr, nullptr };
+static const DemoPage api_page = { "API", FB_RES_640X480, false, nullptr, nullptr };
+
+static int page_count(int section)
+{
+    return sections[section].has_index ? api_page_count() : sections[section].page_count;
+}
 
 void demo_start(Framebuffer *fb)
 {
@@ -97,7 +103,7 @@ void demo_stop(void)
     demo.section = MENU;
     demo.page = 0;
     demo.in_index = false;
-    api_index_show_page(0);
+    api_index_reset();
     demo.selected = COUNT(sections) - 1;
     demo.entered = false;
     demo.pointer_x = 320;
@@ -110,6 +116,8 @@ static const DemoPage *current_page(void)
         return &menu_page;
     if (demo.in_index)
         return &index_page;
+    if (sections[demo.section].has_index)
+        return &api_page;
     return sections[demo.section].pages[demo.page];
 }
 
@@ -143,16 +151,18 @@ static void open_section(int i)
     if (i < 0 || i >= COUNT(sections))
         return;
     demo.selected = i;
-    if (sections[i].has_index)
+    if (sections[i].has_index) {
+        api_index_show_main();
         go_to_index(i);
-    else if (sections[i].page_count > 0)
+    } else if (sections[i].page_count > 0) {
         go_to(i, 0);
+    }
 }
 
 static void turn_page(int delta)
 {
     int page = demo.page + delta;
-    if (page >= 0 && page < sections[demo.section].page_count)
+    if (page >= 0 && page < page_count(demo.section))
         go_to(demo.section, page);
 }
 
@@ -189,7 +199,7 @@ static bool page_key(uint8_t hid)
 {
     // Left and right turn pages only where there are pages to turn; a
     // section of one page gets them (the GUI page moves windows with them).
-    bool pages = demo.section == MENU || sections[demo.section].page_count > 1;
+    bool pages = demo.section == MENU || page_count(demo.section) > 1;
     switch (hid) {
     case KEY_RIGHT:
         if (!pages)
@@ -230,18 +240,16 @@ static bool page_click(int x, int y)
 
 static void index_event(const InputEvent *ev)
 {
-    int open = -1;
-    if (ev->type == INPUT_KEY && ev->pressed) {
-        if (ev->hid == KEY_ESCAPE || ev->hid == KEY_BACKSPACE || ev->hid == KEY_HOME)
-            go_to(MENU, 0);
-        else
-            open = api_index_key(ev->hid);
-    } else if (ev->type == INPUT_MOUSE_MOTION) {
+    int open = API_INDEX_NONE;
+    if (ev->type == INPUT_KEY && ev->pressed)
+        open = api_index_key(ev->hid);
+    else if (ev->type == INPUT_MOUSE_MOTION)
         api_index_hover(ev->x, ev->y);
-    } else if (ev->type == INPUT_MOUSE_BUTTON && ev->pressed && ev->button == INPUT_BUTTON_LEFT) {
-        open = api_index_page_at(ev->x, ev->y);
-    }
-    if (open >= 0)
+    else if (ev->type == INPUT_MOUSE_BUTTON && ev->pressed && ev->button == INPUT_BUTTON_LEFT)
+        open = api_index_click(ev->x, ev->y, demo.fb->width, demo.fb->height);
+    if (open == API_INDEX_LEAVE)
+        go_to(MENU, 0);
+    else if (open >= 0)
         go_to(demo.section, open);
 }
 
@@ -259,7 +267,7 @@ static void page_event(const InputEvent *ev)
         used = page_click(ev->x, ev->y);
     if (used || !demo.entered || demo.section == MENU || demo.in_index)
         return;
-    const DemoPage *p = sections[demo.section].pages[demo.page];
+    const DemoPage *p = current_page();
     if (p->input != nullptr)
         p->input(ev);
 }
@@ -312,17 +320,20 @@ static void draw_footer(Framebuffer *fb)
     const DemoSection *s = &sections[demo.section];
     const Font *f = gfx_fortuna();
     int y = fb->height - DEMO_FOOTER_HEIGHT;
-    bool pages = s->page_count > 1;
+    int count = page_count(demo.section);
+    bool pages = count > 1;
     fb_fill_rect(fb, 0, (int16_t)y, (uint16_t)fb->width, DEMO_FOOTER_HEIGHT, C_BLACK);
-    char keys[64];
-    snprintf(keys, sizeof keys, "%s%s", pages ? "\u25C4 \u25BA page    " : "",
-             s->has_index ? "Esc index" : "Esc menu");
+    char keys[64], where[64];
+    if (s->has_index) {
+        api_page_footer(demo.page, keys, sizeof keys, where, sizeof where);
+    } else {
+        snprintf(keys, sizeof keys, "%sEsc menu", pages ? "\u25C4 \u25BA page    " : "");
+        if (pages)
+            snprintf(where, sizeof where, "%s %d/%d", s->name, demo.page + 1, count);
+        else
+            snprintf(where, sizeof where, "%s", s->name);
+    }
     gfx_text(fb, 4, y + 1, f, C_SKY, keys);
-    char where[64];
-    if (pages)
-        snprintf(where, sizeof where, "%s %d/%d", s->name, demo.page + 1, s->page_count);
-    else
-        snprintf(where, sizeof where, "%s", s->name);
     gfx_text(fb, fb->width - 4 - gfx_text_width(f, where), y + 1, f, C_SKY, where);
 }
 
@@ -353,9 +364,14 @@ void demo_step(void)
         menu_draw(fb, demo.frame, demo.pointer_x, demo.pointer_y, sections, COUNT(sections),
                   demo.selected);
     } else if (demo.in_index) {
-        api_index_draw(fb, demo.frame);
+        api_index_draw(fb);
     } else {
-        p->draw(fb, demo.frame, full);
+        if (sections[demo.section].has_index) {
+            if (full)
+                api_page_draw(fb, demo.page);
+        } else {
+            p->draw(fb, demo.frame, full);
+        }
         if (full || p->double_buffer)
             draw_footer(fb);
     }

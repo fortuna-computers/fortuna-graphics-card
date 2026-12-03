@@ -91,7 +91,7 @@ The demo's GUI section (0xF0) is replaced by a desktop that uses this protocol, 
 - Its entry point is `src/comm/comm_local.h` (task 17.2): `comm_local_send(bytes, n)` runs whole commands at once through the same dispatcher and command table, reading from that buffer instead of the SPI queue (a command cut off at the end, or anything after a swap, is dropped and logged); `comm_local_event_byte()` returns the next event-stream byte. While the demo runs, the SPI side reads idle and its interrupt line stays off, so the two never mix. The client library is linked into the firmware (the API pages use it too).
 - Code: the window table is the final module `src/gui/` (`gui/windows.h`, library `fortuna_gui`), with no byte parsing; `src/comm/gui_commands.c` parses the commands and turns exposures into Expose events, as `images/` and `image_commands.c` do.
 - The old page's look (bevelled white windows on a dark green desktop) can be kept, drawn through commands now.
-- Its API-reference pages for the GUI commands and events are written at the end (task 17.11), except the existing event pages, which follow the new event format at once (task 17.1).
+- Its API-reference pages for the GUI commands and events (sections Windows and Window events), and the guides "First window" and "Window manager", came with task 17.11; the existing event pages followed the new event format at once (task 17.1).
 
 ## Protocol
 

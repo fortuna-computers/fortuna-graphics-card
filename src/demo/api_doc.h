@@ -1,9 +1,11 @@
-// The API reference: one client-library function per page (two short ones
-// share a page), each with its C signature, what it does, its parameters,
-// the SPI bytes of an example call shown field by field, and the picture
-// the example draws. The index (api_index.c) lists them by section.
+// The API reference: one client-library function (or event) per page, with
+// its C signature, what it does, its parameters, the SPI bytes of an
+// example call shown field by field, and the picture the example draws.
+// The index (api_index.c) groups them into sections; a few pages (the
+// connector, the guides) draw a page of their own.
 #pragma once
 
+#include "fortuna_client.h"
 #include "framebuffer/framebuffer.h"
 
 #include <stdint.h>
@@ -20,7 +22,7 @@ typedef struct {
 } ApiField;
 
 typedef struct {
-    char call[160];         // the example call, as C
+    char call[200];         // the example call, as C
     uint8_t bytes[160];     // what the client library built for it
     int len;                // bytes used, or -1
     ApiField fields[API_MAX_FIELDS];
@@ -47,17 +49,31 @@ typedef struct {
     // shown instead of an opcode, `signature` holds the C struct the parser
     // fills, and the bytes come from the card.
     bool event;
-    // A hardware page (api_hw_connector) has no signature: the index lists
-    // it without an opcode, and it draws a page of its own.
+    // A page of its own (the connector, the guides): no signature, opcode
+    // or example; the index lists it by name and explain.
+    void (*draw_page)(Framebuffer *fb);
 } ApiFunc;
 
 // Appends a field of len bytes to the example's byte layout.
 void api_field(ApiExample *ex, const char *label, int len);
 
-// Clears the screen and draws one function on the whole page, or two (b
-// may be null) on half a page each, without pictures.
-void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *a,
-                            const ApiFunc *b);
+// Clears the screen and draws the function's page (its own, if it has one).
+void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *f);
+
+// ---- Event examples: bytes as the card sends them -----------------------------
+
+void api_put8(ApiExample *ex, uint8_t v);
+void api_put16(ApiExample *ex, uint16_t v);   // low byte first
+void api_put32(ApiExample *ex, uint32_t v);
+// The two bytes every event starts with: type, then flags.
+void api_put_event_start(ApiExample *ex, uint8_t type, bool pressed, uint8_t modifiers);
+
+// Feeds the example's bytes to the client library's parser; false if no
+// event came out.
+bool api_parse_event(const ApiExample *ex, FcEvent *out);
+
+// Lines of text on the example's picture, one under the other.
+void api_show_lines(Framebuffer *fb, int ox, int oy, const char *const *lines, int n);
 
 // ---- Marks for the example pictures ----------------------------------------
 

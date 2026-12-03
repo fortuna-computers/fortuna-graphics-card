@@ -84,6 +84,7 @@ const ApiFunc api_hw_connector = {
     .command = "J3 host connector, J5 UART header",
     .explain = { "Where the host plugs in: J3 for SPI commands and events, the pins that",
                  "pace them, and power; J5 for the UART terminal. Pin by pin." },
+    .draw_page = api_connector_draw,
 };
 
 static void pin(Framebuffer *fb, int x, int y, int n, Group group)

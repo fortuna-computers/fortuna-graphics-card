@@ -155,6 +155,9 @@ add_library(fortuna_demo STATIC
     demo/api_screen.c
     demo/api_card.c
     demo/api_events.c
+    demo/api_windows.c
+    demo/api_window_events.c
+    demo/api_guides.c
     demo/api_connector.c
     demo/page_edid.c)
 target_include_directories(fortuna_demo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

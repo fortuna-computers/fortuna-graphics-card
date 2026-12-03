@@ -1,295 +1,447 @@
-// The API reference's pages (one function each, two short ones together)
-// and its index: every function by section, picked with the arrows and
-// Enter or the mouse. 640x480, double buffer, redrawn every frame.
+// The API reference's navigation, three levels deep: the main page (a tile
+// per section), a section's page (its functions, a line each, the selected
+// one described below), and a page per function. Function pages are
+// numbered across the sections in table order, so turning pages runs
+// through them all. 640x480; the index pages redraw every frame.
 #include "api_doc.h"
 #include "api_funcs.h"
 #include "gfx.h"
 #include "pages.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 enum {
     KEY_ENTER = 0x28,
+    KEY_ESCAPE = 0x29,
+    KEY_BACKSPACE = 0x2A,
     KEY_SPACE = 0x2C,
+    KEY_HOME = 0x4A,
+    KEY_PAGE_UP = 0x4B,
+    KEY_PAGE_DOWN = 0x4E,
     KEY_RIGHT = 0x4F,
     KEY_LEFT = 0x50,
     KEY_DOWN = 0x51,
     KEY_UP = 0x52,
     KEY_KP_ENTER = 0x58,
-    COL_W = 200,
-    ITEM_H = 17,
-    HEADER_H = 21,
-    TOP_Y = 50,
-    SECTION_GAP = 6,
+    MAX_ENTRIES = 10,
+    // Main page: tiles in TILE_COLS columns.
+    TILE_COLS = 3,
+    TILE_W = 196,
+    TILE_H = 86,
+    TILE_X = 16,
+    TILE_Y = 50,
+    TILE_STEP_X = 206,
+    TILE_STEP_Y = 96,
+    // Section page: a row per function, the selected one described below.
+    ROW_X = 16,
+    ROW_Y = 48,
+    ROW_W = 608,
+    ROW_H = 34,
+    DESCRIPTION_Y = 362,
 };
+
+typedef struct {
+    const ApiFunc *func;
+    const char *summary;   // one line on the section's page
+} ApiEntry;
 
 typedef struct {
     const char *name;
-    int column;           // sections stack down their column
-    const ApiFunc *funcs[8];
-} IndexSection;
+    const char *blurb[2];  // two short lines on its tile
+    const char *unit;      // what its entries are, for the tile: "functions"
+    ApiEntry entries[MAX_ENTRIES];
+} ApiSection;
 
-// In reading order, column by column: the same order as the pages, so Page
-// Up / Page Down on a page walk the index from top to bottom.
-static const IndexSection index_sections[] = {
-    { "Setup", 0, { &api_fc_info, &api_fc_mode_switch, &api_fc_aspect_ratio } },
-    { "Drawing", 0,
-      { &api_fc_clear, &api_fc_pixel, &api_fc_pixels, &api_fc_pixels_colored, &api_fc_line,
-        &api_fc_polyline, &api_fc_circle, &api_fc_rect } },
-    { "Text & images", 1,
-      { &api_fc_text, &api_fc_image, &api_fc_image_advanced, &api_fc_raw_pixels } },
-    { "Uploads", 1,
-      { &api_fc_upload_image, &api_fc_upload_font, &api_fc_delete_image, &api_fc_delete_font } },
-    { "Screen", 1, { &api_fc_swap, &api_fc_show_fps, &api_fc_scroll } },
-    { "Card", 2,
-      { &api_fc_motion_events, &api_fc_pointer, &api_fc_defragment, &api_fc_echo,
-        &api_fc_demo } },
-    { "Events", 2,
-      { &api_fc_parser_feed, &api_ev_keyboard, &api_ev_mouse_button, &api_ev_mouse_motion,
-        &api_ev_info, &api_ev_echo } },
-    { "Hardware", 2, { &api_hw_connector } },
+// The sections in reading order (the main page's tiles, row by row) and
+// their entries in page order.
+static const ApiSection sections[] = {
+    { "Setup", { "What the card has; modes", "and the monitor's shape" }, "functions",
+      { { &api_fc_info, "Ask what the card is and has: an info answer comes back" },
+        { &api_fc_mode_switch, "Terminal, graphics (single or double buffer) or GUI mode" },
+        { &api_fc_aspect_ratio, "Tell the card the monitor is 4:3 or 16:9" } } },
+    { "Drawing", { "Pixels, lines, circles,", "rectangles, polygons" }, "functions",
+      { { &api_fc_clear, "Fill the whole screen (or target) with one color" },
+        { &api_fc_pixel, "One pixel" },
+        { &api_fc_pixels, "Many pixels of one color" },
+        { &api_fc_pixels_colored, "Many pixels, each with its own color" },
+        { &api_fc_line, "A line between two points, both ends drawn" },
+        { &api_fc_polyline, "Connected lines, or a filled polygon" },
+        { &api_fc_circle, "A circle, outlined or filled" },
+        { &api_fc_rect, "A rectangle, outlined or filled" } } },
+    { "Text & images", { "Fonts, images from slots,", "raw pixels" }, "functions",
+      { { &api_fc_text, "A line of UTF-8 text in a font slot" },
+        { &api_fc_image, "An uploaded image, whole" },
+        { &api_fc_image_advanced, "Part of an image, flipped or rotated" },
+        { &api_fc_raw_pixels, "A rectangle of pixels sent with the command" } } },
+    { "Uploads", { "Store images and fonts", "on the card" }, "functions",
+      { { &api_fc_upload_image, "Store an FVB image in a slot" },
+        { &api_fc_upload_font, "Store an FVF font in a slot" },
+        { &api_fc_delete_image, "Free an image slot" },
+        { &api_fc_delete_font, "Free an uploaded font's slot" } } },
+    { "Screen", { "Swap buffers, frame rate,", "scrolling" }, "functions",
+      { { &api_fc_swap, "Show what was drawn, at the next VSync" },
+        { &api_fc_show_fps, "Swaps per second, in a corner" },
+        { &api_fc_scroll, "Move the whole screen's contents" } } },
+    { "Card", { "Mouse, memory, echo,", "the demo" }, "functions",
+      { { &api_fc_motion_events, "Turn mouse-motion events on or off" },
+        { &api_fc_pointer, "Show or hide the mouse pointer" },
+        { &api_fc_defragment, "Pack uploads so the free memory is one block" },
+        { &api_fc_echo, "Get a byte back: is the stream in sync?" },
+        { &api_fc_demo, "Start this demo" } } },
+    { "Events", { "What the card sends:", "keys, mouse, answers" }, "pages",
+      { { &api_fc_parser_feed, "Turn the bytes from the card into events" },
+        { &api_ev_keyboard, "A key pressed or released" },
+        { &api_ev_mouse_button, "A mouse button pressed or released, the wheel" },
+        { &api_ev_mouse_motion, "The mouse moved" },
+        { &api_ev_info, "The answer to fc_info" },
+        { &api_ev_echo, "The answer to fc_echo" } } },
+    { "Windows", { "GUI mode: create, move,", "focus, frames, zones" }, "functions",
+      { { &api_fc_create_window, "A new window, or a popup" },
+        { &api_fc_destroy_window, "Remove a window" },
+        { &api_fc_configure_window, "Move or resize a window" },
+        { &api_fc_set_focus, "Give a window the keyboard and raise it" },
+        { &api_fc_set_target, "Draw into a window's client area or frame" },
+        { &api_fc_set_insets, "Change a window's frame widths" },
+        { &api_fc_define_zone_set, "Frame zones: move, resize, buttons" },
+        { &api_fc_window_zone_set, "Which zone set a window's frame uses" },
+        { &api_fc_set_background, "The color the card fills new areas with" } } },
+    { "Window events", { "GUI mode: repaint, moved,", "resize, buttons, focus" }, "events",
+      { { &api_ev_expose, "Repaint this part of a window" },
+        { &api_ev_configured, "Where the card put a window" },
+        { &api_ev_resize_requested, "The rubber band let go: configure, or not" },
+        { &api_ev_frame_button, "A frame button pressed or released" },
+        { &api_ev_focus_changed, "The keyboard focus moved" } } },
+    { "Guides", { "A first window; writing", "a window manager" }, "guides",
+      { { &api_guide_first_window, "The code that opens a window and paints it" },
+        { &api_guide_window_manager, "Events, keys, modifiers, frames, zones, focus" } } },
+    { "Hardware", { "The host connector and", "the UART header" }, "page",
+      { { &api_hw_connector, "J3 host connector and J5 UART header, pin by pin" } } },
 };
-enum { SECTIONS = sizeof index_sections / sizeof index_sections[0] };
+enum { SECTIONS = sizeof sections / sizeof sections[0] };
 
-// ---- Pages, in index order (column by column) --------------------------------------------------------
-
-typedef struct {
-    const char *section;
-    const ApiFunc *a, *b;
-} PageDef;
-
-static const PageDef page_defs[API_PAGES] = {
-    { "Setup", &api_fc_info, nullptr },
-    { "Setup", &api_fc_mode_switch, nullptr },
-    { "Setup", &api_fc_aspect_ratio, nullptr },
-    { "Drawing", &api_fc_clear, nullptr },
-    { "Drawing", &api_fc_pixel, nullptr },
-    { "Drawing", &api_fc_pixels, nullptr },
-    { "Drawing", &api_fc_pixels_colored, nullptr },
-    { "Drawing", &api_fc_line, nullptr },
-    { "Drawing", &api_fc_polyline, nullptr },
-    { "Drawing", &api_fc_circle, nullptr },
-    { "Drawing", &api_fc_rect, nullptr },
-    { "Text & images", &api_fc_text, nullptr },
-    { "Text & images", &api_fc_image, nullptr },
-    { "Text & images", &api_fc_image_advanced, nullptr },
-    { "Text & images", &api_fc_raw_pixels, nullptr },
-    { "Uploads", &api_fc_upload_image, nullptr },
-    { "Uploads", &api_fc_upload_font, nullptr },
-    { "Uploads", &api_fc_delete_image, &api_fc_delete_font },
-    { "Screen", &api_fc_swap, &api_fc_show_fps },
-    { "Screen", &api_fc_scroll, nullptr },
-    { "Card", &api_fc_motion_events, &api_fc_pointer },
-    { "Card", &api_fc_defragment, nullptr },
-    { "Card", &api_fc_echo, &api_fc_demo },
-    { "Events", &api_fc_parser_feed, nullptr },
-    { "Events", &api_ev_keyboard, nullptr },
-    { "Events", &api_ev_mouse_button, nullptr },
-    { "Events", &api_ev_mouse_motion, nullptr },
-    { "Events", &api_ev_info, nullptr },
-    { "Events", &api_ev_echo, nullptr },
-    { "Hardware", &api_hw_connector, nullptr },
-};
-
-static void draw_page(Framebuffer *fb, int page, bool full)
-{
-    if (!full)
-        return;
-    if (page_defs[page].a == &api_hw_connector)
-        api_connector_draw(fb);
-    else
-        api_draw_function_page(fb, page_defs[page].section, page_defs[page].a,
-                               page_defs[page].b);
-}
-
-// DemoPage.draw has no argument for the page: one small function each.
-#define PAGE_DRAW(n)                                                         \
-    static void draw_##n(Framebuffer *fb, uint32_t frame, bool full)         \
-    {                                                                        \
-        (void)frame;                                                         \
-        draw_page(fb, n, full);                                              \
-    }                                                                        \
-    static const DemoPage page_##n = { "API", FB_RES_640X480, false, draw_##n, nullptr };
-PAGE_DRAW(0) PAGE_DRAW(1) PAGE_DRAW(2) PAGE_DRAW(3) PAGE_DRAW(4) PAGE_DRAW(5)
-PAGE_DRAW(6) PAGE_DRAW(7) PAGE_DRAW(8) PAGE_DRAW(9) PAGE_DRAW(10) PAGE_DRAW(11)
-PAGE_DRAW(12) PAGE_DRAW(13) PAGE_DRAW(14) PAGE_DRAW(15) PAGE_DRAW(16) PAGE_DRAW(17)
-PAGE_DRAW(18) PAGE_DRAW(19) PAGE_DRAW(20) PAGE_DRAW(21) PAGE_DRAW(22) PAGE_DRAW(23)
-PAGE_DRAW(24) PAGE_DRAW(25) PAGE_DRAW(26) PAGE_DRAW(27) PAGE_DRAW(28) PAGE_DRAW(29)
-
-const DemoPage *const api_pages[API_PAGES] = {
-    &page_0, &page_1, &page_2, &page_3, &page_4, &page_5, &page_6, &page_7,
-    &page_8, &page_9, &page_10, &page_11, &page_12, &page_13, &page_14, &page_15,
-    &page_16, &page_17, &page_18, &page_19, &page_20, &page_21, &page_22, &page_23,
-    &page_24, &page_25, &page_26, &page_27, &page_28, &page_29,
-};
-
-// ---- The index ------------------------------------------------------------------
-
-typedef struct {
-    int section, item;
-} Pick;
-
-static Pick selected;
-
-static int item_count(int s)
+static int entry_count(int s)
 {
     int n = 0;
-    while (n < 8 && index_sections[s].funcs[n] != nullptr)
+    while (n < MAX_ENTRIES && sections[s].entries[n].func != nullptr)
         n++;
     return n;
 }
 
-static const ApiFunc *func_at(Pick p)
+// ---- Pages -----------------------------------------------------------------------
+
+int api_page_count(void)
 {
-    return index_sections[p.section].funcs[p.item];
+    int n = 0;
+    for (int s = 0; s < SECTIONS; s++)
+        n += entry_count(s);
+    return n;
 }
 
-static int page_of(const ApiFunc *f)
+static int first_page(int s)
 {
-    for (int i = 0; i < API_PAGES; i++)
-        if (page_defs[i].a == f || page_defs[i].b == f)
-            return i;
-    return -1;
+    int n = 0;
+    for (int k = 0; k < s; k++)
+        n += entry_count(k);
+    return n;
+}
+
+// The section and entry of a page; false for a page out of range.
+static bool page_entry(int page, int *section, int *entry)
+{
+    for (int s = 0; s < SECTIONS; s++) {
+        int n = entry_count(s);
+        if (page < n) {
+            *section = s;
+            *entry = page;
+            return page >= 0;
+        }
+        page -= n;
+    }
+    return false;
+}
+
+void api_page_draw(Framebuffer *fb, int page)
+{
+    int s, e;
+    if (!page_entry(page, &s, &e)) {
+        fprintf(stderr, "demo: no API page %d\n", page);
+        return;
+    }
+    api_draw_function_page(fb, sections[s].name, sections[s].entries[e].func);
+}
+
+void api_page_footer(int page, char *keys, size_t keys_size, char *where, size_t where_size)
+{
+    int s, e;
+    if (!page_entry(page, &s, &e)) {
+        snprintf(keys, keys_size, "Esc back");
+        snprintf(where, where_size, "API");
+        return;
+    }
+    snprintf(keys, keys_size, "◄ ► page    Esc %s", sections[s].name);
+    snprintf(where, where_size, "API > %s > %s %d/%d", sections[s].name,
+             sections[s].entries[e].func->name, e + 1, entry_count(s));
+}
+
+// ---- Where the index is ----------------------------------------------------------
+
+static struct {
+    bool in_section;   // false: the main page
+    int section;       // the selected tile, or the section shown
+    int entry;         // the selected entry on the section's page
+} at;
+
+void api_index_reset(void)
+{
+    at.in_section = false;
+    at.section = 0;
+    at.entry = 0;
+}
+
+void api_index_show_main(void)
+{
+    at.in_section = false;
 }
 
 void api_index_show_page(int page)
 {
-    if (page < 0 || page >= API_PAGES)
+    int s, e;
+    if (!page_entry(page, &s, &e))
         return;
-    for (int s = 0; s < SECTIONS; s++)
-        for (int i = 0; i < item_count(s); i++)
-            if (index_sections[s].funcs[i] == page_defs[page].a)
-                selected = (Pick){ s, i };
+    at.in_section = true;
+    at.section = s;
+    at.entry = e;
 }
 
-// Top-left of a section: below the sections before it in its column.
-static void section_pos(int s, int *x, int *y)
+static void open_section(int s)
 {
-    int col = index_sections[s].column;
-    *x = 16 + col * 208;
-    *y = TOP_Y;
-    for (int k = 0; k < s; k++)
-        if (index_sections[k].column == col)
-            *y += HEADER_H + item_count(k) * ITEM_H + SECTION_GAP;
+    if (s != at.section)
+        at.entry = 0;
+    at.section = s;
+    at.in_section = true;
 }
 
-static void item_rect(int s, int i, int *x, int *y)
+static void step_section(int delta)
 {
-    section_pos(s, x, y);
-    *y += HEADER_H + i * ITEM_H;
+    open_section((at.section + delta + SECTIONS) % SECTIONS);
 }
 
-void api_index_draw(Framebuffer *fb, uint32_t frame)
+static int open_entry(void)
 {
-    fb_clear(fb, C_BLACK);
-    gfx_page_title(fb, "API REFERENCE", "the client library, one function per page",
-                   "signature, parameters, SPI bytes, an example");
-    const Font *ibm = gfx_ibm();
+    return first_page(at.section) + at.entry;
+}
+
+// ---- Drawing ---------------------------------------------------------------------
+
+static void draw_footer(Framebuffer *fb, const char *keys, const char *where)
+{
+    const Font *small = gfx_fortuna();
+    int y = fb->height - DEMO_FOOTER_HEIGHT + 1;
+    gfx_text(fb, 4, y, small, C_SKY, keys);
+    gfx_text(fb, fb->width - 4 - gfx_text_width(small, where), y, small, C_SKY, where);
+}
+
+static void tile_pos(int s, int *x, int *y)
+{
+    *x = TILE_X + s % TILE_COLS * TILE_STEP_X;
+    *y = TILE_Y + s / TILE_COLS * TILE_STEP_Y;
+}
+
+static void draw_main(Framebuffer *fb)
+{
+    gfx_page_title(fb, "API REFERENCE", "the client library: commands, events",
+                   "a section, then a function, then its page");
     const Font *small = gfx_fortuna();
     for (int s = 0; s < SECTIONS; s++) {
-        const IndexSection *sec = &index_sections[s];
-        int sx, sy;
-        section_pos(s, &sx, &sy);
-        gfx_text(fb, sx, sy, gfx_vga(), C_YELLOW, sec->name);
-        fb_hline(fb, (int16_t)sx, (int16_t)(sy + 17), COL_W - 8, C_BLUE);
-        for (int i = 0; i < item_count(s); i++) {
-            int x, y;
-            item_rect(s, i, &x, &y);
-            bool on = selected.section == s && selected.item == i;
-            if (on)
-                fb_fill_rect(fb, (int16_t)(x - 4), (int16_t)(y - 1), COL_W - 4, ITEM_H, C_NAVY);
-            gfx_text(fb, x, y, ibm, on ? C_YELLOW : C_WHITE, sec->funcs[i]->name);
-            char op[8];
-            snprintf(op, sizeof op, "%02X", sec->funcs[i]->opcode);
-            if (sec->funcs[i]->signature == nullptr) {   // hardware: no opcode
-                op[0] = '\0';
-            } else if (sec->funcs[i]->event) {   // events: their type number, if any
-                const char *prefix = "event type ";
-                const char *cmd = sec->funcs[i]->command;
-                bool typed = strncmp(cmd, prefix, strlen(prefix)) == 0;
-                snprintf(op, sizeof op, "%s", typed ? cmd + strlen(prefix) : "");
-            }
-            gfx_text(fb, x + COL_W - 26, y + 1, small, on ? C_YELLOW : C_BLUE, op);
-        }
+        int x, y;
+        tile_pos(s, &x, &y);
+        bool on = s == at.section;
+        if (on)
+            fb_fill_rect(fb, (int16_t)x, (int16_t)y, TILE_W, TILE_H, C_NAVY);
+        fb_rect(fb, (int16_t)x, (int16_t)y, TILE_W, TILE_H, on ? C_YELLOW : C_BLUE);
+        gfx_text(fb, x + 8, y + 6, gfx_vga(), C_YELLOW, sections[s].name);
+        for (int i = 0; i < 2; i++)
+            gfx_text(fb, x + 8, y + 28 + i * 15, small, C_CYAN, sections[s].blurb[i]);
+        char count[32];
+        snprintf(count, sizeof count, "%d %s", entry_count(s), sections[s].unit);
+        gfx_text(fb, x + 8, y + TILE_H - 19, small, on ? C_WHITE : C_BLUE, count);
     }
-    // What the selected one does.
-    const ApiFunc *f = func_at(selected);
-    char line[96];
+    draw_footer(fb, "↑ ↓ ← → choose   Enter open   Esc menu",
+                "API reference");
+}
+
+// What the entry is, on the right of its name: "0x27 Rectangle", "event type 5".
+static void entry_kind(const ApiFunc *f, char *out, size_t size)
+{
     if (f->event || f->signature == nullptr)
-        snprintf(line, sizeof line, "%s  %s", f->name, f->command);
+        snprintf(out, size, "%s", f->command);
     else
-        snprintf(line, sizeof line, "0x%02X  %s", f->opcode, f->command);
-    gfx_text(fb, 16, 372, ibm, C_YELLOW, line);
-    for (int i = 0; i < 3 && f->explain[i] != nullptr; i++)
-        gfx_text(fb, 16, 392 + i * 15, small, C_CYAN, f->explain[i]);
-    if (frame / 36 % 2 == 0)
-        gfx_text(fb, 4, fb->height - 16, small, C_SKY,
-                 "↑ ↓ ← → choose   Enter open   Esc menu");
-    const char *where = "API reference";
-    gfx_text(fb, fb->width - 4 - gfx_text_width(small, where), fb->height - 16, small, C_SKY,
-             where);
+        snprintf(out, size, "0x%02X  %s", f->opcode, f->command);
+}
+
+static void row_pos(int e, int *x, int *y)
+{
+    *x = ROW_X;
+    *y = ROW_Y + e * ROW_H;
+}
+
+static void draw_section(Framebuffer *fb)
+{
+    const ApiSection *sec = &sections[at.section];
+    char title[32];
+    snprintf(title, sizeof title, "%s", sec->name);
+    for (char *c = title; *c != '\0'; c++)
+        *c = (char)toupper((unsigned char)*c);
+    gfx_page_title(fb, title, sec->blurb[0], sec->blurb[1]);
+    const Font *small = gfx_fortuna();
+    int n = entry_count(at.section);
+    for (int e = 0; e < n; e++) {
+        const ApiEntry *entry = &sec->entries[e];
+        int x, y;
+        row_pos(e, &x, &y);
+        bool on = e == at.entry;
+        if (on)
+            fb_fill_rect(fb, (int16_t)(x - 4), (int16_t)y, ROW_W + 8, ROW_H - 2, C_NAVY);
+        gfx_text(fb, x, y + 1, gfx_ibm(), on ? C_YELLOW : C_WHITE, entry->func->name);
+        char kind[48];
+        entry_kind(entry->func, kind, sizeof kind);
+        gfx_text(fb, x + ROW_W - gfx_text_width(small, kind), y + 2, small,
+                 on ? C_YELLOW : C_BLUE, kind);
+        gfx_text(fb, x + 16, y + 17, small, C_CYAN, entry->summary);
+    }
+    // The selected one, in full.
+    fb_hline(fb, ROW_X, DESCRIPTION_Y, ROW_W, C_BLUE);
+    const ApiFunc *f = sec->entries[at.entry].func;
+    for (int i = 0; i < API_MAX_EXPLAIN && f->explain[i] != nullptr; i++)
+        gfx_text(fb, ROW_X, DESCRIPTION_Y + 8 + i * 15, small, C_WHITE, f->explain[i]);
+    char where[48];
+    snprintf(where, sizeof where, "API > %s", sec->name);
+    draw_footer(fb,
+                "↑ ↓ choose   Enter open   ◄ ► section   Esc sections",
+                where);
+}
+
+void api_index_draw(Framebuffer *fb)
+{
+    fb_clear(fb, C_BLACK);
+    if (at.in_section)
+        draw_section(fb);
+    else
+        draw_main(fb);
+}
+
+// ---- Keys and mouse --------------------------------------------------------------
+
+static int main_key(uint8_t hid)
+{
+    switch (hid) {
+    case KEY_LEFT: at.section = (at.section + SECTIONS - 1) % SECTIONS; break;
+    case KEY_RIGHT: at.section = (at.section + 1) % SECTIONS; break;
+    case KEY_UP:
+        if (at.section >= TILE_COLS)
+            at.section -= TILE_COLS;
+        break;
+    case KEY_DOWN:
+        if (at.section + TILE_COLS < SECTIONS)
+            at.section += TILE_COLS;
+        break;
+    case KEY_ENTER:
+    case KEY_KP_ENTER:
+    case KEY_SPACE: open_section(at.section); break;
+    case KEY_ESCAPE:
+    case KEY_BACKSPACE:
+    case KEY_HOME: return API_INDEX_LEAVE;
+    }
+    return API_INDEX_NONE;
+}
+
+static int section_key(uint8_t hid)
+{
+    int n = entry_count(at.section);
+    switch (hid) {
+    case KEY_UP: at.entry = (at.entry + n - 1) % n; break;
+    case KEY_DOWN: at.entry = (at.entry + 1) % n; break;
+    case KEY_LEFT:
+    case KEY_PAGE_UP: step_section(-1); break;
+    case KEY_RIGHT:
+    case KEY_PAGE_DOWN: step_section(1); break;
+    case KEY_ENTER:
+    case KEY_KP_ENTER:
+    case KEY_SPACE: return open_entry();
+    case KEY_ESCAPE:
+    case KEY_BACKSPACE:
+    case KEY_HOME: api_index_show_main(); break;
+    }
+    return API_INDEX_NONE;
 }
 
 int api_index_key(uint8_t hid)
 {
-    int n = item_count(selected.section);
-    switch (hid) {
-    case KEY_UP:
-        if (selected.item > 0) {
-            selected.item--;
-        } else {
-            selected.section = (selected.section + SECTIONS - 1) % SECTIONS;
-            selected.item = item_count(selected.section) - 1;
+    return at.in_section ? section_key(hid) : main_key(hid);
+}
+
+// The tile or row under (x, y), or -1.
+static int item_at(int x, int y)
+{
+    if (!at.in_section) {
+        for (int s = 0; s < SECTIONS; s++) {
+            int tx, ty;
+            tile_pos(s, &tx, &ty);
+            if (x >= tx && x < tx + TILE_W && y >= ty && y < ty + TILE_H)
+                return s;
         }
-        break;
-    case KEY_DOWN:
-        if (selected.item < n - 1) {
-            selected.item++;
-        } else {
-            selected.section = (selected.section + 1) % SECTIONS;
-            selected.item = 0;
-        }
-        break;
-    case KEY_LEFT:
-    case KEY_RIGHT: {
-        selected.section = (selected.section + (hid == KEY_RIGHT ? 1 : SECTIONS - 1)) % SECTIONS;
-        int m = item_count(selected.section);
-        if (selected.item >= m)
-            selected.item = m - 1;
-        break;
+        return -1;
     }
-    case KEY_ENTER:
-    case KEY_KP_ENTER:
-    case KEY_SPACE: return page_of(func_at(selected));
+    for (int e = 0; e < entry_count(at.section); e++) {
+        int rx, ry;
+        row_pos(e, &rx, &ry);
+        if (x >= rx - 4 && x < rx + ROW_W + 4 && y >= ry && y < ry + ROW_H)
+            return e;
     }
     return -1;
 }
 
-static bool pick_at(int x, int y, Pick *p)
-{
-    for (int s = 0; s < SECTIONS; s++)
-        for (int i = 0; i < item_count(s); i++) {
-            int ix, iy;
-            item_rect(s, i, &ix, &iy);
-            if (x >= ix - 4 && x < ix - 4 + COL_W - 4 && y >= iy - 1 && y < iy - 1 + ITEM_H) {
-                *p = (Pick){ s, i };
-                return true;
-            }
-        }
-    return false;
-}
-
 void api_index_hover(int x, int y)
 {
-    pick_at(x, y, &selected);
+    int i = item_at(x, y);
+    if (i < 0)
+        return;
+    if (at.in_section)
+        at.entry = i;
+    else
+        at.section = i;
 }
 
-int api_index_page_at(int x, int y)
+// The footer's thirds, as on the function pages: previous, up, next.
+static int footer_click(int x, int width)
 {
-    Pick p;
-    if (!pick_at(x, y, &p))
-        return -1;
-    selected = p;
-    return page_of(func_at(p));
+    int third = x * 3 / width;
+    if (!at.in_section) {
+        if (third == 1)
+            return API_INDEX_LEAVE;
+        at.section = (at.section + (third == 0 ? SECTIONS - 1 : 1)) % SECTIONS;
+        return API_INDEX_NONE;
+    }
+    if (third == 1)
+        api_index_show_main();
+    else
+        step_section(third == 0 ? -1 : 1);
+    return API_INDEX_NONE;
+}
+
+int api_index_click(int x, int y, int width, int height)
+{
+    if (y >= height - DEMO_FOOTER_HEIGHT)
+        return footer_click(x, width);
+    int i = item_at(x, y);
+    if (i < 0)
+        return API_INDEX_NONE;
+    if (!at.in_section) {
+        open_section(i);
+        return API_INDEX_NONE;
+    }
+    at.entry = i;
+    return open_entry();
 }

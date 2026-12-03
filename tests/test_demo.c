@@ -33,6 +33,7 @@ enum {
     KEY_B = 0x05,
     KEY_M = 0x10,
     KEY_RIGHT = 0x4F,
+    KEY_LEFT = 0x50,
     KEY_LEFT_SHIFT = 0xE1,
     KEY_LEFT_CTRL = 0xE0,
     KEY_LEFT_ALT = 0xE2,
@@ -183,33 +184,44 @@ static void test_keyboard_navigation(void)
     key(KEY_ESCAPE);
     CHECK(on_menu());
 
-    key(KEY_UP);     // back to the API reference: its index
+    key(KEY_UP);     // back to the API reference: its main page
     key(KEY_ENTER);
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
-    key(KEY_ENTER);  // the first function
+    key(KEY_ENTER);  // the first section, Setup
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_00"));
+    key(KEY_ENTER);  // its first function
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_00"));
 
-    for (int i = 0; i < API_PAGES; i++)   // to the last page, and one more: it stays
+    int pages = api_page_count();
+    CHECK(pages == 50);
+    for (int i = 0; i < pages; i++)   // to the last page, and one more: it stays
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
+    CHECK(shown_matches("demo_api_49"));   // the connector
+    key(KEY_ESCAPE);      // up to its section, Hardware
     run_frames(2);
-    CHECK(shown_matches("demo_api_29"));   // the connector
-    key(KEY_ESCAPE);      // back to the index, on that entry
-    run_frames(2);
-    CHECK(shown_matches("demo_api_index_last"));
-    key(KEY_UP);          // and up from it: the last event, the echo answer
+    CHECK(shown_matches("demo_api_section_10"));
+    key(KEY_LEFT);        // the section before, Guides: its first entry
+    key(KEY_DOWN);        // the second, the window manager
     key(KEY_ENTER);
-    CHECK(shown_matches("demo_api_28"));
-    key(KEY_ESCAPE);
-    key(KEY_ESCAPE);      // the index, then the menu
+    CHECK(on_api_page());
+    CHECK(shown_matches("demo_api_48"));
+    key(KEY_ESCAPE);      // Guides, with that entry selected
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_wm"));
+    key(KEY_ESCAPE);      // the main page, on the Guides tile
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index_guides"));
+    key(KEY_ESCAPE);      // the menu
     run_frames(2);
     CHECK(on_menu());
 
-    key(KEY_6);           // number keys open a section directly; the index
-    run_frames(2);        // still shows the last function seen
-    CHECK(shown_matches("demo_api_index_echo"));
+    key(KEY_6);           // number keys open a section directly; the main
+    run_frames(2);        // page still shows the last tile chosen
+    CHECK(shown_matches("demo_api_index_guides"));
 }
 
 static void test_mouse_navigation(void)
@@ -224,19 +236,24 @@ static void test_mouse_navigation(void)
     run_frames(2);
     CHECK(shown_matches("demo_api_index"));
 
-    // fc_line, fifth in the Drawing section, under Setup, at (40, 222).
-    input_mouse_report(-430, -166, 0, 0);
-    click();
+    click_at(320, 90);    // the Drawing tile
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_01"));
+    click_at(100, 200);   // fc_line, its fifth row
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_07"));
 
-    // The middle of the footer goes back to the index, Esc to the menu.
-    input_mouse_report(80, 324, 0, 0);
-    click();
+    // The middle of the footer goes up a level, each time.
+    click_at(320, 472);
     run_frames(2);
-    CHECK(shown_matches("demo_api_index_line"));
-    input_keyboard_connected(true);
-    key(KEY_ESCAPE);
+    CHECK(shown_matches("demo_api_section_line"));
+    click_at(560, 472);   // the footer's right third: the next section
+    run_frames(2);
+    CHECK(shown_matches("demo_api_section_02"));
+    click_at(320, 472);
+    run_frames(2);
+    CHECK(shown_matches("demo_api_index_text"));
+    click_at(320, 472);   // and from the main page, the menu
     CHECK(on_menu());
 }
 
@@ -291,10 +308,20 @@ static void test_every_page(void)
         key(KEY_ESCAPE);
         CHECK(on_menu());
     }
-    // The API reference: its index, then every function page.
+    // The API reference: every section's page, then every function's.
     key(KEY_6);
     key(KEY_ENTER);
-    for (int p = 0; p < API_PAGES; p++) {
+    for (int sec = 0; sec < 11; sec++) {
+        if (sec > 0)
+            key(KEY_RIGHT);
+        run_frames(2);
+        char name[32];
+        snprintf(name, sizeof name, "demo_api_section_%02d", sec);
+        CHECK(shown_matches(name));
+    }
+    key(KEY_RIGHT);       // round to the first, Setup
+    key(KEY_ENTER);
+    for (int p = 0; p < api_page_count(); p++) {
         if (p > 0)
             key(KEY_PAGE_DOWN);
         char name[32];

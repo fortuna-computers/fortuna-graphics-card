@@ -1,5 +1,6 @@
 #include "api_doc.h"
 
+#include "comm/events.h"
 #include "gfx.h"
 
 #include <stdio.h>
@@ -375,30 +376,53 @@ static void draw_full(Framebuffer *fb, const char *section, const ApiFunc *f)
     draw_bytes(fb, LEFT_X, bytes_y, PAGE_W, &ex, 2, f->event);
 }
 
-static void draw_half(Framebuffer *fb, int y0, const ApiFunc *f)
-{
-    char title[64];
-    snprintf(title, sizeof title, "0x%02X  %s", f->opcode, f->command);
-    int tx = gfx_text(fb, LEFT_X, y0 + 4, gfx_vga(), C_YELLOW, f->name);
-    gfx_text(fb, tx + 16, y0 + 4, gfx_ibm(), C_WHITE, title);
-    int y = draw_signature(fb, LEFT_X, y0 + 26, PAGE_W, f) + 6;
-    y = draw_explain(fb, LEFT_X, y, PAGE_W, f, 2) + 8;
-    draw_params(fb, LEFT_X, y, COL_W + 16, f, false);
-    ApiExample ex;
-    run_example(fb, f, &ex, 0, 0);
-    int cy = draw_call(fb, RIGHT_X, y, COL_W, &ex);
-    draw_bytes(fb, RIGHT_X, cy + 6, COL_W, &ex, 1, f->event);
-}
-
-void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *a,
-                            const ApiFunc *b)
+void api_draw_function_page(Framebuffer *fb, const char *section, const ApiFunc *f)
 {
     fb_clear(fb, C_BLACK);
-    if (b == nullptr) {
-        draw_full(fb, section, a);
-        return;
-    }
-    draw_half(fb, 0, a);
-    fb_hline(fb, LEFT_X, 231, PAGE_W, C_BLUE);
-    draw_half(fb, 234, b);
+    if (f->draw_page != nullptr)
+        f->draw_page(fb);
+    else
+        draw_full(fb, section, f);
+}
+
+// ---- Event examples ------------------------------------------------------------
+
+void api_put8(ApiExample *ex, uint8_t v)
+{
+    if (ex->len >= 0 && ex->len < (int)sizeof ex->bytes)
+        ex->bytes[ex->len++] = v;
+}
+
+void api_put16(ApiExample *ex, uint16_t v)
+{
+    api_put8(ex, (uint8_t)v);
+    api_put8(ex, (uint8_t)(v >> 8));
+}
+
+void api_put32(ApiExample *ex, uint32_t v)
+{
+    api_put16(ex, (uint16_t)v);
+    api_put16(ex, (uint16_t)(v >> 16));
+}
+
+void api_put_event_start(ApiExample *ex, uint8_t type, bool pressed, uint8_t modifiers)
+{
+    api_put8(ex, type);
+    api_put8(ex, event_flags(pressed, modifiers));
+}
+
+bool api_parse_event(const ApiExample *ex, FcEvent *out)
+{
+    FcParser p;
+    fc_parser_init(&p);
+    bool done = false;
+    for (int i = 0; i < ex->len; i++)
+        done = fc_parser_feed(&p, ex->bytes[i], out) || done;
+    return done;
+}
+
+void api_show_lines(Framebuffer *fb, int ox, int oy, const char *const *lines, int n)
+{
+    for (int i = 0; i < n; i++)
+        api_label(fb, ox, oy, 6, 4 + i * 17, lines[i]);
 }

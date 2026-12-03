@@ -87,7 +87,7 @@ static void draw_menu(Framebuffer *fb, uint32_t frame, const DemoSection *sectio
         const DemoSection *s = &sections[i];
         int y = MENU_Y + i * MENU_STEP;
         bool on = i == selected;
-        bool ready = s->page_count > 0;
+        bool ready = s->page_count > 0 || s->has_index;
         char key[12];
         snprintf(key, sizeof key, "%d", i + 1);
         if (on)
@@ -116,7 +116,7 @@ void menu_draw(Framebuffer *fb, uint32_t frame, int pointer_x, int pointer_y,
                     "640x480 · 848x480 (16:9) · 320x240  │  16 colors  │  "
                     "USB keyboard & mouse");
     gfx_text_center(fb, 222, ibm, C_SKY,
-                    "SPI/UART · shapes · fonts · images · double buffering");
+                    "SPI/UART · shapes · fonts · images · double buffering · windows");
     draw_menu(fb, frame, sections, count, selected);
     const Font *small = gfx_fortuna();
     int y = fb->height - small->height - 2;
