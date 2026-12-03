@@ -183,5 +183,12 @@ int gui_picture_build(uint8_t *buf, size_t max)
     add(&o, fc_set_focus(AT(&o), CASCADE_1));
     paint_placed(&o, 0);
 
+    // Set background (0x99): the root's is the navy the host paints it
+    // with, so a window passing by needs no repaint behind it: the card's
+    // fill is already right (it would be black otherwise).
+    add(&o, fc_set_background(AT(&o), 0, 1));
+    create(&o, PASSING, 60, 300, 120, 120, 5, 0, FRAME);
+    add(&o, fc_destroy_window(AT(&o), PASSING));
+
     return o.full ? -1 : (int)o.len;
 }

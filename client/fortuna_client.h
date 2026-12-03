@@ -305,6 +305,13 @@ int fc_define_zone_set(uint8_t *buf, size_t max, uint8_t set, const FcZone *zone
 // the card) for the root, a popup, an unknown window or set.
 int fc_window_zone_set(uint8_t *buf, size_t max, uint16_t id, uint8_t set);
 
+// Set background (0x99), GUI mode: the color (FC_BACKGROUND_NONE: none)
+// the card fills the window's newly visible areas with from now on, as
+// create's background; the root's too (black on entering GUI mode: a
+// desktop color there hides the moment before the WM repaints). Nothing is
+// filled or exposed at once. Dropped (logged by the card) for an unknown id.
+int fc_set_background(uint8_t *buf, size_t max, uint16_t id, uint8_t color);
+
 // Mouse pointer (0xF2): show or hide it. It shows by default whenever a mouse
 // is connected; a hidden pointer stays hidden across mouse hot-plug and mode
 // switches. The card moves it by itself, from the mouse; the image is fixed.

@@ -1022,6 +1022,58 @@ static void test_configure_dropped(void)
     CHECK(info_mode() == 0x10);
 }
 
+// Set background (0x99): later fills use the new color, the root's too;
+// nothing is filled or exposed at once; 255 leaves areas as they were; the
+// root is black again on entering GUI mode; dropped for an unknown window
+// and outside GUI mode.
+static void set_background(uint16_t id, uint8_t color)
+{
+    uint8_t b[4];
+    send(b, fc_set_background(b, sizeof b, id, color));
+}
+
+static void test_set_background(void)
+{
+    uint8_t b[4];
+    CHECK(fc_set_background(b, sizeof b, 0x1234, 6) == 4);
+    CHECK(b[0] == 0x99 && b[1] == 0x34 && b[2] == 0x12 && b[3] == 6);
+    CHECK(fc_set_background(b, 3, 1, 6) == -1);
+
+    start_gui();
+    create((FcWindow){ .id = 1, .x = 0, .y = 0, .w = 100, .h = 100, .background = 2 });
+    create((FcWindow){ .id = 2, .x = 50, .y = 50, .w = 100, .h = 100, .background = 3 });
+    FcEvent ev[8];
+    drain(ev, 8);
+    set_background(0, 4);
+    set_background(1, 5);
+    CHECK(drain(ev, 8) == 0);                       // nothing exposed at once
+    CHECK(screen_pixel(10, 10) == 2 && screen_pixel(200, 200) == 0);
+    destroy(2);
+    drain(ev, 8);
+    CHECK(screen_pixel(60, 60) == 5);               // window 1's new color
+    CHECK(screen_pixel(120, 120) == 4);             // the root's
+    CHECK(screen_pixel(10, 10) == 2);               // not refilled
+
+    create((FcWindow){ .id = 2, .x = 50, .y = 50, .w = 100, .h = 100, .background = 3 });
+    drain(ev, 8);
+    set_background(1, FC_BACKGROUND_NONE);
+    set_background(0, FC_BACKGROUND_NONE);
+    destroy(2);
+    CHECK(drain(ev, 8) == 3);                       // still exposed, not filled
+    CHECK(screen_pixel(60, 60) == 3 && screen_pixel(120, 120) == 3);
+
+    set_background(77, 1);                          // unknown: dropped
+    switch_mode(FC_MODE_SINGLE, FC_RESOLUTION_640X480);
+    set_background(0, 6);                           // outside GUI mode: dropped
+    switch_mode(FC_MODE_GUI, FC_RESOLUTION_640X480);
+    drain(ev, 8);
+    CHECK(screen_pixel(120, 120) == 0);             // the root is black again
+    create((FcWindow){ .id = 2, .x = 50, .y = 50, .w = 100, .h = 100, .background = 3 });
+    destroy(2);
+    drain(ev, 8);
+    CHECK(screen_pixel(120, 120) == 0);
+}
+
 int main(void)
 {
     test_builders();
@@ -1051,6 +1103,7 @@ int main(void)
     test_move_off_screen();
     test_resize();
     test_configure_dropped();
+    test_set_background();
     comm_stop();
     output_stop();
     fb_free(&card);

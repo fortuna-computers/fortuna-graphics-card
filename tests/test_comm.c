@@ -238,7 +238,7 @@ static void test_busy_threshold(void)
 static void test_unknown_opcode_skipped(void)
 {
     reset_card();
-    uint8_t cmd[3] = { 0x99, 0x00, 0xEF };   // reserved, info, reserved
+    uint8_t cmd[3] = { 0x9A, 0x00, 0xEF };   // reserved, info, reserved
     comm_test_transfer(cmd, nullptr, sizeof cmd);
     CHECK(rxq_count() == 0);
     FcEvent ev[2];

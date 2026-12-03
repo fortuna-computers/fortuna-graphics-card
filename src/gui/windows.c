@@ -578,6 +578,23 @@ bool gui_wants_motion(uint16_t id)
     return at >= 0 && (gui.stack[at].flags & GUI_FLAG_MOTION) != 0;
 }
 
+bool gui_set_background(uint16_t id, uint8_t color)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: background %u for window %u dropped: no such window\n", color, id);
+        return false;
+    }
+    Window *w = &gui.stack[at];
+    if (w->background == color) {
+        printf("gui: window %u: background %u again, nothing to do\n", id, color);
+        return true;
+    }
+    w->background = color;
+    printf("gui: window %u: background %u from now on\n", id, color);
+    return true;
+}
+
 bool gui_set_zone_set(uint16_t id, uint8_t set)
 {
     int at = find(id);

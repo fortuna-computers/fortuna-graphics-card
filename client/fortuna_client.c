@@ -366,6 +366,14 @@ int fc_window_zone_set(uint8_t *buf, size_t max, uint16_t id, uint8_t set)
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_set_background(uint8_t *buf, size_t max, uint16_t id, uint8_t color)
+{
+    uint8_t cmd[4] = { 0x99 };
+    put_u16(&cmd[1], id);
+    cmd[3] = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_pointer(uint8_t *buf, size_t max, bool show)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);

@@ -252,6 +252,7 @@ static const Command commands[256] = {
                .stream_len = cmd_define_zone_set_len, .stream = cmd_define_zone_set_data,
                .end = cmd_define_zone_set_end },
     [0x98] = { .name = "window zone set", .param_len = 3, .run = cmd_window_zone_set },
+    [0x99] = { .name = "set background", .param_len = 3, .run = cmd_set_background },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },

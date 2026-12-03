@@ -15,6 +15,6 @@ target_link_options(fortuna PRIVATE
     -sALLOW_MEMORY_GROWTH=1
     # The page's command dropdown calls the client-library builders: each
     # command it offers adds its fc_* builder here.
-    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_fc_info,_fc_mode_switch,_fc_aspect_ratio,_fc_clear,_fc_pixel,_fc_pixels,_fc_pixels_colored,_fc_line,_fc_polyline,_fc_circle,_fc_rect,_fc_swap,_fc_scroll,_fc_motion_events,_fc_set_target,_fc_destroy_window,_fc_configure_window,_fc_set_focus,_fc_define_zone_set,_fc_window_zone_set,_page_create_window,_page_set_insets,_fc_pointer,_fc_defragment,_fc_echo,_fc_demo,_fc_upload_image,_fc_delete_image,_fc_upload_font,_fc_delete_font,_fc_text,_fc_show_fps,_fc_image,_page_image_advanced,_fc_raw_pixels
+    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_fc_info,_fc_mode_switch,_fc_aspect_ratio,_fc_clear,_fc_pixel,_fc_pixels,_fc_pixels_colored,_fc_line,_fc_polyline,_fc_circle,_fc_rect,_fc_swap,_fc_scroll,_fc_motion_events,_fc_set_target,_fc_destroy_window,_fc_configure_window,_fc_set_focus,_fc_define_zone_set,_fc_window_zone_set,_fc_set_background,_page_create_window,_page_set_insets,_fc_pointer,_fc_defragment,_fc_echo,_fc_demo,_fc_upload_image,_fc_delete_image,_fc_upload_font,_fc_delete_font,_fc_text,_fc_show_fps,_fc_image,_page_image_advanced,_fc_raw_pixels
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString)
 set_property(TARGET fortuna APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html)

@@ -30,7 +30,8 @@
 // The rest of the title bar is a move zone: the card drags the window by
 // itself and says where it ended with "configured"; Esc during the drag
 // puts it back (the demo's navigation leaves Esc to the card then) (task
-// 17.9).
+// 17.9). The root's background is the desktop's dark green (set
+// background), so what a window uncovers is filled with it, not black.
 #include "comm/comm_local.h"
 #include "fortuna_client.h"
 #include "gfx.h"
@@ -707,6 +708,9 @@ static void start_gui(const FcInfo *info)
     uint8_t b[64];
     run(b, fc_mode_switch(b, sizeof b, FC_MODE_GUI,
                           wide ? FC_RESOLUTION_848X480 : FC_RESOLUTION_640X480));
+    // The card fills what windows uncover with the desktop's color, so the
+    // moment before the repaint (dots, panel) hardly shows.
+    run(b, fc_set_background(b, sizeof b, 0, C_DARK_GREEN));
     // Zone set 0, which new windows use: the title bar buttons, then the
     // rest of the title bar to drag (the first zone that matches wins).
     FcZone zones[BUTTONS + 1];

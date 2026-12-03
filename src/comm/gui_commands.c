@@ -291,3 +291,15 @@ void cmd_window_zone_set(Framebuffer *fb, const uint8_t *params)
     }
     gui_set_zone_set(window, params[2]);
 }
+
+// 0x99: id, color (255 = none). Only later fills use it.
+void cmd_set_background(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: set background (window %u) dropped: not in GUI mode\n", window);
+        return;
+    }
+    gui_set_background(window, params[2]);
+}

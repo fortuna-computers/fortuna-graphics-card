@@ -22,8 +22,8 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 | 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
 | 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
 | 0x80–0x8F | Surfaces (version 2) |
-| 0x90–0x98 | GUI mode: windows |
-| 0x99–0xEF | Reserved |
+| 0x90–0x99 | GUI mode: windows |
+| 0x9A–0xEF | Reserved |
 | 0xF0–0xFF | Special commands |
 
 ### Info (0x00)
@@ -156,7 +156,7 @@ Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7
 
 ### GUI mode
 
-Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10: until a command is, it is skipped as an unknown opcode.
+Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10 (0x99 with 17.9): until a command is, it is skipped as an unknown opcode.
 
 | Opcode | Command | Parameters |
 | --- | --- | --- |
@@ -169,6 +169,7 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 | 0x96 | Motion events | id, on (1 byte: 0 = off, other = on) |
 | 0x97 | Define zone set | set (1 byte, 0–7), count (1 byte, up to 16), then each zone: x1, y1, x2, y2 (signed 16 bits), action (1 byte) |
 | 0x98 | Window zone set | id, set (1 byte; 255 = none) |
+| 0x99 | Set background | id, color (1 byte; 255 = none) |
 
 - Window ids are 16 bits, chosen by the host; 0 is the root, created on entering GUI mode.
 - Outside GUI mode, all of them except 0x96 are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged). In terminal mode all are dropped, as with other commands.
@@ -178,6 +179,7 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 - Configure is always the geometry given: x = y = -32768 is an ordinary position and no "configured" event comes back. It is dropped when the id is 0 or unknown, or width or height is 0. The same geometry again changes nothing.
 - Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
 - Entering GUI mode empties every zone set. Window zone set (0x98) is dropped for the root and popups.
+- Set background: the color the card fills the window's newly visible areas with from then on (both parts), as the create's background does; 255 = none (not filled). Nothing is filled or exposed at once: the window manager paints the window if the change should show now. Works on the root too, whose background is black on entering GUI mode (a desktop color there hides the moment between the card's fill and the window manager's repaint). Dropped for an unknown id. The same color again changes nothing.
 - Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
 
 ### Version 2

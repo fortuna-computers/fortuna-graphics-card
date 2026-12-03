@@ -540,14 +540,16 @@ static void test_gui_drag(void)
 }
 
 // Pixels on the bare desktop (no window, not the panel or its shadow, not
-// the menu bar or the footer) that are black: the root's background, filled
-// by the card, that the WM didn't repaint.
-static int black_on_desk(void)
+// the menu bar or the footer) that aren't the desktop's: dark green with a
+// green dot every 8 px from (4, 24). The card fills what windows uncover
+// with the root's background (dark green, set by the WM); a pixel off the
+// pattern there is an area the WM didn't repaint (its dot missing).
+static int unpainted_desk(void)
 {
     enum { PANEL_X = 120, PANEL_Y = 232, PANEL_RIGHT = 524, PANEL_BOTTOM = 444 };
     uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
     int n = gui_window_ids(ids, FORTUNA_GUI_MAX_WINDOWS);
-    int black = 0;
+    int wrong = 0;
     for (int y = 20; y < 480 - DEMO_FOOTER_HEIGHT; y++)
         for (int x = 0; x < 640; x++) {
             if (x >= PANEL_X && x < PANEL_RIGHT && y >= PANEL_Y && y < PANEL_BOTTOM)
@@ -558,9 +560,11 @@ static int black_on_desk(void)
                 covered = gui_window_rect(ids[i], &r) && x >= r.x && x < r.x + r.w
                           && y >= r.y && y < r.y + r.h;
             }
-            black += !covered && fb_get_pixel(&fb, (int16_t)x, (int16_t)y) == 0;
+            bool dot = x % 8 == 4 && y % 8 == 0;   // from (4, 24), every 8 px
+            uint8_t want = dot ? 4 : 2;            // green, dark green (gfx.h)
+            wrong += !covered && fb_get_pixel(&fb, (int16_t)x, (int16_t)y) != want;
         }
-    return black;
+    return wrong;
 }
 
 // Fast, wide drags of the app windows, several moves per frame, partly off
@@ -580,7 +584,7 @@ static void test_gui_drag_fast(void)
     key(KEY_N);
     key(KEY_N);
     key(KEY_P);
-    CHECK(black_on_desk() == 0);
+    CHECK(unpainted_desk() == 0);
     uint32_t seed = 12345;
     for (int round = 0; round < 40; round++) {
         uint16_t ids[FORTUNA_GUI_MAX_WINDOWS];
@@ -602,13 +606,13 @@ static void test_gui_drag_fast(void)
             input_mouse_report((int16_t)dx, (int16_t)dy, 0, 1);
             if (k % 3 == 0) {
                 run_frames(1);
-                CHECK(black_on_desk() == 0);   // as shown at that VSync
+                CHECK(unpainted_desk() == 0);   // as shown at that VSync
             }
         }
         input_mouse_report(0, 0, 0, 0);
         run_frames(3);
-        if (black_on_desk() > 0) {
-            CHECK(!"black left on the desktop");
+        if (unpainted_desk() > 0) {
+            CHECK(!"the desktop not repainted");
             printf("  after round %d\n", round);
             break;
         }

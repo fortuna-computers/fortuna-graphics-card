@@ -36,7 +36,7 @@ static_assert(FORTUNA_GUI_MAX_WINDOWS >= 1 && FORTUNA_GUI_MAX_WINDOWS <= 255,
 
 enum {
     GUI_ROOT = 0,
-    GUI_ROOT_BACKGROUND = 0,   // black; no command can change it
+    GUI_ROOT_BACKGROUND = 0,   // black on entering GUI mode (gui_set_background)
     GUI_BACKGROUND_NONE = 255, // the card doesn't fill exposed areas
     GUI_EXPOSE_RECTS = 4,      // more for one part: one rectangle around them all
     GUI_PLACE_AUTO = -32768,   // x and y both: the card places the window
@@ -124,6 +124,12 @@ bool gui_destroy(uint16_t id);
 // parts, filled with its background). Returns false, after logging, for the
 // root, a popup or an unknown id. The same insets again change nothing.
 bool gui_set_insets(uint16_t id, GuiInsets insets);
+
+// The color the window's newly visible areas are filled with from now on
+// (GUI_BACKGROUND_NONE: not filled); the root's too. Fills and exposes
+// nothing now. Returns false, after logging, for an unknown id; the same
+// color again changes nothing.
+bool gui_set_background(uint16_t id, uint8_t color);
 
 // Moves or resizes a window (configure), keeping its place in the stack.
 // A move (same size) copies the pixels it showed and still shows, and
