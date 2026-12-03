@@ -25,6 +25,12 @@
 #define FORTUNA_GUI_MAX_WINDOWS 32
 #endif
 
+// Grab margin: px outside a framed window where a left press still reaches
+// its frame's zones (gui_margin_zone), so thin borders are easy to grab.
+#ifndef FORTUNA_GUI_GRAB_MARGIN
+#define FORTUNA_GUI_GRAB_MARGIN 5
+#endif
+
 // Placement by the card: each new window a step down and right of the
 // previous one (gui.md § Automatic placement).
 #ifndef FORTUNA_GUI_CASCADE_STEP
@@ -213,3 +219,11 @@ typedef struct GuiZone GuiZone;
 // (the press is known to be in the frame); false for none, or a window
 // with no frame or that doesn't exist.
 bool gui_frame_zone(uint16_t window, int x, int y, GuiZone *zone);
+
+// A left press at screen (x, y) in a window's grab margin
+// (FORTUNA_GUI_GRAB_MARGIN around each window with a frame): walking the windows top-down, the first one whose
+// rectangle holds the point ends the search (false: the press is an
+// ordinary one); the first one whose margin holds it and whose zones hold
+// the nearest frame pixel wins: hit is that window's frame there (clamped
+// coordinates), zone the zone. A window above covers the margins below it.
+bool gui_margin_zone(int x, int y, GuiHit *hit, GuiZone *zone);

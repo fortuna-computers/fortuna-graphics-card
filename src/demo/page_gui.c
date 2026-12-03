@@ -32,7 +32,8 @@
 // puts it back (the demo's navigation leaves Esc to the card then) (task
 // 17.9). The borders and corners are resize zones: the card draws a rubber
 // band that follows the pointer and sends "resize requested" at the
-// release; the WM answers with configure (task 17.10). The root's
+// release; the WM answers with configure (task 17.10). The card's grab
+// margin lets a press a few px outside the thin border grab it too. The root's
 // background is the desktop's dark green (set background), so what a
 // window uncovers is filled with it, not black.
 #include "comm/comm_local.h"

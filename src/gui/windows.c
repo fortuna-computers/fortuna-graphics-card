@@ -500,6 +500,31 @@ bool gui_window_rect(uint16_t window, GuiRect *rect)
     return true;
 }
 
+static int clamp_to(int v, int low, int high)
+{
+    return v < low ? low : v > high ? high : v;
+}
+
+bool gui_margin_zone(int x, int y, GuiHit *hit, GuiZone *zone)
+{
+    for (int i = gui.count - 1; i > 0; i--) {
+        const Window *w = &gui.stack[i];
+        GuiRect r = w->rect;
+        if (rect_contains(window_box(w), x, y))
+            return false;
+        int m = FORTUNA_GUI_GRAB_MARGIN;
+        if (m == 0 || !has_frame(w) || x < r.x - m || x >= r.x + r.w + m || y < r.y - m
+            || y >= r.y + r.h + m)
+            continue;
+        int fx = clamp_to(x - r.x, 0, r.w - 1), fy = clamp_to(y - r.y, 0, r.h - 1);
+        if (gui_zones_find(w->zone_set, r.w, r.h, fx, fy, zone)) {
+            *hit = (GuiHit){ w->id, GUI_PART_FRAME, (int16_t)fx, (int16_t)fy };
+            return true;
+        }
+    }
+    return false;
+}
+
 bool gui_window_insets(uint16_t window, GuiInsets *insets)
 {
     int i = find(window);

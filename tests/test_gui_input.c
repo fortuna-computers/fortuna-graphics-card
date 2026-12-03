@@ -1185,6 +1185,42 @@ static void test_resize_mode_switch(void)
     CHECK(n == 1 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, false, 320, 240));
 }
 
+// The grab margin (FORTUNA_GUI_GRAB_MARGIN, 5 px): a left press just
+// outside a framed window reaches the zone at the nearest frame pixel;
+// where no zone is there, or past the margin, the press is an ordinary one.
+// A window above covers the margins of those below.
+static void test_resize_grab_margin(void)
+{
+    static_assert(FORTUNA_GUI_GRAB_MARGIN == 5, "the points below assume 5 px");
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    press_at(404, 304);   // 4 px right of and below window 2's corner (399,299)
+    CHECK(events(ev, MAX_EVENTS) == 0 && band_at(200, 150, 200, 150));
+    pointer_to(414, 314, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_resize(&ev[0], 2, 200, 150, 210, 160));
+
+    int k = click(405, 304, ev);   // past the margin: the root's (focused now)
+    CHECK(k == 3 && is_focus(&ev[0], 0, 2)
+          && is_button(&ev[1], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 405, 304));
+    k = click(403, 250, ev);       // nearest frame pixel (199, 100): no zone there
+    CHECK(k == 2 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 403, 250));
+    pointer_to(404, 304, 1 << INPUT_BUTTON_RIGHT);   // other buttons: ordinary
+    buttons(0);
+    k = events(ev, MAX_EVENTS);
+    CHECK(k == 2 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_RIGHT, true, 404, 304));
+
+    // Window 1 (100,100 200x150) on top: window 2's margin under it is
+    // covered; window 1's own margin over window 2 wins.
+    set_focus(1);
+    flush();
+    k = click(301, 251, ev);   // 2 px past window 1's corner, inside window 2
+    CHECK(k == 0 && band_off());   // a resize to its own size
+    k = click(199, 160, ev);   // left of window 2, inside window 1's client area
+    CHECK(k == 2 && is_button(&ev[0], 1, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 96, 40));
+}
+
 // The event's bytes (type 7), parsed by the client library.
 static void test_resize_parser(void)
 {
@@ -1232,6 +1268,7 @@ int main(void)
     test_resize_cancel();
     test_resize_host_changes();
     test_resize_mode_switch();
+    test_resize_grab_margin();
     fb_free(&card);
     return check_exit_code();
 }

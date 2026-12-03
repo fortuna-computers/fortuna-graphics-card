@@ -576,18 +576,23 @@ static void test_gui_resize(void)
     CHECK(!fb_band_frame(&fb).on && newest_at(24, 24, 310, 190));
     CHECK(fb_get_pixel(&fb, 280, 30) == 1);   // navy title bar, left of the buttons
 
-    mouse_to(24, 100, 1);    // the left border, to 110 wide: the WM makes it 120
-    mouse_to(224, 100, 1);
-    mouse_to(224, 100, 0);
-    CHECK(newest_at(214, 24, 120, 190));
+    mouse_to(337, 100, 1);   // 4 px right of the border (the grab margin)
+    mouse_to(347, 100, 1);
+    mouse_to(347, 100, 0);
+    CHECK(newest_at(24, 24, 320, 190));
 
-    mouse_to(333, 213, 1);   // the corner again, then Esc
+    mouse_to(24, 100, 1);    // the left border, to 110 wide: the WM makes it 120
+    mouse_to(234, 100, 1);
+    mouse_to(234, 100, 0);
+    CHECK(newest_at(224, 24, 120, 190));
+
+    mouse_to(343, 213, 1);   // the corner again, then Esc
     mouse_to(400, 300, 1);
     CHECK(fb_band_frame(&fb).on);
     key(KEY_ESCAPE);
     CHECK(!on_menu() && !fb_band_frame(&fb).on);
     mouse_to(400, 300, 0);
-    CHECK(newest_at(214, 24, 120, 190));
+    CHECK(newest_at(224, 24, 120, 190));
     key(KEY_ESCAPE);
     CHECK(on_menu());
 }
