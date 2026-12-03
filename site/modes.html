@@ -112,5 +112,18 @@ setting to 16:9 or Full, or it may squeeze the picture to 4:3.</p>
 (<a href="api.html#fc_info"><code>fc_info</code></a>) tells the host how much there is.</p>
 </main>
 <footer>Fortuna Graphics Card · <a href="https://github.com/fortuna-computers/fortuna-graphics-card">source on GitHub</a></footer>
+<dialog class="lightbox"><img alt=""></dialog>
+<script>
+// Click a screenshot to see it full size; click again or Esc to close.
+const box = document.querySelector('.lightbox');
+for (const img of document.querySelectorAll('.gallery img.screen')) {
+  img.addEventListener('click', () => {
+    box.firstChild.src = img.src;
+    box.firstChild.alt = img.alt;
+    box.showModal();
+  });
+}
+box.addEventListener('click', () => box.close());
+</script>
 </body>
 </html>
