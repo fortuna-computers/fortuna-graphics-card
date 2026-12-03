@@ -281,7 +281,14 @@ static void start_pixels(void)
         bool ok = in_vblank();
         if (ok) {
             pio_interrupt_clear(pio0, 1);    // stale "active line" flags from while RGB was stopped
-            pio_sm_set_enabled(pio0, RGB_SM, true);
+            // Restart all three clock dividers together, so RGB's ticks fall at the same
+            // place within hsync's pixel clock on every start. Started alone, its divider
+            // lands at a random system clock, shifting the pixels against hsync by a
+            // fraction of a pixel from one start to the next, and the monitor (which
+            // samples in step with hsync) shows them sharp or blurred by turns.
+            // hsync and vsync are already running: their current cycle stretches once,
+            // in vertical blanking.
+            pio_enable_sm_mask_in_sync(pio0, (1u << HSYNC_SM) | (1u << VSYNC_SM) | (1u << RGB_SM));
         }
         restore_interrupts(irq_state);
         if (ok)
