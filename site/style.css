@@ -59,7 +59,9 @@ th { background: var(--panel); }
 
 /* Pictures of the card's screen: crisp pixels, never wider than the page. */
 img { max-width: 100%; height: auto; }
-img.screen, img.example, canvas.screen { image-rendering: pixelated; }
+img.screen, img.example { image-rendering: pixelated; }
+/* The live emulator scales by any factor: smooth it, or pixels come out uneven. */
+canvas.screen { image-rendering: auto; }
 img.screen { display: block; border: 1px solid var(--line); }
 figure { margin: 1rem 0; }
 figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.3rem; }
