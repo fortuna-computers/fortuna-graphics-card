@@ -66,6 +66,7 @@ figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.3rem; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
 .gallery figure { margin: 0; }
 .gallery img.screen { width: 100%; }
+img.photo { display: block; width: 100%; border: 1px solid var(--line); }
 
 /* The emulator on the front page. */
 .emulator { margin: 1rem 0; }

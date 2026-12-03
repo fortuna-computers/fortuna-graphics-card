@@ -12,6 +12,11 @@ and in the browser as WebAssembly.
 **[Try it in your browser](https://fortuna-computers.github.io/fortuna-graphics-card/)**, and
 read about the schematic, modes, communication and the API on the same site.
 
+<p>
+  <img src="site/img/desk.jpg" width="49%" alt="The card driving a monitor, with a USB keyboard and mouse">
+  <img src="site/img/board.jpg" width="49%" alt="The card's perfboard: Pico 2, USB hub, VGA connector, host connectors and buzzer">
+</p>
+
 ## Building
 
 ```
