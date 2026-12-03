@@ -22,9 +22,18 @@ bool drag_moving(void);
 // The pointer moved to (x, y) on screen.
 void drag_pointer(int x, int y);
 
-// Moves the window to where the pointer has taken it, unless it moved
-// already during this VSync. Called on every pass of the card's loop.
+// Moves the window to where the pointer has taken it, at most once per
+// VSync, and only once the video has passed the rows the move touches
+// (the old and new rectangles; output_scan_row), so the copy and the
+// repaint have until the video comes back to them, nearly a whole frame,
+// instead of the blanking. When those rows reach the screen's bottom, the
+// move waits for the blanking. Called on every pass of the card's loop.
 void drag_step(void);
+
+// False while a move is waiting for the video to pass its rows: the
+// demo's next frame (its WM repaints what the move uncovers) waits with
+// it, so both are drawn in the same pass.
+bool drag_ready(void);
 
 // The left button came up at (x, y): "configured" if the window ends
 // elsewhere than it started, then the last move. Ends the drag.

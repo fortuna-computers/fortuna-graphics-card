@@ -120,9 +120,13 @@ static void run_demo(void)
     }
     // A drag moves the window only in a pass where the demo draws its next
     // frame (no swap pending), so its WM repaints what the move uncovered
-    // before the frame is shown, not a frame later.
-    if (!fb_swap_pending(card_fb))
+    // at once. While the move waits for the video to pass its rows
+    // (drag.c), the demo's frame waits with it.
+    if (!fb_swap_pending(card_fb)) {
+        if (!drag_ready())
+            return;
         drag_step();
+    }
     demo_step();
 }
 

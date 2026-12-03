@@ -96,6 +96,12 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
+// The whole frame is read at once (output_frame): never in the middle of it.
+int output_scan_row(void)
+{
+    return OUTPUT_NO_BEAM;
+}
+
 bool output_frame(void)
 {
     vsyncs++;

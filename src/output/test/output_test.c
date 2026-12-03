@@ -61,6 +61,20 @@ uint32_t output_vsync_count(void)
     return vsyncs;
 }
 
+// The whole frame is read at once (output_frame), so no beam unless a test
+// plays one (output_test_set_scan_row).
+static int scan_row = OUTPUT_NO_BEAM;
+
+int output_scan_row(void)
+{
+    return scan_row;
+}
+
+void output_test_set_scan_row(int row)
+{
+    scan_row = row;
+}
+
 bool output_frame(void)
 {
     vsyncs++;
@@ -72,6 +86,7 @@ bool output_frame(void)
 void output_stop(void)
 {
     shown = nullptr;
+    scan_row = OUTPUT_NO_BEAM;
     aspect = OUTPUT_ASPECT_4_3;   // the next test starts like a fresh card
 }
 

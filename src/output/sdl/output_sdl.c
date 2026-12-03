@@ -272,6 +272,12 @@ uint32_t output_vsync_count(void)
     return (uint32_t)SDL_GetAtomicInt(&vsyncs);
 }
 
+// The whole frame is read at once (output_frame): never in the middle of it.
+int output_scan_row(void)
+{
+    return OUTPUT_NO_BEAM;
+}
+
 // Between two frames: nothing reads the framebuffer now.
 static void switch_mode_if_asked(void)
 {

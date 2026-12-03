@@ -14,6 +14,7 @@
 #include "input/input.h"
 #include "input/input_core.h"
 #include "output/output.h"
+#include "output_test.h"
 
 #include <string.h>
 
@@ -924,6 +925,51 @@ static void test_drag_edges_and_host(void)
     CHECK(n >= 1 && is_configured(&ev[0], 1, 110, 110, 200, 150));
 }
 
+// On a card whose video sends rows one by one, a move waits until the
+// video is below the rows it touches (old and new rectangles), once per
+// VSync; when they reach the screen's bottom, for the blanking. The release
+// moves at once.
+static void test_drag_follows_the_beam(void)
+{
+    press_title();
+    FcEvent ev[MAX_EVENTS];
+    output_test_set_scan_row(100);
+    pointer_to(270, 190, 1 << INPUT_BUTTON_LEFT);   // to 220,180: rows 150..329
+    output_frame();
+    flush();
+    CHECK(window2_at(200, 150));
+    output_test_set_scan_row(329);
+    flush();
+    CHECK(window2_at(200, 150));
+    output_test_set_scan_row(OUTPUT_SCAN_BLANKING);   // the band doesn't reach the bottom
+    flush();
+    CHECK(window2_at(200, 150));
+    output_test_set_scan_row(330);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(window2_at(220, 180) && exposed_area(ev, n, 1, FC_PART_CLIENT) > 0);
+    pointer_to(280, 200, 1 << INPUT_BUTTON_LEFT);   // same VSync: waits
+    output_test_set_scan_row(470);
+    flush();
+    CHECK(window2_at(220, 180));
+
+    // Down to 290,340 + 10: rows 180..489, past the bottom: the blanking.
+    pointer_to(340, 350, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    output_test_set_scan_row(479);
+    flush();
+    CHECK(window2_at(220, 180));
+    output_test_set_scan_row(OUTPUT_SCAN_BLANKING);
+    flush();
+    CHECK(pixel(290, 340) == 2 && pixel(289, 350) != 2 && pixel(489, 479) == 2);
+
+    output_test_set_scan_row(0);   // the release doesn't wait
+    pointer_to(300, 300, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_configured(&ev[0], 2, 250, 290, 200, 150) && window2_at(250, 290));
+    output_test_set_scan_row(OUTPUT_NO_BEAM);
+}
+
 // A mode switch in the middle of a drag ends it: the mouse is the host's
 // in graphics mode at once (the switch put the pointer in the middle).
 static void test_drag_mode_switch(void)
@@ -963,6 +1009,7 @@ int main(void)
     test_drag_other_buttons();
     test_drag_edges_and_host();
     test_drag_mode_switch();
+    test_drag_follows_the_beam();
     fb_free(&card);
     return check_exit_code();
 }

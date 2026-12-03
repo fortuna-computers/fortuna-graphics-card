@@ -76,19 +76,42 @@ static bool same_place(GuiRect a, GuiRect b)
     return a.x == b.x && a.y == b.y;
 }
 
+// Whether the video is past the rows a move from `now` to `to` touches:
+// below both rectangles, or in the blanking when they reach the bottom.
+static bool beam_past(GuiRect now, GuiRect to)
+{
+    GuiRect screen;
+    if (!gui_window_rect(GUI_ROOT, &screen))
+        return true;
+    int bottom = now.y + now.h > to.y + to.h ? now.y + now.h : to.y + to.h;
+    int row = output_scan_row();
+    if (row == OUTPUT_SCAN_BLANKING)
+        return bottom >= screen.h;
+    return row >= bottom;   // OUTPUT_NO_BEAM: always
+}
+
+// The move waiting for this VSync, if any (false: none, or done).
+static bool move_due(GuiRect *now, GuiRect *to)
+{
+    if (!drag_moving() || output_vsync_count() == drag.vsync || !window_now(now))
+        return false;
+    *to = wanted(*now);
+    return !same_place(*to, *now);
+}
+
+bool drag_ready(void)
+{
+    GuiRect now, to;
+    return !move_due(&now, &to) || beam_past(now, to);
+}
+
 void drag_step(void)
 {
-    if (!drag_moving())
-        return;
-    uint32_t vsync = output_vsync_count();
-    GuiRect now;
-    if (vsync == drag.vsync || !window_now(&now))
-        return;
-    GuiRect to = wanted(now);
-    if (same_place(to, now))
+    GuiRect now, to;
+    if (!move_due(&now, &to) || !beam_past(now, to))
         return;
     gui_configure(drag.window, to);
-    drag.vsync = vsync;
+    drag.vsync = output_vsync_count();
 }
 
 void drag_release(int x, int y)

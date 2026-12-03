@@ -96,7 +96,7 @@ static uint hsync_offset, vsync_offset, rgb_offset;
 static const pio_program_t *rgb_program;   // the one loaded in PIO0
 static int rgb_chan_0, rgb_chan_1;
 static const void *next_line_address;   // read by DMA channel 1
-static int current_line;                // screen line DMA channel 0 is sending
+static volatile int current_line;       // screen line DMA channel 0 is sending
 static const uint8_t *frame_pixels;     // buffer the frame being sent comes from
 static bool flip_at_vsync;              // the frame being sent comes from the other buffer
 static volatile uint32_t vsyncs;        // bumped as vertical blanking starts
@@ -466,6 +466,16 @@ bool output_set_mode(FbResolution resolution, bool double_buffer)
 uint32_t output_vsync_count(void)
 {
     return vsyncs;
+}
+
+// The line count stays at 0 from the last line's end through blanking and
+// line 0; the vsync state machine tells blanking apart.
+int output_scan_row(void)
+{
+    int line = current_line;
+    if (line == 0 && in_vblank())
+        return OUTPUT_SCAN_BLANKING;
+    return fb->height == SCREEN_LINES ? line : line / 2;
 }
 
 // One pass of core 1's loop: the frame is already on screen (the DMA reads the framebuffer

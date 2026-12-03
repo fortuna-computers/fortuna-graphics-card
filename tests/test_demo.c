@@ -16,6 +16,7 @@
 #include "input/input_core.h"
 #include "output/emulator/edid_emulator.h"
 #include "output/output.h"
+#include "output_test.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -619,6 +620,31 @@ static void test_gui_drag_fast(void)
     }
 }
 
+// On the Pico the move waits for the video to pass the rows it touches,
+// and the demo's frame (its WM's repaint) waits with it: both are drawn in
+// the same pass. Window 1: 24,24, 260x160, title bar navy at 30,30.
+static void test_gui_drag_beam(void)
+{
+    start_card();
+    start_demo();
+    input_keyboard_connected(true);
+    input_mouse_connected(true);
+    key(KEY_4);
+    run_frames(2);
+    key(KEY_N);
+    mouse_to(100, 32, 0);
+    mouse_to(100, 32, 1);
+    output_test_set_scan_row(100);   // inside rows 24..233 of the move
+    mouse_to(150, 82, 1);
+    CHECK(fb_get_pixel(&fb, 30, 30) == 1 && fb_get_pixel(&fb, 80, 80) != 1);
+    output_test_set_scan_row(234);
+    run_frames(1);
+    CHECK(fb_get_pixel(&fb, 80, 80) == 1 && fb_get_pixel(&fb, 30, 30) != 1);
+    CHECK(unpainted_desk() == 0);    // repainted in the same pass
+    output_test_set_scan_row(OUTPUT_NO_BEAM);
+    mouse_to(150, 82, 0);
+}
+
 // On a 16:9 monitor the GUI page's WM asks the card (info query) and runs
 // GUI mode at 848x480, without pillar bars; the desktop spans the width.
 static void test_gui_wide(void)
@@ -656,6 +682,7 @@ int main(void)
     test_gui_buttons();
     test_gui_drag();
     test_gui_drag_fast();
+    test_gui_drag_beam();
     test_gui_wide();
     demo_stop();
     return check_exit_code();

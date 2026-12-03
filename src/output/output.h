@@ -58,6 +58,15 @@ bool output_set_mode(FbResolution resolution, bool double_buffer);
 // VSyncs since output_start; any core may read it.
 uint32_t output_vsync_count(void);
 
+// The framebuffer row the video is sending now (0 to height - 1; in
+// 240-line modes each row is sent twice), OUTPUT_SCAN_BLANKING in vertical
+// blanking, or OUTPUT_NO_BEAM on outputs that read the whole frame at once
+// (the emulators: as a row below every other, so nothing waits for it).
+// Core 0 uses it to draw a part of the screen while the video isn't there
+// (a window dragged by the card: comm drag.c). Any core may call it.
+enum { OUTPUT_SCAN_BLANKING = -1, OUTPUT_NO_BEAM = 0x7FFF };
+int output_scan_row(void);
+
 // One pass of Core 1's loop, which also polls the input: shows the current
 // frame and waits for the next one (~60 Hz). Returns false when the user
 // asked to quit. The test emulator has no clock: each call there is one
