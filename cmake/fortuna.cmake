@@ -25,7 +25,7 @@ option(FORTUNA_WORK_COUNTERS "Count pixels drawn (emulator timing model)" ON)
 set(FORTUNA_SPI_QUEUE_SIZE 8192 CACHE STRING "SPI receive queue size in bytes")
 set(FORTUNA_EVENT_QUEUE_BYTES 8192 CACHE STRING "Event queue size in bytes")
 set(FORTUNA_GUI_MAX_WINDOWS 32 CACHE STRING "GUI mode: maximum windows, root included (1-255)")
-set(FORTUNA_GUI_GRAB_MARGIN 5 CACHE STRING "GUI mode: px outside a window's frame that a left press still grabs its zones (0 = none)")
+set(FORTUNA_GUI_GRAB_INSIDE 5 CACHE STRING "GUI mode: px of the client area along a framed edge where a left press grabs the frame's zones (0 = none)")
 
 # Size of the slot memory arena for uploaded images and fonts
 # (slot_memory.h), in bytes; 0 = the heap's largest free block minus

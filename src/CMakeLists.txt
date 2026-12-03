@@ -108,7 +108,7 @@ add_library(fortuna_gui STATIC gui/windows.c gui/region.c gui/zones.c)
 target_include_directories(fortuna_gui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fortuna_gui PUBLIC fortuna_framebuffer)
 target_compile_definitions(fortuna_gui PUBLIC FORTUNA_GUI_MAX_WINDOWS=${FORTUNA_GUI_MAX_WINDOWS}
-    FORTUNA_GUI_GRAB_MARGIN=${FORTUNA_GUI_GRAB_MARGIN})
+    FORTUNA_GUI_GRAB_INSIDE=${FORTUNA_GUI_GRAB_INSIDE})
 fortuna_warnings(fortuna_gui)
 
 # Images module: FVB format (shared with the converter), image slots, drawing.

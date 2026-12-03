@@ -173,19 +173,18 @@ static bool button_target(const InputEvent *ev, Target *t)
         return true;
     }
     if (ev->pressed && !gui_in.grabbed) {
-        // A left press in a window's grab margin reaches its frame's zones.
+        // A left press in a client area near a framed edge may reach the
+        // frame's zones (gui_edge_zone).
         GuiZone zone = {};
-        GuiHit margin;
-        bool in_margin = ev->button == INPUT_BUTTON_LEFT
-                         && gui_margin_zone(ev->x, ev->y, &margin, &zone);
-        *t = in_margin ? (Target){ margin.window, margin.part, margin.x, margin.y }
-                       : hit_target(ev);
+        GuiHit hit = gui_hit(ev->x, ev->y);
+        bool near_edge = ev->button == INPUT_BUTTON_LEFT && gui_edge_zone(&hit, &zone);
+        *t = (Target){ hit.window, hit.part, hit.x, hit.y };
         gui_press(t->window);
         gui_in.grabbed = true;
         gui_in.grab_lost = false;
         gui_in.grab_window = t->window;
         gui_in.grab_part = t->part;
-        bool on_zone = in_margin
+        bool on_zone = near_edge
                        || (ev->button == INPUT_BUTTON_LEFT && t->part == GUI_PART_FRAME
                            && gui_frame_zone(t->window, t->x, t->y, &zone));
         gui_in.on_zone_button = on_zone && zone.action >= GUI_ZONE_BUTTON;

@@ -594,8 +594,8 @@ static void test_zones_left_button_only(void)
     CHECK(n == 0);
     n = click(397, 298, ev);   // the resize corner (in the frame): a resize to its own size
     CHECK(n == 0);
-    n = click(394, 294, ev);   // the client area wins over the corner zone
-    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 191, 124));
+    n = click(388, 288, ev);   // the client area, past the grab width
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 185, 118));
     n = click(201, 250, ev);   // left border: no zone
     CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_FRAME, FC_BUTTON_LEFT, true, 1, 100));
 
@@ -1185,40 +1185,46 @@ static void test_resize_mode_switch(void)
     CHECK(n == 1 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, false, 320, 240));
 }
 
-// The grab margin (FORTUNA_GUI_GRAB_MARGIN, 5 px): a left press just
-// outside a framed window reaches the zone at the nearest frame pixel;
-// where no zone is there, or past the margin, the press is an ordinary one.
-// A window above covers the margins of those below.
-static void test_resize_grab_margin(void)
+// The grab width inside (FORTUNA_GUI_GRAB_INSIDE, 5 px): a left press in
+// the client area within 5 px of a framed edge reaches the zone on the
+// frame pixel just beyond it (a corner first, then either edge); with no
+// zone there, or further in, it is an ordinary client press. Outside the
+// window nothing grabs it. Window 2's client area: 203..396 x 170..296
+// (194 x 127).
+static void test_resize_grab_inside(void)
 {
-    static_assert(FORTUNA_GUI_GRAB_MARGIN == 5, "the points below assume 5 px");
+    static_assert(FORTUNA_GUI_GRAB_INSIDE == 5, "the points below assume 5 px");
     start_with_zones();
     FcEvent ev[MAX_EVENTS];
-    press_at(404, 304);   // 4 px right of and below window 2's corner (399,299)
+    press_at(394, 294);   // client (191, 124): to frame (197, 147), the corner zone
     CHECK(events(ev, MAX_EVENTS) == 0 && band_at(200, 150, 200, 150));
-    pointer_to(414, 314, 1 << INPUT_BUTTON_LEFT);
+    pointer_to(404, 304, 1 << INPUT_BUTTON_LEFT);
     buttons(0);
     int n = events(ev, MAX_EVENTS);
     CHECK(n == 1 && is_resize(&ev[0], 2, 200, 150, 210, 160));
 
-    int k = click(405, 304, ev);   // past the margin: the root's (focused now)
-    CHECK(k == 3 && is_focus(&ev[0], 0, 2)
-          && is_button(&ev[1], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 405, 304));
-    k = click(403, 250, ev);       // nearest frame pixel (199, 100): no zone there
-    CHECK(k == 2 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 403, 250));
-    pointer_to(404, 304, 1 << INPUT_BUTTON_RIGHT);   // other buttons: ordinary
+    n = click(391, 291, ev);   // client (188, 121): 6 px from the edges, the app's
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 188, 121));
+    n = click(395, 250, ev);   // near the right edge, but no zone on that border
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 192, 80));
+    pointer_to(394, 294, 1 << INPUT_BUTTON_RIGHT);   // other buttons: the app's
     buttons(0);
-    k = events(ev, MAX_EVENTS);
-    CHECK(k == 2 && is_button(&ev[0], 0, FC_PART_CLIENT, FC_BUTTON_RIGHT, true, 404, 304));
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && is_button(&ev[0], 2, FC_PART_CLIENT, FC_BUTTON_RIGHT, true, 191, 124));
+    n = click(402, 302, ev);   // just outside the window: the root's
+    CHECK(n == 3 && is_focus(&ev[0], 0, 2)
+          && is_button(&ev[1], 0, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 402, 302));
 
-    // Window 1 (100,100 200x150) on top: window 2's margin under it is
-    // covered; window 1's own margin over window 2 wins.
-    set_focus(1);
-    flush();
-    k = click(301, 251, ev);   // 2 px past window 1's corner, inside window 2
-    CHECK(k == 0 && band_off());   // a resize to its own size
-    k = click(199, 160, ev);   // left of window 2, inside window 1's client area
-    CHECK(k == 2 && is_button(&ev[0], 1, FC_PART_CLIENT, FC_BUTTON_LEFT, true, 96, 40));
+    // A zone on one edge alone: the right border resizes, here 2 px inside
+    // the client area near the bottom-right corner, which the corner zone
+    // also reaches (it comes first).
+    const FcZone right = { -3, 0, 0, 0, FC_ZONE_RESIZE_RIGHT };
+    define_zones(0, &right, 1);
+    press_at(394, 294);
+    pointer_to(404, 294, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n >= 1 && is_resize(&ev[n - 1], 2, 200, 150, 210, 150));
 }
 
 // The event's bytes (type 7), parsed by the client library.
@@ -1268,7 +1274,7 @@ int main(void)
     test_resize_cancel();
     test_resize_host_changes();
     test_resize_mode_switch();
-    test_resize_grab_margin();
+    test_resize_grab_inside();
     fb_free(&card);
     return check_exit_code();
 }

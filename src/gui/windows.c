@@ -500,24 +500,36 @@ bool gui_window_rect(uint16_t window, GuiRect *rect)
     return true;
 }
 
-static int clamp_to(int v, int low, int high)
+// One axis of a client point near an edge: the first frame pixel beyond
+// the edge it is within grab pixels of (a side with a frame only), else
+// the point as it is.
+static int to_edge(int v, int size, uint16_t inset_low, uint16_t inset_high, int grab)
 {
-    return v < low ? low : v > high ? high : v;
+    if (v < grab && inset_low > 0)
+        return -1;
+    if (v >= size - grab && inset_high > 0)
+        return size;
+    return v;
 }
 
-bool gui_margin_zone(int x, int y, GuiHit *hit, GuiZone *zone)
+bool gui_edge_zone(GuiHit *hit, GuiZone *zone)
 {
-    for (int i = gui.count - 1; i > 0; i--) {
-        const Window *w = &gui.stack[i];
-        GuiRect r = w->rect;
-        if (rect_contains(window_box(w), x, y))
-            return false;
-        int m = FORTUNA_GUI_GRAB_MARGIN;
-        if (m == 0 || !has_frame(w) || x < r.x - m || x >= r.x + r.w + m || y < r.y - m
-            || y >= r.y + r.h + m)
-            continue;
-        int fx = clamp_to(x - r.x, 0, r.w - 1), fy = clamp_to(y - r.y, 0, r.h - 1);
-        if (gui_zones_find(w->zone_set, r.w, r.h, fx, fy, zone)) {
+    int at = find(hit->window);
+    if (at < 0 || hit->part != GUI_PART_CLIENT || FORTUNA_GUI_GRAB_INSIDE == 0)
+        return false;
+    const Window *w = &gui.stack[at];
+    GuiRect c = client_size(w);
+    const GuiInsets *in = &w->insets;
+    int ex = to_edge(hit->x, c.w, in->left, in->right, FORTUNA_GUI_GRAB_INSIDE);
+    int ey = to_edge(hit->y, c.h, in->top, in->bottom, FORTUNA_GUI_GRAB_INSIDE);
+    if (ex == hit->x && ey == hit->y)
+        return false;
+    // A corner first, then either edge alone.
+    const int tries[3][2] = { { ex, ey }, { ex, hit->y }, { hit->x, ey } };
+    for (int i = 0; i < 3; i++) {
+        int fx = tries[i][0] + in->left, fy = tries[i][1] + in->top;
+        if ((tries[i][0] != hit->x || tries[i][1] != hit->y)
+            && gui_zones_find(w->zone_set, w->rect.w, w->rect.h, fx, fy, zone)) {
             *hit = (GuiHit){ w->id, GUI_PART_FRAME, (int16_t)fx, (int16_t)fy };
             return true;
         }

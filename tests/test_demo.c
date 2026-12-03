@@ -576,9 +576,9 @@ static void test_gui_resize(void)
     CHECK(!fb_band_frame(&fb).on && newest_at(24, 24, 310, 190));
     CHECK(fb_get_pixel(&fb, 280, 30) == 1);   // navy title bar, left of the buttons
 
-    mouse_to(337, 100, 1);   // 4 px right of the border (the grab margin)
-    mouse_to(347, 100, 1);
-    mouse_to(347, 100, 0);
+    mouse_to(328, 100, 1);   // 2 px inside the client area: grabs the right border
+    mouse_to(338, 100, 1);
+    mouse_to(338, 100, 0);
     CHECK(newest_at(24, 24, 320, 190));
 
     mouse_to(24, 100, 1);    // the left border, to 110 wide: the WM makes it 120
