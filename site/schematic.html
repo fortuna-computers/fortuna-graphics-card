@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schematic · Fortuna Graphics Card</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav>
+  <a class="name" href="index.html">Fortuna Graphics Card</a>
+  <a href="index.html">Home</a>
+  <a href="schematic.html" aria-current="page">Schematic</a>
+  <a href="modes.html">Modes</a>
+  <a href="communication.html">Communication</a>
+  <a href="api.html">API</a>
+  <a href="emulator.html">Web emulator</a>
+  <a href="https://github.com/fortuna-computers/fortuna-graphics-card">GitHub</a>
+</nav></header>
+<main>
+<h1>Schematic</h1>
+<p class="lead">The card is a Raspberry Pi Pico 2 and a handful of parts: the microcontroller does
+the video, the USB host and the communication in software.</p>
+
+<figure>
+  <a href="img/schematic.png"><img src="img/schematic.png" width="1754" height="1240"
+     alt="Schematic of the Fortuna VGA board: Pico 2, VGA connector, USB hub, buzzer and the two host connectors"></a>
+  <figcaption>The fortuna-vga board. Also as
+    <a href="https://github.com/fortuna-computers/fortuna-graphics-card/blob/master/schematic.pdf">PDF</a>
+    and as a <a href="https://github.com/fortuna-computers/fortuna-graphics-card/tree/master/schematic">KiCad project</a>.</figcaption>
+</figure>
+
+<h2>Components</h2>
+
+<h3>A1: Raspberry Pi Pico 2</h3>
+<p>The whole card. Its RP2350 runs the firmware on two cores: core 1 generates the VGA signal
+(with the PIO state machines) and reads the keyboard and mouse; core 0 receives commands and
+draws into the framebuffer. It is powered from the board's 5 V through D2, a 1N4148 diode, so
+the board supply and the Pico's own USB never feed each other.</p>
+
+<h3>J1: VGA connector</h3>
+<p>Colors come from a resistor DAC: each GPIO drives a color line through a resistor, and the
+monitor's 75 Ω termination turns it into a voltage.</p>
+<table>
+  <tr><th>Signal</th><th>Pico pin</th><th>Resistor</th></tr>
+  <tr><td>Red</td><td>GP21</td><td>R1, 270 Ω</td></tr>
+  <tr><td>Green (high bit)</td><td>GP20</td><td>R2, 470 Ω</td></tr>
+  <tr><td>Green (low bit)</td><td>GP19</td><td>R3, 1.2 kΩ</td></tr>
+  <tr><td>Blue</td><td>GP18</td><td>R7, 390 Ω</td></tr>
+  <tr><td>HSync</td><td>GP16</td><td>—</td></tr>
+  <tr><td>VSync</td><td>GP17</td><td>— (also goes to the host connector)</td></tr>
+  <tr><td>DDC SDA / SCL</td><td>GP14 / GP15</td><td>R11, R12: 4.7 kΩ pull-ups to 3.3 V</td></tr>
+</table>
+<p>That is 4 bits per pixel: red, two greens and blue, the card's 16 colors. The DDC lines
+read the monitor's EDID at power-on, so the card knows whether it is 4:3 or 16:9.</p>
+
+<h3>U2: CH334R USB hub, J2</h3>
+<p>The Pico's USB port works as a USB host. J2 brings the Pico's USB (5 V and the data lines,
+taken from its TP2/TP3 test pads) to U2, a four-port USB 2.0 hub, whose downstream ports take
+the keyboard and the mouse. Both can be plugged and unplugged while the card runs.</p>
+
+<h3>LS1, Q1: the bell</h3>
+<p>An active buzzer, switched by Q1, a 2N7000 MOSFET. GP11 drives the gate through R6 (100 Ω);
+R10 (100 kΩ) keeps it off while the Pico boots, and D1 absorbs the buzzer's kickback. The
+terminal's bell and the <code>output_bell</code> function use it.</p>
+
+<h3>SW2: demo switch</h3>
+<p>Connects GP10 to ground. When it is on at power-on, the card starts its built-in demo
+without a host.</p>
+
+<h3>J3: host connector</h3>
+<p>A 2x5 header with SPI and the four host signals: busy (GP13, R4 10 kΩ pull-up), interrupt
+(GP6, R5 10 kΩ pull-up), resync (GP12) and VSync. The pull-ups make the pins read "busy" and
+"no events" while the card boots. Pin by pin on the <a href="communication.html">Communication</a>
+page.</p>
+
+<h3>J5: serial header</h3>
+<p>Six pins in the layout of the usual FTDI USB-serial cable, which plugs straight in: the UART
+(GP0 TX, GP1 RX), 5 V and ground. This is the terminal's port.</p>
+</main>
+<footer>Fortuna Graphics Card · <a href="https://github.com/fortuna-computers/fortuna-graphics-card">source on GitHub</a></footer>
+</body>
+</html>

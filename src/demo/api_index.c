@@ -25,7 +25,6 @@ enum {
     KEY_DOWN = 0x51,
     KEY_UP = 0x52,
     KEY_KP_ENTER = 0x58,
-    MAX_ENTRIES = 10,
     // Main page: tiles in TILE_COLS columns.
     TILE_COLS = 3,
     TILE_W = 196,
@@ -41,18 +40,6 @@ enum {
     ROW_H = 34,
     DESCRIPTION_Y = 362,
 };
-
-typedef struct {
-    const ApiFunc *func;
-    const char *summary;   // one line on the section's page
-} ApiEntry;
-
-typedef struct {
-    const char *name;
-    const char *blurb[2];  // two short lines on its tile
-    const char *unit;      // what its entries are, for the tile: "functions"
-    ApiEntry entries[MAX_ENTRIES];
-} ApiSection;
 
 // The sections in reading order (the main page's tiles, row by row) and
 // their entries in page order.
@@ -124,9 +111,24 @@ enum { SECTIONS = sizeof sections / sizeof sections[0] };
 static int entry_count(int s)
 {
     int n = 0;
-    while (n < MAX_ENTRIES && sections[s].entries[n].func != nullptr)
+    while (n < API_MAX_ENTRIES && sections[s].entries[n].func != nullptr)
         n++;
     return n;
+}
+
+int api_section_count(void)
+{
+    return SECTIONS;
+}
+
+const ApiSection *api_section(int s, int *entries)
+{
+    if (s < 0 || s >= SECTIONS) {
+        fprintf(stderr, "demo: no API section %d\n", s);
+        return nullptr;
+    }
+    *entries = entry_count(s);
+    return &sections[s];
 }
 
 // ---- Pages -----------------------------------------------------------------------

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modes · Fortuna Graphics Card</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav>
+  <a class="name" href="index.html">Fortuna Graphics Card</a>
+  <a href="index.html">Home</a>
+  <a href="schematic.html">Schematic</a>
+  <a href="modes.html" aria-current="page">Modes</a>
+  <a href="communication.html">Communication</a>
+  <a href="api.html">API</a>
+  <a href="emulator.html">Web emulator</a>
+  <a href="https://github.com/fortuna-computers/fortuna-graphics-card">GitHub</a>
+</nav></header>
+<main>
+<h1>Modes and resolutions</h1>
+<p class="lead">The card is always in one of four modes. It starts as a serial terminal; the host
+switches it to graphics or GUI mode, and back, with the mode-switch command
+(<a href="api.html#fc_mode_switch"><code>fc_mode_switch</code></a>).</p>
+
+<table>
+  <tr><th>Mode</th><th>Driven by</th><th>What it is for</th></tr>
+  <tr><td>0 Terminal</td><td>UART</td><td>A VT220/xterm text terminal: a Linux console, a shell, tmux, an editor.</td></tr>
+  <tr><td>1 Graphics</td><td>SPI</td><td>Drawing commands on one framebuffer.</td></tr>
+  <tr><td>2 Graphics, double buffer</td><td>SPI</td><td>Draw the next frame unseen, then swap at VSync: animation without flicker.</td></tr>
+  <tr><td>3 GUI</td><td>SPI</td><td>Overlapping windows managed by the card.</td></tr>
+</table>
+
+<h2>Terminal mode</h2>
+<p>At power-on the card is a terminal on its serial port (115200 baud, 8N1 by default). Wire it to
+a Raspberry Pi's UART pins or to a PC through an FTDI cable, start a login shell or
+<code>agetty</code> on that port with <code>TERM=xterm-16color</code>, and the card is a Linux
+console: 16 colors, bold, italic, underline, the mouse in programs that ask for it (tmux,
+Neovim, htop), copy and paste with the mouse, and the keyboard's layout and dead keys.</p>
+<p>Ctrl+F12 opens the setup menu: font, resolution, UART speed (9600 to 921600 baud), keyboard
+layout, cursor, bold and italic styles, colors, margins, bell and the monitor's aspect ratio.
+The settings are saved on the card. At 640x480 with the default 7x14 font the terminal has 91
+columns and 34 rows.</p>
+<div class="gallery">
+  <figure><img class="screen" src="img/compat_tmux_panes.png" width="640" height="480"
+    alt="tmux with three panes running a Linux shell on the card's terminal">
+    <figcaption>A Linux shell in tmux, on the card's serial terminal.</figcaption></figure>
+  <figure><img class="screen" src="img/compat_nvim_split_edit.png" width="640" height="480"
+    alt="Neovim with a split window on the card's terminal">
+    <figcaption>Neovim, split windows.</figcaption></figure>
+  <figure><img class="screen" src="img/terminal_setup.png" width="640" height="480"
+    alt="The terminal's setup menu">
+    <figcaption>The setup menu (Ctrl+F12).</figcaption></figure>
+</div>
+
+<h2>Graphics mode</h2>
+<p>The host sends drawing commands over SPI and the card draws them: pixels, lines, polygons
+(filled or not), circles, rectangles, text in any of the font slots, and images uploaded to the
+card. Each command is a few bytes, so a host on a slow link still draws quickly. Keys, mouse
+clicks and (if turned on) mouse motion come back to the host as events.</p>
+<p>With <b>double buffering</b> the card has two framebuffers: the host draws into the hidden
+one and asks for a swap, which happens at the next VSync. The VSync pin on the host connector
+tells the host when a frame ends.</p>
+<div class="gallery">
+  <figure><img class="screen" src="img/demo_great_wave.png" width="640" height="480"
+    alt="The Great Wave off Kanagawa in 16 colors at 640x480">
+    <figcaption>640x480, single buffer: an image uploaded to the card.</figcaption></figure>
+  <figure><img class="screen" src="img/demo_game.png" width="320" height="240"
+    alt="A small arcade shooter at 320x240">
+    <figcaption>320x240, double buffer: the demo's arcade game.</figcaption></figure>
+  <figure><img class="screen" src="img/demo_plasma.png" width="320" height="240"
+    alt="A plasma effect at 320x240">
+    <figcaption>320x240, double buffer: plasma.</figcaption></figure>
+</div>
+
+<h2>GUI mode</h2>
+<p>A graphics mode with windows. The card keeps the window table: it stacks windows and popups,
+clips drawing to the visible part of each, moves them when their title bar is dragged, raises
+and focuses them on a click, and shows a rubber band while one is resized. The host is the
+window manager and the applications: it chooses what each window holds, draws into it, and
+gets events when something needs repainting, moved, or was clicked. See the
+<a href="api.html#windows">Windows</a> section of the API.</p>
+<div class="gallery">
+  <figure><img class="screen" src="img/demo_gui_windows.png" width="640" height="480"
+    alt="Overlapping windows and a popup in GUI mode">
+    <figcaption>Windows and a popup, 640x480.</figcaption></figure>
+  <figure><img class="screen" src="img/demo_gui_wide.png" width="848" height="480"
+    alt="GUI mode on a 16:9 monitor at 848x480">
+    <figcaption>The same desktop at 848x480, on a 16:9 monitor.</figcaption></figure>
+</div>
+
+<h2>Resolutions</h2>
+<p>Every mode uses one of these resolutions, always with 16 colors (4 bits per pixel). The lower
+ones double their pixels on the same VGA signal, so they need less memory and are faster to
+draw.</p>
+<table>
+  <tr><th>Code</th><th>Resolution</th><th>Monitor</th><th>On screen</th><th>Framebuffer</th><th>Double buffer</th></tr>
+  <tr><td>0</td><td>640x480</td><td>4:3</td><td>as is</td><td>150 KB</td><td>300 KB</td></tr>
+  <tr><td>1</td><td>640x240</td><td>4:3</td><td>lines doubled</td><td>75 KB</td><td>150 KB</td></tr>
+  <tr><td>2</td><td>320x240</td><td>4:3</td><td>pixels and lines doubled</td><td>37.5 KB</td><td>75 KB</td></tr>
+  <tr><td>3</td><td>848x480</td><td>16:9</td><td>as is</td><td>199 KB</td><td>398 KB</td></tr>
+  <tr><td>4</td><td>848x240</td><td>16:9</td><td>lines doubled</td><td>99 KB</td><td>199 KB</td></tr>
+  <tr><td>5</td><td>424x240</td><td>16:9</td><td>pixels and lines doubled</td><td>50 KB</td><td>99 KB</td></tr>
+</table>
+<p>On a 4:3 monitor the card sends a 640x480 VGA signal; on a 16:9 one, 848x480. Codes 3 to 5
+need the 16:9 signal, and on it codes 0 to 2 are shown in the middle with black bars at the
+sides. The card reads the monitor's shape from its EDID at power-on; the setup menu, the demo
+(Tab on its menu) and the host (<a href="api.html#fc_aspect_ratio"><code>fc_aspect_ratio</code></a>)
+can override it, since some monitors report it wrong. On a 16:9 monitor, set its own picture
+setting to 16:9 or Full, or it may squeeze the picture to 4:3.</p>
+<p>Uploaded images and fonts live in the memory the framebuffer leaves free; the info query
+(<a href="api.html#fc_info"><code>fc_info</code></a>) tells the host how much there is.</p>
+</main>
+<footer>Fortuna Graphics Card · <a href="https://github.com/fortuna-computers/fortuna-graphics-card">source on GitHub</a></footer>
+</body>
+</html>

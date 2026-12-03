@@ -1,0 +1,61 @@
+# The web site (site/, `make site`) on GitHub Pages: built on every push to
+# master. Needs Settings > Pages > Source: "GitHub Actions".
+name: Web site
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push replaces a waiting one.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # GCC 14 for C23 (the runner's default is 13). No SDL3 package on
+      # Ubuntu 24.04, and the site doesn't need the SDL emulator.
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-14
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install latest
+          "$RUNNER_TEMP/emsdk/emsdk" activate latest
+
+      - name: Build the WebAssembly emulator
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make wasm BUILD_TYPE=Release
+
+      - name: Build the site
+        env:
+          CC: gcc-14
+        run: |
+          make site CMAKE_ARGS=-DFORTUNA_SDL=OFF
+          test -f build/site/fortuna.wasm   # the emulator made it in
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

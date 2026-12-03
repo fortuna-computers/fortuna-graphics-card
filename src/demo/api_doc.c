@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 
+const char api_buf_max_note[] =
+    "buf, max: where the bytes go and its size; returns how many were written, or -1 when "
+    "they don't fit";
+
 enum {
     GRID = 16,
     MARK_COLOR = C_WHITE,
@@ -199,9 +203,7 @@ static int draw_params(Framebuffer *fb, int x, int y, int w, const ApiFunc *f, b
         y = text_lines(fb, x + name_w, y, w - name_w, 0, C_WHITE, f->params[i].meaning);
     }
     if (footnote)
-        y = text_lines(fb, x, y + 4, w, 0, C_BLUE,
-                       "buf, max: where the bytes go and its size; returns how many "
-                       "were written, or -1 when they don't fit");
+        y = text_lines(fb, x, y + 4, w, 0, C_BLUE, api_buf_max_note);
     return y;
 }
 
@@ -211,6 +213,15 @@ static const uint8_t field_colors[][2] = {   // box, label
     { C_BLUE, C_SKY }, { C_GREEN, C_LIME }, { C_VIOLET, C_PINK },
     { C_DARK_ORANGE, C_ORANGE }, { C_MAGENTA, C_PINK }, { C_DARK_GREEN, C_LIME },
 };
+
+void api_field_colors(int k, uint8_t *box, uint8_t *label)
+{
+    const uint8_t *colors = k == 0  ? (const uint8_t[]){ C_RED, C_PINK }
+                            : k < 0 ? (const uint8_t[]){ C_NAVY, C_BLUE }
+                                    : field_colors[(k - 1) % 6];
+    *box = colors[0];
+    *label = colors[1];
+}
 
 // The example's bytes as boxes, a color per field, each field's label under
 // its first byte row on the first of three label rows with room. Each byte
@@ -250,10 +261,8 @@ static int draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *ex
     for (int k = 0; k <= ex->field_count && at < shown; k++) {
         bool labelled = k < ex->field_count;
         int len = labelled ? ex->fields[k].len : ex->len - at;
-        const uint8_t *colors = k == 0 ? (const uint8_t[]){ C_RED, C_PINK }
-                                       : field_colors[(k - 1) % 6];
-        if (!labelled)
-            colors = (const uint8_t[]){ C_NAVY, C_BLUE };
+        uint8_t colors[2];
+        api_field_colors(labelled ? k : -1, &colors[0], &colors[1]);
         int first_row = at / per_row;
         if (first_row > taken_row) {
             for (int r = taken_row + 1; r <= first_row && r < 8; r++)
@@ -327,8 +336,7 @@ static void draw_grid(Framebuffer *fb, int ox, int oy)
         fb_hline(fb, (int16_t)ox, (int16_t)(oy + gy), API_BOX_W + 1, C_NAVY);
 }
 
-// Runs the example: the picture (when there is one) goes at (ox, oy).
-static void run_example(Framebuffer *fb, const ApiFunc *f, ApiExample *ex, int ox, int oy)
+void api_run_example(Framebuffer *fb, const ApiFunc *f, ApiExample *ex, int ox, int oy)
 {
     *ex = (ApiExample){ .len = -1 };
     if (f->picture)
@@ -373,7 +381,7 @@ static void draw_full(Framebuffer *fb, const char *section, const ApiFunc *f)
     int bytes_h = draw_bytes(&(Framebuffer){ 0 }, LEFT_X, 0, PAGE_W, &probe, 2, f->event);
     int bytes_y = 466 - bytes_h;
     int box_y = bytes_y - 10 - API_BOX_H;
-    run_example(fb, f, &ex, RIGHT_X, box_y);
+    api_run_example(fb, f, &ex, RIGHT_X, box_y);
     int call_end = draw_call(fb, RIGHT_X, y, COL_W, &ex);
     if (f->picture && call_end > box_y)
         fprintf(stderr, "demo: %s: example call runs into the picture\n", f->name);

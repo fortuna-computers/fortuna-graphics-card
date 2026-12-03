@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Communication · Fortuna Graphics Card</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav>
+  <a class="name" href="index.html">Fortuna Graphics Card</a>
+  <a href="index.html">Home</a>
+  <a href="schematic.html">Schematic</a>
+  <a href="modes.html">Modes</a>
+  <a href="communication.html" aria-current="page">Communication</a>
+  <a href="api.html">API</a>
+  <a href="emulator.html">Web emulator</a>
+  <a href="https://github.com/fortuna-computers/fortuna-graphics-card">GitHub</a>
+</nav></header>
+<main>
+<h1>Communication</h1>
+<p class="lead">The host talks to the card in two ways: a UART for the text terminal, and SPI for
+graphics, with four extra pins that pace the conversation. Each has its own connector.</p>
+
+<p>All signals are 3.3 V logic. A Raspberry Pi connects directly: its UART pins to J5 (or an
+FTDI cable from a PC), its SPI pins and four GPIOs to J3. The commands themselves are in the
+<a href="api.html">API</a>.</p>
+
+<h2>UART: the terminal</h2>
+<p>In terminal mode the card is a VT220/xterm terminal: whatever arrives on RX is shown, and what
+is typed on the card's keyboard goes out on TX, as escape sequences where needed. Nothing else
+travels on the UART: no commands and no flow control.</p>
+<ul>
+  <li>115200 baud, 8 data bits, no parity, 1 stop bit (8N1) by default. The setup menu
+    (Ctrl+F12) offers 9600 to 921600 baud.</li>
+  <li>Terminal type <code>xterm-16color</code>: set <code>TERM</code> to it on the host.</li>
+  <li>When its size changes (font or resolution in the setup menu), the card sends xterm's size
+    report, <code>ESC [ 8 ; rows ; cols t</code>. The <code>fortuna-term</code> tool in the
+    repository passes it on to the shell, as a resized xterm window would.</li>
+  <li>In graphics and GUI modes the UART is not used.</li>
+</ul>
+
+<h3>J5: serial header</h3>
+<p>Six pins in a row, in the layout of the common 6-pin FTDI USB-serial cable, which plugs
+straight in with its black (GND) wire on pin 6. Directions are the card's.</p>
+<table>
+  <tr><th>Pin</th><th>Signal</th><th>Direction</th><th>Use</th></tr>
+  <tr><td>1</td><td>—</td><td></td><td>not connected</td></tr>
+  <tr><td>2</td><td>TX</td><td>out</td><td>card to host</td></tr>
+  <tr><td>3</td><td>RX</td><td>in</td><td>host to card</td></tr>
+  <tr><td>4</td><td>+5V</td><td></td><td>supply, shared with J3 and USB</td></tr>
+  <tr><td>5</td><td>—</td><td></td><td>not connected</td></tr>
+  <tr><td>6</td><td>GND</td><td></td><td>ground</td></tr>
+</table>
+
+<h2>SPI: graphics</h2>
+<p>The host is the SPI controller and the card the peripheral. The host sends a stream of
+commands, each an opcode byte and its parameters (multi-byte values little endian). Most
+commands have no answer; the card only sends data back as <b>events</b>: keys, mouse buttons
+and motion, window events, and answers to queries.</p>
+<ul>
+  <li><b>SPI mode 3</b>: the clock idles high, data is sampled on the rising edge.</li>
+  <li><b>Clock</b>: up to the speed the card reports in its info query, 1.2 MHz on the Pico 2.</li>
+  <li><b>Full duplex</b>: for every byte the host sends, it gets one back. The card sends its
+    queued events in this return stream, or 0xFF when it has nothing to say (an event never starts
+    with 0xFF). To read events without a command to send, the host clocks out 0xFF bytes, which
+    the card takes as no-ops.</li>
+  <li>Commands carry their own length (a count of points, a text length, a file size), so there
+    is no length field or framing around them.</li>
+</ul>
+
+<h3>The host pins</h3>
+<p>Four pins beside SPI keep host and card in step:</p>
+<table>
+  <tr><th>Pin</th><th>Direction</th><th>Meaning</th></tr>
+  <tr><td>BUSY</td><td>out</td><td>High while the card's command queue (8 KB) is about 75% full, or while it
+    defragments memory. The host waits for it to go low before sending more.</td></tr>
+  <tr><td>INT</td><td>out</td><td>Low while events are waiting. The host reads them by clocking 0xFF bytes.</td></tr>
+  <tr><td>RESYNC</td><td>in</td><td>A falling edge makes the card drop any command it has only partly
+    received and wait for a new opcode. For a host that restarted or lost bytes.</td></tr>
+  <tr><td>VSYNC</td><td>out</td><td>The VGA vertical sync itself: a frame has been sent to the
+    monitor. Hosts that animate time their drawing and buffer swaps on it.</td></tr>
+</table>
+<p>BUSY and INT have pull-ups on the board, so while the card boots they read "busy" and "no
+events".</p>
+
+<h3>J3: host connector</h3>
+<p>A 2x5 header. Pins 1 to 5 are on one row and 6 to 10 on the other, numbered around the
+header, with the notch beside pin 3. Directions are the card's: "in" means the host drives
+it.</p>
+<table>
+  <tr><th>Pin</th><th>Signal</th><th>Direction</th><th>Use</th></tr>
+  <tr><td>1</td><td>+5V</td><td></td><td>supply, shared with J5 and USB</td></tr>
+  <tr><td>2</td><td>MOSI</td><td>in</td><td>SPI data, host to card</td></tr>
+  <tr><td>3</td><td>MISO</td><td>out</td><td>SPI data, card to host: events</td></tr>
+  <tr><td>4</td><td>SCK</td><td>in</td><td>SPI clock, mode 3</td></tr>
+  <tr><td>5</td><td>GND</td><td></td><td>ground</td></tr>
+  <tr><td>6</td><td>RESYNC</td><td>in</td><td>falling edge: drop a cut command</td></tr>
+  <tr><td>7</td><td>BUSY</td><td>out</td><td>high: queue nearly full, wait</td></tr>
+  <tr><td>8</td><td>INT</td><td>out</td><td>low while events are pending</td></tr>
+  <tr><td>9</td><td>VSYNC</td><td>out</td><td>VGA vertical sync: frame done</td></tr>
+  <tr><td>10</td><td>CS</td><td>in</td><td>SPI chip select, active low</td></tr>
+</table>
+
+<h2>On the emulators</h2>
+<p>The SDL emulator on a PC has no pins, so it takes both links over TCP: SPI on port 5550 and the
+UART on port 5551, with the interrupt and VSync sent as messages. The tools in the repository
+(<code>fortuna-host</code> and <code>fortuna-term</code>) talk to either the emulator or a real
+card on a Raspberry Pi (<code>/dev/spidev0.0</code> and <code>/dev/serial0</code>). On the
+<a href="emulator.html">web emulator</a>, the page itself plays the host.</p>
+</main>
+<footer>Fortuna Graphics Card · <a href="https://github.com/fortuna-computers/fortuna-graphics-card">source on GitHub</a></footer>
+</body>
+</html>

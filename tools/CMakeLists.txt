@@ -83,3 +83,11 @@ if (TARGET fortuna_input AND NOT EMSCRIPTEN)
         message(STATUS "libxkbcommon not found: xkb-convert not built")
     endif ()
 endif ()
+
+# site-api: the web site's API reference page (site/api.html), drawn from the
+# demo's API tables on the test emulator (task 13.6).
+if (TARGET fortuna_test_emulator)
+    add_executable(site-api site-api/main.c)
+    target_link_libraries(site-api PRIVATE fortuna_test_emulator stb_image_write)
+    fortuna_warnings(site-api)
+endif ()

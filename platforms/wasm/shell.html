@@ -23,10 +23,19 @@
   code, pre { font-family: ui-monospace, monospace; font-size: 0.9rem; }
   #bytes { color: #8f8; word-break: break-all; }
   #call { color: #aaa; }
+  nav.site { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; padding: 0.6rem 1rem; background: #2c2c2c; }
+  nav.site a { color: #9cf; text-decoration: none; }
+  nav.site a:hover { text-decoration: underline; }
   #events { max-height: 22rem; overflow-y: auto; margin: 0; white-space: pre-wrap; }
 </style>
 </head>
 <body>
+<nav class="site">
+  <a href="index.html"><b>Fortuna Graphics Card</b></a>
+  <a href="index.html">Home</a> <a href="schematic.html">Schematic</a> <a href="modes.html">Modes</a>
+  <a href="communication.html">Communication</a> <a href="api.html">API</a>
+  <a href="https://github.com/fortuna-computers/fortuna-graphics-card">GitHub</a>
+</nav>
 <main>
 <canvas id="screen" tabindex="0" title="Click to give the card the keyboard"></canvas>
 <aside>
@@ -67,6 +76,7 @@
   </section>
 </aside>
 </main>
+<script src="card.js"></script>
 <script>
   // Commands the dropdown offers: one entry per command the card implements,
   // added along with the command. The bytes come from the client library's
@@ -446,84 +456,6 @@
     readEvents();
   }
 
-  // The card's mouse is the browser mouse over the canvas (input_wasm.c):
-  // positions go in as framebuffer pixels (the canvas is the framebuffer's
-  // size plus any pillar bars, stretched by CSS). The card's events reach the log through
-  // readEvents.
-  function startMouse() {
-    const screen = $("screen");
-    const toCard = (e) => {
-      const r = screen.getBoundingClientRect();
-      const pad = Module.screenPad || 0;   // pillar bars (16:9 monitor, 4:3 resolution)
-      const width = screen.width - 2 * pad;
-      const x = Math.min(Math.max(Math.floor((e.clientX - r.left) * screen.width / r.width) - pad, 0), width - 1);
-      const y = Math.floor((e.clientY - r.top) * screen.height / r.height);
-      Module._input_wasm_mouse(x, y, e.buttons & 7);
-    };
-    for (const type of ["mousemove", "mousedown", "mouseup"])
-      screen.addEventListener(type, toCard);
-    screen.addEventListener("contextmenu", (e) => e.preventDefault());   // right button goes to the card
-    screen.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      if (e.deltaY !== 0)
-        Module._input_wasm_wheel(e.deltaY < 0 ? 1 : -1);
-    }, { passive: false });
-  }
-
-  // KeyboardEvent.code -> USB HID key code (the physical key, so the card's
-  // own layout translates it, like a USB keyboard).
-  const HID_KEYS = (() => {
-    const map = {};
-    for (let i = 0; i < 26; i++)
-      map["Key" + String.fromCharCode(65 + i)] = 0x04 + i;
-    for (let i = 1; i <= 9; i++) {
-      map["Digit" + i] = 0x1D + i;
-      map["Numpad" + i] = 0x58 + i;
-    }
-    for (let i = 1; i <= 12; i++)
-      map["F" + i] = 0x39 + i;
-    Object.assign(map, {
-      Digit0: 0x27, Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, Space: 0x2C,
-      Minus: 0x2D, Equal: 0x2E, BracketLeft: 0x2F, BracketRight: 0x30, Backslash: 0x31,
-      Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38,
-      CapsLock: 0x39, PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, Insert: 0x49,
-      Home: 0x4A, PageUp: 0x4B, Delete: 0x4C, End: 0x4D, PageDown: 0x4E, ArrowRight: 0x4F,
-      ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, NumLock: 0x53, NumpadDivide: 0x54,
-      NumpadMultiply: 0x55, NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58,
-      Numpad0: 0x62, NumpadDecimal: 0x63, IntlBackslash: 0x64, ContextMenu: 0x65,
-      NumpadEqual: 0x67, NumpadComma: 0x85, IntlRo: 0x87,
-      ControlLeft: 0xE0, ShiftLeft: 0xE1, AltLeft: 0xE2, MetaLeft: 0xE3,
-      ControlRight: 0xE4, ShiftRight: 0xE5, AltRight: 0xE6, MetaRight: 0xE7,
-    });
-    return map;
-  })();
-
-  // The card's keyboard is the browser keyboard while the canvas has focus
-  // (click it). Keys held when it loses focus are released, since their
-  // keyup goes elsewhere. Browser repeats are dropped: the card repeats by
-  // itself (terminal mode only).
-  function startKeyboard() {
-    const screen = $("screen");
-    const held = new Set();
-    const key = (pressed) => (e) => {
-      const hid = HID_KEYS[e.code];
-      if (hid === undefined)
-        return;
-      e.preventDefault();
-      if (e.repeat)
-        return;
-      if (pressed) held.add(hid); else held.delete(hid);
-      Module._input_wasm_key(hid, pressed ? 1 : 0);
-    };
-    screen.addEventListener("keydown", key(true));
-    screen.addEventListener("keyup", key(false));
-    screen.addEventListener("blur", () => {
-      for (const hid of held)
-        Module._input_wasm_key(hid, 0);
-      held.clear();
-    });
-  }
-
   // Field text to bytes: escapes (\e \r \n \t \\ \xNN) give one byte each,
   // the rest is UTF-8.
   function unescape(text) {
@@ -565,11 +497,7 @@
 
   // Sends 0xF0 the way the Send button would, built by the client library.
   function startDemo() {
-    const buf = Module._malloc(1);
-    const n = Module._fc_demo(buf, 1);
-    const bytes = Module.HEAPU8.slice(buf, buf + n);
-    Module._free(buf);
-    Module.fortunaTransfer(bytes);
+    FortunaCard.startDemo();
     log("demo started (0xF0): click the screen for the keyboard; Reset gives a plain card");
   }
 
@@ -585,27 +513,19 @@
     $("resync").addEventListener("click", resync);
     $("resync").disabled = false;
     $("reset").addEventListener("click", () => { location.search = "?nodemo"; });
-    startMouse();
-    startKeyboard();
+    // The card's mouse and keyboard are the browser's over the canvas
+    // (card.js); the card's events reach the log through readEvents.
+    FortunaCard.startMouse($("screen"));
+    FortunaCard.startKeyboard($("screen"));
     startUart();
     showCommand();
     setInterval(readEvents, 50);   // events the card queues by itself (keyboard, mouse)
   }
 
-  // The page plays the SPI host: fortunaTransfer(bytes) sends the bytes to the
-  // card and returns the bytes it sent back (same count), like one SPI
-  // transfer. Responses to a command arrive in a later transfer (send 0xFF).
+  // The page plays the SPI host: fortunaTransfer(bytes) is one SPI transfer
+  // (card.js).
   var Module = {
-    fortunaTransfer(bytes) {
-      const n = bytes.length;
-      const tx = Module._malloc(n), rx = Module._malloc(n);
-      Module.HEAPU8.set(bytes, tx);
-      Module._comm_wasm_transfer(tx, rx, n);
-      const reply = Module.HEAPU8.slice(rx, rx + n);
-      Module._free(tx);
-      Module._free(rx);
-      return reply;
-    },
+    fortunaTransfer: (bytes) => FortunaCard.transfer(bytes),
     // Called by the card (comm_wasm.c) with the bytes it sends on the UART.
     fortunaUartOut(bytes) {
       log("UART from card: " + printable(bytes));

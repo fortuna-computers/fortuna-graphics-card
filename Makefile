@@ -27,6 +27,14 @@
 #   make wasm         build the WebAssembly target
 #   make serve        build, then serve on http://localhost:8000/fortuna.html
 #
+# Web site (build/site; GitHub Pages builds it with .github/workflows/pages.yml)
+#   make site         assemble the site: pages from site/, the API page from
+#                     the demo's tables (tools/site-api), screenshots from
+#                     tests/reference/, and the wasm build if there is one
+#                     (make wasm first, for the emulator)
+#   make site-serve   build, then serve on http://localhost:8000/
+#   CMAKE_ARGS="-DFORTUNA_SDL=OFF" builds the PC side without SDL3
+#
 # Bench Pi: host program over real SPI (build/host, no SDL3 needed)
 #   make host         build the client library and fortuna-host
 #   make spi          build, then send the skeleton picture to the Pico over
@@ -56,12 +64,14 @@ PC_DIR     = build/pc
 WASM_DIR   = build/wasm
 PORT       = 8000
 HOST_DIR   = build/host
+SITE_DIR   = build/site
+WASM_OUT   = $(WASM_DIR)/platforms/wasm
 
 .PHONY: all help test update-refs run skeleton shell pico-shell wasm serve host spi bear clean fonts layouts \
-        pico check flash log uart size reset pico-clean pico-distclean
+        site site-serve pico check flash log uart size reset pico-clean pico-distclean
 
 all:
-	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	cmake -S . -B $(PC_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) $(CMAKE_ARGS)
 	cmake --build $(PC_DIR)
 
 # Prints the comment block at the top of this file.
@@ -114,6 +124,28 @@ wasm:
 serve: wasm
 	@echo "Open http://localhost:$(PORT)/fortuna.html"
 	python3 -m http.server $(PORT) -d $(WASM_DIR)/platforms/wasm
+
+# Screenshots: every img/NAME.png a page names comes from site/img/ or,
+# failing that, tests/reference/NAME.png. The developer page (shell.html,
+# built as fortuna.html) is the site's "Web emulator" page.
+site: all
+	mkdir -p $(SITE_DIR)/img
+	cp site/*.html site/style.css $(SITE_DIR)/
+	cp site/img/* $(SITE_DIR)/img/
+	$(PC_DIR)/tools/site-api site/api.html $(SITE_DIR)
+	for f in $$(grep -oh 'img/[a-z0-9_]*\.png' site/*.html | sort -u); do \
+	    [ -f site/$$f ] || cp tests/reference/$${f#img/} $(SITE_DIR)/$$f || exit 1; \
+	done
+	@if [ -f $(WASM_OUT)/fortuna.wasm ]; then \
+	    cp $(WASM_OUT)/fortuna.js $(WASM_OUT)/fortuna.wasm $(WASM_OUT)/card.js $(SITE_DIR)/ && \
+	    cp $(WASM_OUT)/fortuna.html $(SITE_DIR)/emulator.html; \
+	else \
+	    echo "site: no wasm build in $(WASM_OUT): the emulator is missing (make wasm)"; \
+	fi
+
+site-serve: site
+	@echo "Open http://localhost:$(PORT)/"
+	python3 -m http.server $(PORT) -d $(SITE_DIR)
 
 host:
 	cmake -S . -B $(HOST_DIR) -G Ninja -DCMAKE_BUILD_TYPE=$(BUILD_TYPE) -DFORTUNA_HOST_ONLY=ON

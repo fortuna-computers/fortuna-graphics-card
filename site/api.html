@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API · Fortuna Graphics Card</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><nav>
+  <a class="name" href="index.html">Fortuna Graphics Card</a>
+  <a href="index.html">Home</a>
+  <a href="schematic.html">Schematic</a>
+  <a href="modes.html">Modes</a>
+  <a href="communication.html">Communication</a>
+  <a href="api.html" aria-current="page">API</a>
+  <a href="emulator.html">Web emulator</a>
+  <a href="https://github.com/fortuna-computers/fortuna-graphics-card">GitHub</a>
+</nav></header>
+<main>
+<h1>API reference</h1>
+<p class="lead">Every command and event of the card, through the C client library
+(<code>client/fortuna_client.h</code>).</p>
+
+<p>The library only builds bytes: each <code>fc_*</code> function fills a buffer you give it
+with one command and returns how many bytes it wrote (or -1 if they don't fit). Sending them
+over SPI is up to you, which keeps the library free of any platform. The bytes that come back
+go through <code>fc_parser_feed</code>, which turns them into events.</p>
+<p>Each entry shows the function, its parameters, an example call, the bytes it produces field
+by field, and what the example draws. It is the same reference the card's demo shows on screen
+(API reference, on the demo's menu), generated from the same source.</p>
+
+<!-- API -->
+</main>
+<footer>Fortuna Graphics Card · <a href="https://github.com/fortuna-computers/fortuna-graphics-card">source on GitHub</a></footer>
+</body>
+</html>

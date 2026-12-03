@@ -54,6 +54,39 @@ typedef struct {
     void (*draw_page)(Framebuffer *fb);
 } ApiFunc;
 
+// The reference's sections in reading order (api_index.c), each with its
+// entries in page order; the web site's generator (tools/site-api) reads
+// them too.
+enum { API_MAX_ENTRIES = 10 };
+
+typedef struct {
+    const ApiFunc *func;
+    const char *summary;   // one line on the section's page
+} ApiEntry;
+
+typedef struct {
+    const char *name;
+    const char *blurb[2];  // two short lines on its tile
+    const char *unit;      // what its entries are, for the tile: "functions"
+    ApiEntry entries[API_MAX_ENTRIES];
+} ApiSection;
+
+int api_section_count(void);
+// Section s and how many entries it has; nullptr (logged) out of range.
+const ApiSection *api_section(int s, int *entries);
+
+// Runs f's example: fills ex (call, bytes, fields) and, when f has a
+// picture, draws it on its grid with the top-left corner at (ox, oy).
+void api_run_example(Framebuffer *fb, const ApiFunc *f, ApiExample *ex, int ox, int oy);
+
+// Colors of field k of an example's bytes (0 = the command or event type),
+// for the bytes past the last field when k is -1: the box and its label.
+void api_field_colors(int k, uint8_t *box, uint8_t *label);
+
+// What every builder's buf and max mean (the note under a command's
+// parameters).
+extern const char api_buf_max_note[];
+
 // Appends a field of len bytes to the example's byte layout.
 void api_field(ApiExample *ex, const char *label, int len);
 

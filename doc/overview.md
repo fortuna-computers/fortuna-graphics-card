@@ -81,6 +81,7 @@ C code that builds the SPI commands so the host never handles raw bytes (e.g. a 
 - **Font converter** (`fvf-convert`): converts a font drawn in PNG, plus a text description of its Unicode ranges, to FVF; `--c NAME` writes a built-in font's C source (`make fonts`).
 - **Test host** (`tools/fortuna-host`, the skeleton): simple application that simulates the host and connects to the card (SPI on the bench Pi by default, `--tcp` for the emulator); uses the client library, testing both at once.
 - **Keyboard layout converter** (`xkb-convert`, `make layouts`): reads Linux XKB layouts (xkeyboard-config) and the Compose file through libxkbcommon and generates the layout and dead-key tables built into the firmware (`src/input/layouts/`, checked in). Built only where libxkbcommon is installed.
+- **Web site API page** (`site-api`, `make site`): writes the site's `api.html` and its pictures from the demo's API tables, on the test emulator.
 - **Terminal sharing tool** (`fortuna-term`, `make shell`, `make pico-shell`): connects a pseudo-terminal on the PC to the serial port (`/dev/serial0` by default, `--tcp` for the emulator). It reads everything coming from the card, strips size reports (`ESC [ 8 ; rows ; cols t`) from the stream and applies them to the pseudo-terminal, so the kernel sends SIGWINCH to the running program, as in xterm. It also queries the size on startup.
 
 ## Open points

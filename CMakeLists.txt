@@ -30,7 +30,12 @@ if (EMSCRIPTEN)
     add_subdirectory(platforms/wasm)
 else ()
     enable_testing()
-    add_subdirectory(platforms/sdl)
+    # The SDL emulator; OFF where SDL3 isn't installed (the web site's CI
+    # build, .github/workflows/pages.yml).
+    option(FORTUNA_SDL "Build the SDL visual emulator (needs SDL3)" ON)
+    if (FORTUNA_SDL)
+        add_subdirectory(platforms/sdl)
+    endif ()
     add_subdirectory(platforms/test)
     add_subdirectory(tools)
     add_subdirectory(tests)
