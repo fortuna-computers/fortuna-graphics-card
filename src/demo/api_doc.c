@@ -16,6 +16,7 @@ enum {
     BYTE_STEP = 32,
     LABEL_ROWS = 3,
     MAX_LINES = 6,
+    LINE_CHARS = 128,
     LEFT_X = 16,
     RIGHT_X = 336,
     COL_W = 288,
@@ -100,7 +101,7 @@ void api_field(ApiExample *ex, const char *label, int len)
 // Splits text into lines of at most `chars` characters, breaking after ", "
 // or at spaces; continuation lines start with `indent` spaces. Returns the
 // line count.
-static int wrap(const char *text, int chars, int indent, char lines[MAX_LINES][128])
+static int wrap(const char *text, int chars, int indent, char lines[MAX_LINES][LINE_CHARS])
 {
     int n = 0;
     const char *p = text;
@@ -128,10 +129,14 @@ static int wrap(const char *text, int chars, int indent, char lines[MAX_LINES][1
     return n;
 }
 
+// The Pico's core 0 draws the pages on a 4 KB stack, with core 1's stack
+// right below it: the large buffers here are static, not on the stack (the
+// demo draws from one thread only).
+static char lines[MAX_LINES][LINE_CHARS];
+
 static int text_lines(Framebuffer *fb, int x, int y, int w, int indent, uint8_t color,
                       const char *text)
 {
-    char lines[MAX_LINES][128];
     int n = wrap(text, w / gfx_fortuna()->width, indent, lines);
     for (int i = 0; i < n; i++)
         gfx_text(fb, x, y + i * LINE_H, gfx_fortuna(), color, lines[i]);
@@ -142,7 +147,6 @@ static int text_lines(Framebuffer *fb, int x, int y, int w, int indent, uint8_t 
 static int draw_signature(Framebuffer *fb, int x, int y, int w, const ApiFunc *f)
 {
     const Font *small = gfx_fortuna();
-    char lines[MAX_LINES][128];
     int n = wrap(f->signature, w / small->width, 4, lines);
     fb_fill_rect(fb, (int16_t)(x - 4), (int16_t)(y - 2), (uint16_t)(w + 8),
                  (uint16_t)(n * LINE_H + 3), C_NAVY);
@@ -237,7 +241,7 @@ static int draw_bytes(Framebuffer *fb, int x, int y, int w, const ApiExample *ex
     int taken_row = -1;
     int at = 0;                    // the field's first byte
     // Labels go on last, over every tick line.
-    struct {
+    static struct {
         int x, y;
         uint8_t color;
         const char *text;
@@ -362,9 +366,9 @@ static void draw_full(Framebuffer *fb, const char *section, const ApiFunc *f)
     // The example runs first: it builds the call and bytes shown above it.
     // The bytes sit at the bottom (one or two rows), the picture above them.
     // The example runs first: it builds the call and bytes too.
-    ApiExample ex;
+    static ApiExample ex, probe;
     // A dry run on a 0x0 framebuffer (everything clipped) gives the length.
-    ApiExample probe = { .len = -1 };
+    probe = (ApiExample){ .len = -1 };
     f->example(&probe, &(Framebuffer){ 0 }, 0, 0);
     int bytes_h = draw_bytes(&(Framebuffer){ 0 }, LEFT_X, 0, PAGE_W, &probe, 2, f->event);
     int bytes_y = 466 - bytes_h;
