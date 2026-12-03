@@ -22,7 +22,7 @@ add_subdirectory(${FORTUNA_SRC} fortuna_src)
 # The client library: the demo shows the bytes of its example commands.
 add_subdirectory(${FORTUNA_ROOT}/client fortuna_client)
 
-set(FORTUNA_PICO_SOURCES main.c
+set(FORTUNA_PICO_SOURCES main.c fault.c
     ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c
     ${FORTUNA_SRC}/output/pico_vga/ddc.c
     ${FORTUNA_SRC}/input/pico2/input_pico2.c
@@ -64,6 +64,12 @@ pico_enable_stdio_rtt(fortuna 1)
 # malloc returns NULL when out of memory instead of panicking: callers check
 # it, and sysinfo probes the largest free block with failing mallocs.
 target_compile_definitions(fortuna PRIVATE PICO_MALLOC_PANIC=0)
+
+# Each core's stack gets its whole 4 KB scratch bank (core 0: SCRATCH_Y,
+# core 1: SCRATCH_X, right below it), with the stack limit (MSPLIM) at its
+# bottom: an overflow is a hard fault that fault.c reports, not one core
+# silently writing over the other's stack.
+target_compile_definitions(fortuna PRIVATE PICO_STACK_SIZE=0x1000 PICO_USE_STACK_GUARDS=1)
 
 # 201.6 MHz (150 by default): a whole multiple of both VGA pixel clocks, 25.2 MHz
 # (640x480) and 33.6 MHz (848x480), so every PIO divider is an integer

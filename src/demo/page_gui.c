@@ -214,14 +214,15 @@ static void paint_dots(Box area)
     for (int y = MENU_HEIGHT + 4; y < DESK_BOTTOM; y += DOT_STEP) {
         if (y < area.y || y >= area.y + area.h)
             continue;
-        FcPoint dots[MAX_WIDTH / DOT_STEP];
+        // Static: core 0's stack on the Pico is 4 KB.
+        static FcPoint dots[MAX_WIDTH / DOT_STEP];
         uint16_t n = 0;
         for (int x = 4; x < host.width; x += DOT_STEP)
             if (inside(area, x, y) && !inside(panel_and_shadow(), x, y))
                 dots[n++] = (FcPoint){ (int16_t)x, (int16_t)y };
         if (n == 0)
             continue;
-        uint8_t b[5 + 4 * (MAX_WIDTH / DOT_STEP)];
+        static uint8_t b[5 + 4 * (MAX_WIDTH / DOT_STEP)];
         run(b, fc_pixels(b, sizeof b, dots, n, C_GREEN));
     }
 }
