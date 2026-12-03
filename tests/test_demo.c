@@ -567,6 +567,8 @@ static int black_on_desk(void)
 // the screen: the desktop is always repainted. Windows above the top edge
 // have negative coordinates, whose bytes hold 0xFF; the WM once took that
 // for "no more events" and lost the Exposes that followed (a black shadow).
+// Each frame shown during the drag is checked too: the move and the WM's
+// repaint happen in the same pass.
 static void test_gui_drag_fast(void)
 {
     start_card();
@@ -598,8 +600,10 @@ static void test_gui_drag_fast(void)
             seed = seed * 1103515245 + 12345;
             int dy = (int)(seed >> 16) % 121 - 60;
             input_mouse_report((int16_t)dx, (int16_t)dy, 0, 1);
-            if (k % 3 == 0)
+            if (k % 3 == 0) {
                 run_frames(1);
+                CHECK(black_on_desk() == 0);   // as shown at that VSync
+            }
         }
         input_mouse_report(0, 0, 0, 0);
         run_frames(3);

@@ -118,7 +118,11 @@ static void run_demo(void)
             fprintf(stderr, "comm: demo running, host bytes ignored until reset\n");
         demo_ignore_logged = true;
     }
-    drag_step();   // before the demo's frame, so its WM sees the Exposes at once
+    // A drag moves the window only in a pass where the demo draws its next
+    // frame (no swap pending), so its WM repaints what the move uncovered
+    // before the frame is shown, not a frame later.
+    if (!fb_swap_pending(card_fb))
+        drag_step();
     demo_step();
 }
 
