@@ -93,7 +93,8 @@ static const ApiSection sections[] = {
         { &api_fc_set_insets, "Change a window's frame widths" },
         { &api_fc_define_zone_set, "Frame zones: move, resize, buttons" },
         { &api_fc_window_zone_set, "Which zone set a window's frame uses" },
-        { &api_fc_set_background, "The color the card fills new areas with" } } },
+        { &api_fc_set_background, "The color the card fills new areas with" },
+        { &api_fc_set_clip, "Keep drawing inside a rectangle (widgets)" } } },
     { "Window events", { "GUI mode: repaint, moved,", "resize, buttons, focus" }, "events",
       { { &api_ev_expose, "Repaint this part of a window" },
         { &api_ev_configured, "Where the card put a window" },
@@ -289,10 +290,19 @@ static void entry_kind(const ApiFunc *f, char *out, size_t size)
         snprintf(out, size, "0x%02X  %s", f->opcode, f->command);
 }
 
+// A row's height on this section's page: ROW_H, less when the entries
+// would run into the description (10 entries: 31).
+static int row_h(void)
+{
+    int n = entry_count(at.section);
+    int fit = (DESCRIPTION_Y - ROW_Y) / (n > 0 ? n : 1);
+    return fit < ROW_H ? fit : ROW_H;
+}
+
 static void row_pos(int e, int *x, int *y)
 {
     *x = ROW_X;
-    *y = ROW_Y + e * ROW_H;
+    *y = ROW_Y + e * row_h();
 }
 
 static void draw_section(Framebuffer *fb)
@@ -311,7 +321,7 @@ static void draw_section(Framebuffer *fb)
         row_pos(e, &x, &y);
         bool on = e == at.entry;
         if (on)
-            fb_fill_rect(fb, (int16_t)(x - 4), (int16_t)y, ROW_W + 8, ROW_H - 2, C_NAVY);
+            fb_fill_rect(fb, (int16_t)(x - 4), (int16_t)y, ROW_W + 8, (uint16_t)(row_h() - 2), C_NAVY);
         gfx_text(fb, x, y + 1, gfx_ibm(), on ? C_YELLOW : C_WHITE, entry->func->name);
         char kind[48];
         entry_kind(entry->func, kind, sizeof kind);
@@ -405,7 +415,7 @@ static int item_at(int x, int y)
     for (int e = 0; e < entry_count(at.section); e++) {
         int rx, ry;
         row_pos(e, &rx, &ry);
-        if (x >= rx - 4 && x < rx + ROW_W + 4 && y >= ry && y < ry + ROW_H)
+        if (x >= rx - 4 && x < rx + ROW_W + 4 && y >= ry && y < ry + row_h())
             return e;
     }
     return -1;

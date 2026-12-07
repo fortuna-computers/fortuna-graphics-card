@@ -82,6 +82,7 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
 {
     unsigned mode = params[0] >> 4;
     unsigned resolution = params[0] & 0x0F;
+    fb_clip_none(fb);   // graphics mode's clip rectangle (0x9A) ends with the mode
     if (mode == MODE_TERMINAL) {
         gui_leave();
         terminal_mode_enter(fb);
@@ -173,6 +174,7 @@ static void cmd_demo(Framebuffer *fb, const uint8_t *params)
 {
     (void)params;
     gui_leave();
+    fb_clip_none(fb);
     terminal_mode_leave();
     demo_start(fb);
     // From here on the demo's built-in host reads the events; the SPI side
@@ -253,6 +255,7 @@ static const Command commands[256] = {
                .end = cmd_define_zone_set_end },
     [0x98] = { .name = "window zone set", .param_len = 3, .run = cmd_window_zone_set },
     [0x99] = { .name = "set background", .param_len = 3, .run = cmd_set_background },
+    [0x9A] = { .name = "set clip", .param_len = 8, .run = cmd_set_clip },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },

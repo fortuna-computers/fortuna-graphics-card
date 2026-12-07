@@ -120,6 +120,8 @@ The protocol was approved on 2026-12-02 and is in protocol.md (17.1). From 17.2 
 - [x] 17.9 Move by dragging a move zone: the card drags the window at 60 Hz, "configured" on release, Esc cancels. Demo: drag windows by the title bar
 - [x] 17.10 Resize by dragging a resize zone: rubber-band video overlay, "resize requested" (x, y, w, h) on release, Esc cancels. Demo: resize by the borders and corners
 - [x] 17.11 Documentation: the demo's API reference for the GUI commands and events (and the landing/menu text), client-library docs for WMs (swallow a key's release with its press, read the modifier bits)
+- [x] 17.12 Set clip (0x9A): a clip rectangle on the target part (and on the screen in graphics mode), cleared by set target; for Fortuna 7's widget library
+- [x] 17.13 Double-click flag (flags bit 5) on mouse-button presses
 
 ## Other deliverables
 

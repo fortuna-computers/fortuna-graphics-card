@@ -9,7 +9,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 - Most commands have no response. The card only sends data to the host for info responses and events.
 - Every ready response asserts the interrupt pin.
 - Multi-byte values are little endian.
-- Protocol version number (info query): 2, since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
+- Protocol version number (info query): 3, since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
 
 ## Command groups
 
@@ -22,8 +22,8 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 | 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
 | 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
 | 0x80–0x8F | Surfaces (version 2) |
-| 0x90–0x99 | GUI mode: windows |
-| 0x9A–0xEF | Reserved |
+| 0x90–0x9A | GUI mode: windows |
+| 0x9B–0xEF | Reserved |
 | 0xF0–0xFF | Special commands |
 
 ### Info (0x00)
@@ -80,7 +80,7 @@ One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 
 Event format, the same in every mode:
 
-- First byte: the **type** (0–254; 255 is never used, so an event never starts with 0xFF). Second byte: the **flags**: bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bits 7..5 reserved (0). Modifiers apply to all event types.
+- First byte: the **type** (0–254; 255 is never used, so an event never starts with 0xFF). Second byte: the **flags**: bit 5 double click (mouse-button presses only, see below), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bits 7..6 reserved (0). Modifiers apply to all event types.
 - Keyboard and mouse events always carry their **window** (16 bits); mouse events also the **part** (1 byte: 0 = client, 1 = frame) and coordinates in that part. Outside GUI mode the whole screen is window 0, part client, in screen coordinates, so the layouts don't depend on the mode.
 
 | Type | Event | Layout after type and flags | Size |
@@ -99,6 +99,7 @@ Event format, the same in every mode:
 
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte. A release carries the same character as its press (Shift let go first: 'A' pressed, 'A' released). Dead keys are composed on the card: the dead key sends zero, the next key's press carries the composed character (´ then a: á), see [input.md](modules/input.md#keyboard-layouts).
 - Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click. The wheel sends one pressed event per notch and no release.
+- Double click: flags bit 5 is set on a press of the left, right or middle button that comes within 400 ms (24 VSyncs) and 4 pixels (each way, on screen) of the previous press of the same button sent as a mouse-button event, on the same window and part. All presses and releases are sent as usual; only the second press is marked, and the press after it counts as a first again (a triple click reads as double, then single). Presses the card keeps (frame buttons, moves, resizes) are never marked and don't count. In graphics mode too (window 0); the wheel is never marked.
 - Mouse motion: X and Y of the pointer, the mouse's own movement (relative X and Y, also where the pointer stops at the screen's edge) and 1 byte of pressed buttons (bit n = button n).
 - Types 5–9 are sent only in GUI mode (tasks 17.2–17.10); see [GUI mode](#gui-mode).
 
@@ -156,7 +157,7 @@ Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7
 
 ### GUI mode
 
-Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10 (0x99 with 17.9): until a command is, it is skipped as an unknown opcode.
+Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10 (0x99 with 17.9, 0x9A with 17.12): until a command is, it is skipped as an unknown opcode.
 
 | Opcode | Command | Parameters |
 | --- | --- | --- |
@@ -170,9 +171,10 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 | 0x97 | Define zone set | set (1 byte, 0–7), count (1 byte, up to 16), then each zone: x1, y1, x2, y2 (signed 16 bits), action (1 byte) |
 | 0x98 | Window zone set | id, set (1 byte; 255 = none) |
 | 0x99 | Set background | id, color (1 byte; 255 = none) |
+| 0x9A | Set clip | x, y (signed 16 bits), width, height (16 bits), in the target part's coordinates |
 
 - Window ids are 16 bits, chosen by the host; 0 is the root, created on entering GUI mode.
-- Outside GUI mode, all of them except 0x96 are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged). In terminal mode all are dropped, as with other commands.
+- Outside GUI mode, all of them except 0x96 and 0x9A are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged), 0x9A clips the screen (see Set clip). In terminal mode all are dropped, as with other commands.
 - Create flags: bit 0 popup, bit 1 motion events, bit 2 always on top (reserved for a later version: must be 0), bits 3–7 reserved. A reserved bit set drops the create (logged).
 - Create is dropped when: the id is 0 or in use, the table is full, only one of width and height is 0, a popup has insets.
 - Set focus raises the window (popups stay above normal windows) and sends "focus changed" when the focus moves, before the Exposes of what the raise uncovered. Window 0 can be focused. Dropped for an unknown id. A mouse press also raises and focuses the window under the pointer, except a popup, which is only raised.
@@ -180,7 +182,8 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 - Zone actions: 1 = move; resize 2 = top, 3 = bottom, 4 = left, 5 = right, 6 = top-left, 7 = top-right, 8 = bottom-left, 9 = bottom-right; 0x80 + N = button N (0–127); others reserved (the zone set is dropped).
 - Entering GUI mode empties every zone set. Window zone set (0x98) is dropped for the root and popups.
 - Set background: the color the card fills the window's newly visible areas with from then on (both parts), as the create's background does; 255 = none (not filled). Nothing is filled or exposed at once: the window manager paints the window if the change should show now. Works on the root too, whose background is black on entering GUI mode (a desktop color there hides the moment between the card's fill and the window manager's repaint). Dropped for an unknown id. The same color again changes nothing.
-- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
+- Set clip: from then on, 0x20–0x2B into the target draw only inside the intersection of this rectangle and the part's visible area, cut at the pixel (half a glyph, an image's or raw pixels' edge); 0x20 clear fills only that intersection. Width or height 0: nothing is drawn until the clip changes. The rectangle is in the part's coordinates, so it moves with its window and is kept across window changes. Set target (0x94) always clears it, also onto the same target (that is how the host clears it: a window manager interleaving its clients' drawing behind its own set targets never leaks one client's clip into another's drawing); so do destroying the target window and any mode switch. Exposes, the card's background fills, hit-testing and the window table ignore it. Dropped (logged) when there is no target. In graphics mode (single or double buffer) the screen is window 0's client area: the rectangle clips 0x20–0x2B on the screen until the next mode switch; 0x2E scroll ignores it.
+- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area, within the clip rectangle if one is set). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
 
 ### Version 2
 

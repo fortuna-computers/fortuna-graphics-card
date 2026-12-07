@@ -119,9 +119,10 @@ static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_put8(ex, FC_BUTTON_LEFT);
     api_put16(ex, 320);
     api_put16(ex, 240);
-    snprintf(ex->call, sizeof ex->call, "left button pressed at (320, 240)");
+    ex->bytes[1] |= 0x20;   // the second press of a double click
+    snprintf(ex->call, sizeof ex->call, "left button pressed at (320, 240): a double click");
     api_field(ex, "button", 1);
-    api_field(ex, "pressed", 1);
+    api_field(ex, "flags", 1);
     api_field(ex, "window", 2);
     api_field(ex, "part", 1);
     api_field(ex, "button", 1);
@@ -130,23 +131,25 @@ static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     FcEvent ev;
     if (!api_parse_event(ex, &ev))
         return;
-    char l[3][48];
+    char l[4][48];
     snprintf(l[0], sizeof l[0], "type = FC_EV_MOUSE_BUTTON (%d)", ev.type);
     snprintf(l[1], sizeof l[1], "pressed = %s, window %d, part %d", bool_text(ev.pressed),
              ev.window, ev.part);
     snprintf(l[2], sizeof l[2], "button %d, x %d, y %d", ev.mouse_button.button,
              ev.mouse_button.x, ev.mouse_button.y);
-    const char *lines[] = { "fc_parser_feed gives:", l[0], l[1], l[2] };
-    api_show_lines(fb, ox, oy, lines, 4);
+    snprintf(l[3], sizeof l[3], "double_click = %s", bool_text(ev.mouse_button.double_click));
+    const char *lines[] = { "fc_parser_feed gives:", l[0], l[1], l[2], l[3] };
+    api_show_lines(fb, ox, oy, lines, 5);
 }
 
 const ApiFunc api_ev_mouse_button = {
     "Mouse button", 0, "event type 1",
-    "typedef struct { uint8_t button; int16_t x, y; } FcMouseButton;   // ev.mouse_button",
+    "typedef struct { uint8_t button; bool double_click; int16_t x, y; } FcMouseButton;",
     { "A mouse button pressed or released, with where the pointer was.",
       "Always sent in graphics mode. The wheel comes as presses of",
       "buttons 3 (up) and 4 (down), one per notch, with no release." },
     { { "button", "0 left, 1 right, 2 middle, 3 wheel up, 4 wheel down" },
+      { "double_click", "flags bit 5: a second press within 400 ms and 4 px" },
       { "x, y", "pointer position, in pixels (window 0, client: the screen)" } },
     button_example, true, true, nullptr,
 };

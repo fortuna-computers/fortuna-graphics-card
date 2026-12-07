@@ -148,9 +148,9 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
         static const char *const names[] = { "left", "right", "middle", "wheel up", "wheel down" };
         const FcMouseButton *b = &ev->mouse_button;
         const char *name = b->button < 5 ? names[b->button] : "unknown";
-        append(out, max, len, "mouse button %u (%s) %s at %d,%d in window %u %s\n", b->button,
+        append(out, max, len, "mouse button %u (%s) %s at %d,%d in window %u %s%s\n", b->button,
                name, ev->pressed ? "pressed" : "released", b->x, b->y, ev->window,
-               part_name(ev->part));
+               part_name(ev->part), b->double_click ? " (double click)" : "");
         break;
     }
     case FC_EV_MOUSE_MOTION: {

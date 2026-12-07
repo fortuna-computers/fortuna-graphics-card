@@ -194,5 +194,16 @@ int gui_picture_build(uint8_t *buf, size_t max)
     create(&o, PASSING, 60, 300, 120, 120, 5, 0, FRAME);
     add(&o, fc_destroy_window(AT(&o), PASSING));
 
+    // Set clip (0x9A, task 17.12): a label widget in window 2 keeps its
+    // text inside its box. The text starts left of the box and runs past
+    // its right side: both ends are cut mid-glyph. Set target clears the
+    // clip, so the next drawing (any window's) is whole again.
+    target(&o, WINDOW_2, FC_PART_CLIENT);
+    add(&o, fc_rect(AT(&o), 19, 149, 152, 22, 0, false));
+    add(&o, fc_set_clip(AT(&o), 20, 150, 150, 20));
+    add(&o, fc_clear(AT(&o), 14));
+    text(&o, 16, 153, 0, "Set clip: a label longer than its box");
+    target(&o, WINDOW_2, FC_PART_CLIENT);
+
     return o.full ? -1 : (int)o.len;
 }

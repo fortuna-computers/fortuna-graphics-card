@@ -196,11 +196,11 @@ static void test_keyboard_navigation(void)
     CHECK(shown_matches("demo_api_00"));
 
     int pages = api_page_count();
-    CHECK(pages == 50);
+    CHECK(pages == 51);
     for (int i = 0; i < pages; i++)   // to the last page, and one more: it stays
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_49"));   // the connector
+    CHECK(shown_matches("demo_api_50"));   // the connector
     key(KEY_ESCAPE);      // up to its section, Hardware
     run_frames(2);
     CHECK(shown_matches("demo_api_section_10"));
@@ -208,7 +208,7 @@ static void test_keyboard_navigation(void)
     key(KEY_DOWN);        // the second, the window manager
     key(KEY_ENTER);
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_48"));
+    CHECK(shown_matches("demo_api_49"));
     key(KEY_ESCAPE);      // Guides, with that entry selected
     run_frames(2);
     CHECK(shown_matches("demo_api_section_wm"));

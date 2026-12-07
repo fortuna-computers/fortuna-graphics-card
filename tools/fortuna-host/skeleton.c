@@ -61,9 +61,9 @@ static void print_input_event(const FcEvent *ev)
         printf(", window %u", ev->window);
     } else if (ev->type == FC_EV_MOUSE_BUTTON) {
         const FcMouseButton *b = &ev->mouse_button;
-        printf("  button %u (%s) %s at %d,%d in window %u %s", b->button,
+        printf("  button %u (%s) %s at %d,%d in window %u %s%s", b->button,
                b->button < 5 ? names[b->button] : "?", ev->pressed ? "pressed" : "released", b->x,
-               b->y, ev->window, part_name(ev->part));
+               b->y, ev->window, part_name(ev->part), b->double_click ? " (double click)" : "");
     } else if (ev->type == FC_EV_MOUSE_MOTION) {
         const FcMouseMotion *m = &ev->mouse_motion;
         printf("  motion to %d,%d (moved %d,%d), buttons 0x%02X, in window %u %s", m->x, m->y,
@@ -606,15 +606,16 @@ static bool step_gui_default_size(const Link *link)
     return step_gui_configure(link, c->x, c->y, c->w, c->h);
 }
 
-// GUI windows (tasks 17.3, 17.4): create (0x90) and destroy (0x91), frames
+// GUI windows (tasks 17.3, 17.4, 17.12): create (0x90) and destroy (0x91), frames
 // drawn through set target on the frame, set insets (0x95), drawing clipped
 // to each part and to what shows, and the Exposes they bring, printed
 // (an echo marks their end). Same bytes as tests/reference/skeleton_gui.png.
 static bool step_gui_windows(const Link *link)
 {
-    printf("\n== create window (0x90), destroy window (0x91), set insets (0x95): two framed "
-           "windows and a popup, drawing clipped; window 2 gets its frame late; a window "
-           "passes by, the host repaints what it uncovered\n");
+    printf("\n== create window (0x90), destroy window (0x91), set insets (0x95), set clip "
+           "(0x9A): two framed windows and a popup, drawing clipped; window 2 gets its frame "
+           "late; a window passes by, the host repaints what it uncovered; a label in window 2 "
+           "is cut at its box\n");
     uint8_t cmd[2048];
     int len = gui_picture_build(cmd, sizeof cmd);
     if (len < 0 || !send_commands(link, cmd, (size_t)len))

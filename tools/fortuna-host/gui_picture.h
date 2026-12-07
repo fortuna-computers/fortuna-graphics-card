@@ -4,7 +4,8 @@
 // with shapes that reach past its edges (the card clips them to the part
 // drawn into and to what shows), then a small window created and destroyed,
 // and the root and window 1 repainted as a host would on the Exposes; last,
-// two small windows the card places (cascade, task 17.5).
+// two small windows the card places (cascade, task 17.5), and a label in
+// window 2 cut at its box by set clip (0x9A, task 17.12).
 // Shared by the host skeleton (sends it to the card in GUI mode) and
 // tests/test_skeleton (runs it through the test emulator and compares it
 // with tests/reference/skeleton_gui.png).

@@ -24,7 +24,7 @@ extern const ApiFunc api_fc_parser_feed, api_ev_keyboard, api_ev_mouse_button,
 // Windows (api_windows.c)
 extern const ApiFunc api_fc_create_window, api_fc_destroy_window, api_fc_configure_window,
     api_fc_set_focus, api_fc_set_target, api_fc_set_insets, api_fc_define_zone_set,
-    api_fc_window_zone_set, api_fc_set_background;
+    api_fc_window_zone_set, api_fc_set_background, api_fc_set_clip;
 // Window events (api_window_events.c)
 extern const ApiFunc api_ev_expose, api_ev_configured, api_ev_resize_requested,
     api_ev_frame_button, api_ev_focus_changed;

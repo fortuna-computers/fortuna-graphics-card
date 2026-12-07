@@ -8,6 +8,7 @@
 // (the implicit grab: they go where it was pressed); the wheel always to the
 // window under the pointer; motion only to windows that asked for it. A
 // press raises and focuses its window (gui_press) before its event is sent.
+// The second press of a double click carries flags bit 5, in every mode.
 // Consecutive motions waiting in the input queue over the same window and
 // part are merged into one, so a busy Core 0 sends fewer, larger moves
 // rather than falling behind.

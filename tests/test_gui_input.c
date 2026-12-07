@@ -5,7 +5,7 @@
 // per-window motion (create flag, 0x96), and 0x2E dropped in GUI mode.
 // Frame zones (task 17.8): zone sets (0x97, 0x98), anchored corners, first
 // match wins, frame-button events. Move by dragging (task 17.9). Resize by
-// dragging (task 17.10).
+// dragging (task 17.10). Double clicks (flags bit 5 on the second press).
 #include "check.h"
 
 #include "comm/comm.h"
@@ -1240,6 +1240,120 @@ static void test_resize_parser(void)
     CHECK(is_resize(&ev, 2, -10, 20, 320, 240));
 }
 
+// ---- Double click -------------------------------------------------------------
+
+static void wait_vsyncs(int n)
+{
+    for (int i = 0; i < n; i++)
+        output_frame();
+}
+
+// Moves to (x, y), presses and releases a button (bit), then reads the
+// events: the press's double-click mark, or -1 when the press or its
+// release didn't come as expected (or the release was marked).
+static int click_at(int x, int y, int button)
+{
+    pointer_to(x, y, 0);
+    buttons((uint8_t)(1 << button));
+    buttons(0);
+    FcEvent ev[MAX_EVENTS];
+    int n = events(ev, MAX_EVENTS);
+    const FcEvent *press = nullptr, *release = nullptr;
+    for (int i = 0; i < n; i++)
+        if (ev[i].type == FC_EV_MOUSE_BUTTON && ev[i].mouse_button.button == button)
+            *(ev[i].pressed ? &press : &release) = &ev[i];
+    if (press == nullptr || release == nullptr || release->mouse_button.double_click)
+        return -1;
+    return press->mouse_button.double_click;
+}
+
+static void test_double_click_parser(void)
+{
+    const uint8_t bytes[] = { 1, 0x31, 0x02, 0x00, 0, 0, 5, 0, 6, 0 };
+    FcParser p;
+    fc_parser_init(&p);
+    FcEvent ev = {};
+    for (size_t i = 0; i < sizeof bytes; i++)
+        fc_parser_feed(&p, bytes[i], &ev);
+    CHECK(is_button(&ev, 2, FC_PART_CLIENT, 0, true, 5, 6));
+    CHECK(ev.mouse_button.double_click && ev.modifiers == 1);
+}
+
+// Two quick presses in place: the second is marked; a third starts over,
+// so a fourth is marked again. Releases never are.
+static void test_double_click(void)
+{
+    start();
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    wait_vsyncs(5);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 1);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 1);
+    CHECK(click_at(150, 170, INPUT_BUTTON_RIGHT) == 0);
+    CHECK(click_at(150, 170, INPUT_BUTTON_RIGHT) == 1);
+    CHECK(click_at(150, 170, INPUT_BUTTON_MIDDLE) == 0);
+    CHECK(click_at(150, 170, INPUT_BUTTON_MIDDLE) == 1);
+}
+
+// 400 ms = 24 VSyncs at most between the presses.
+static void test_double_click_time(void)
+{
+    start();
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    wait_vsyncs(24);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 1);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    wait_vsyncs(25);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);   // too slow: a first again
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 1);
+}
+
+// At most 4 px apart each way.
+static void test_double_click_distance(void)
+{
+    start();
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(154, 166, INPUT_BUTTON_LEFT) == 1);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(155, 170, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(155, 175, INPUT_BUTTON_LEFT) == 0);
+}
+
+// The same button, window and part; the wheel is never marked.
+static void test_double_click_same_target(void)
+{
+    start();
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(150, 170, INPUT_BUTTON_RIGHT) == 0);
+    CHECK(click_at(150, 170, INPUT_BUTTON_LEFT) == 0);   // the right press came between
+    // Window 1's left border (frame, x 100-102), then its client area (x 103).
+    CHECK(click_at(101, 170, INPUT_BUTTON_RIGHT) == 0);
+    CHECK(click_at(104, 170, INPUT_BUTTON_RIGHT) == 0);
+    // Window 1 (raised by these clicks): its client area's right edge
+    // (x 296), then window 2's client area right of window 1 (x 300).
+    CHECK(click_at(296, 240, INPUT_BUTTON_RIGHT) == 0);
+    CHECK(click_at(300, 240, INPUT_BUTTON_RIGHT) == 0);
+
+    FcEvent ev[MAX_EVENTS];
+    pointer_to(150, 170, 0);
+    events(ev, MAX_EVENTS);
+    for (int i = 0; i < 2; i++)
+        input_mouse_report(0, 0, 1, 0);   // a wheel notch up
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 2 && !ev[0].mouse_button.double_click && !ev[1].mouse_button.double_click);
+}
+
+// Graphics mode: window 0, the screen.
+static void test_double_click_graphics_mode(void)
+{
+    start();
+    uint8_t b[2];
+    send(b, fc_mode_switch(b, sizeof b, FC_MODE_SINGLE, FC_RESOLUTION_640X480));
+    flush();
+    CHECK(click_at(10, 10, INPUT_BUTTON_LEFT) == 0);
+    CHECK(click_at(10, 10, INPUT_BUTTON_LEFT) == 1);
+}
+
 int main(void)
 {
     test_builder_and_parser();
@@ -1275,6 +1389,12 @@ int main(void)
     test_resize_host_changes();
     test_resize_mode_switch();
     test_resize_grab_inside();
+    test_double_click_parser();
+    test_double_click();
+    test_double_click_time();
+    test_double_click_distance();
+    test_double_click_same_target();
+    test_double_click_graphics_mode();
     fb_free(&card);
     return check_exit_code();
 }

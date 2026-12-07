@@ -38,7 +38,8 @@ enum { EVENT_EXPOSE_SIZE = 14, EVENT_CONFIGURED_SIZE = 12, EVENT_RESIZE_REQUESTE
 // Window parts (mouse and Expose events).
 enum { EVENT_PART_CLIENT = 0, EVENT_PART_FRAME = 1 };
 
-// Second byte of an event: pressed in bit 4, modifiers in bits 3..0.
+// Second byte of an event: pressed in bit 4, modifiers in bits 3..0 (mouse
+// buttons: double click in bit 5, input_events.c).
 static inline uint8_t event_flags(bool pressed, uint8_t modifiers)
 {
     return (uint8_t)((pressed ? 0x10 : 0) | (modifiers & 0x0F));

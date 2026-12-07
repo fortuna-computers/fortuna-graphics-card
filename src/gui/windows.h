@@ -154,10 +154,17 @@ int gui_window_ids(uint16_t *ids, int max);
 // height); empty for an unknown window or an empty part.
 GuiRect gui_part_area(uint16_t window, GuiPart part);
 
-// Drawing commands then draw into this part of the window. Returns false,
-// after logging, when the window doesn't exist or the part is unknown: no
-// target is left then.
+// Drawing commands then draw into this part of the window, with no clip
+// rectangle. Returns false, after logging, when the window doesn't exist or
+// the part is unknown: no target is left then.
 bool gui_set_target(uint16_t window, GuiPart part);
+
+// Drawing into the target is then clipped to this rectangle (the target
+// part's coordinates) as well as to what the part shows; an empty one draws
+// nothing. It follows the window when it moves, and lasts until the next
+// gui_set_target, the target's destruction or a mode switch. Returns false,
+// after logging, when there is no target.
+bool gui_set_clip(GuiRect clip);
 
 // Whether a target is set (false: drawing commands are dropped).
 bool gui_has_target(void);

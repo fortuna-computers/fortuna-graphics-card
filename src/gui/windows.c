@@ -29,6 +29,8 @@ static struct {
     bool has_target;
     uint16_t target_window;
     GuiPart target_part;
+    bool has_clip;          // the host's clip rectangle (gui_set_clip) on the target
+    GuiRect clip;           // in the target part's coordinates
     uint16_t focus;
     Region target_region;   // the target part's visible region, the fb's clip
     Region exposed[2];      // scratch: what a change shows of one window, per part
@@ -111,8 +113,9 @@ static void visible(int i, GuiPart part, FbRect within, Region *out)
                     w->id);
 }
 
-// The target part's visible region becomes the framebuffer's clip, with the
-// part's origin. Called whenever the windows or the target change.
+// The target part's visible region, within the host's clip rectangle if it
+// set one, becomes the framebuffer's clip, with the part's origin. Called
+// whenever the windows, the target or the clip rectangle change.
 static void update_clip(void)
 {
     int i = gui.has_target ? find(gui.target_window) : -1;
@@ -124,7 +127,11 @@ static void update_clip(void)
     const Window *w = &gui.stack[i];
     int x, y;
     part_origin(w, gui.target_part, &x, &y);
-    visible(i, gui.target_part, window_box(w), &gui.target_region);
+    FbRect within = window_box(w);
+    if (gui.has_clip)
+        within = rect_intersect(within, on_screen(x + gui.clip.x, y + gui.clip.y, gui.clip.w,
+                                                  gui.clip.h));
+    visible(i, gui.target_part, within, &gui.target_region);
     fb_set_clip(gui.fb, (int16_t)x, (int16_t)y, gui.target_region.boxes,
                 gui.target_region.count);
 }
@@ -200,6 +207,7 @@ void gui_enter(Framebuffer *fb, const GuiReports *reports)
     gui.has_target = true;
     gui.target_window = GUI_ROOT;
     gui.target_part = GUI_PART_CLIENT;
+    gui.has_clip = false;
     gui.focus = GUI_ROOT;
     printf("gui: GUI mode %dx%d, root created\n", fb->width, fb->height);
     expose(0, window_box(&gui.stack[0]), nullptr);
@@ -212,6 +220,7 @@ void gui_leave(void)
         return;
     gui.active = false;
     gui.has_target = false;
+    gui.has_clip = false;
     gui.count = 0;
     fb_clip_none(gui.fb);
     printf("gui: left GUI mode, windows destroyed\n");
@@ -315,6 +324,7 @@ bool gui_destroy(uint16_t id)
     printf("gui: window %u destroyed\n", id);
     if (gui.has_target && gui.target_window == id) {
         gui.has_target = false;
+        gui.has_clip = false;
         fprintf(stderr, "gui: window %u was the target; no target now\n", id);
     }
     if (gui.focus == id)
@@ -453,6 +463,7 @@ GuiRect gui_part_area(uint16_t window, GuiPart part)
 bool gui_set_target(uint16_t window, GuiPart part)
 {
     gui.has_target = false;
+    gui.has_clip = false;
     if (part != GUI_PART_CLIENT && part != GUI_PART_FRAME) {
         fprintf(stderr, "gui: set target on window %u: unknown part %d, no target now\n", window,
                 (int)part);
@@ -465,6 +476,19 @@ bool gui_set_target(uint16_t window, GuiPart part)
     }
     update_clip();
     return gui.has_target;
+}
+
+bool gui_set_clip(GuiRect clip)
+{
+    if (!gui.has_target) {
+        fprintf(stderr, "gui: set clip (%d, %d, %ux%u) dropped: no target\n", clip.x, clip.y,
+                clip.w, clip.h);
+        return false;
+    }
+    gui.has_clip = true;
+    gui.clip = clip;
+    update_clip();
+    return true;
 }
 
 bool gui_has_target(void)

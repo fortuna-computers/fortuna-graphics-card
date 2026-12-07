@@ -1,4 +1,4 @@
-// API reference, windows: the GUI mode commands (0x90-0x99) a window
+// API reference, windows: the GUI mode commands (0x90-0x9A) a window
 // manager sends. The pictures show windows as the card would place them on
 // a screen whose top-left corner is the picture's.
 #include "api_doc.h"
@@ -316,4 +316,41 @@ const ApiFunc api_fc_set_background = {
     { { "id", "the window, 0 = the root" },
       { "color", "palette index, or FC_BACKGROUND_NONE: left as it was" } },
     background_example, false, false, nullptr,
+};
+
+static void clip_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    const int cx = 10, cy = 22, cw = 120, ch = 18;   // the clip, client coordinates
+    ex->len = fc_set_clip(ex->bytes, sizeof ex->bytes, cx, cy, cw, ch);
+    snprintf(ex->call, sizeof ex->call,
+             "fc_set_clip(buf, max, %d, %d, %d, %d);  // a label's box, then draw it", cx, cy,
+             cw, ch);
+    api_field(ex, "clip", 1);
+    rect_fields(ex);
+    const FcInsets in = { 18, 4, 4, 4 };
+    const int x = 40, y = 14;
+    mini_window(fb, ox, oy, x, y, 200, 90, in, TITLE_COLOR, C_CYAN);
+    // The label as the card draws it under this clip: box and text cut at
+    // its edges, the text starting left of the box and running past it.
+    int bx = ox + x + in.left + cx, by = oy + y + in.top + cy;
+    FbClip saved = fb->clip;
+    fb_set_clip(fb, 0, 0, &(FbRect){ (int16_t)bx, (int16_t)by, (int16_t)(bx + cw),
+                                     (int16_t)(by + ch) }, 1);
+    fb_fill_rect(fb, (int16_t)(bx - 20), (int16_t)(by - 20), 200, 60, C_YELLOW);
+    gfx_text(fb, bx - 4, by + 2, gfx_fortuna(), C_BLACK, "A label longer than its box");
+    fb->clip = saved;
+    api_mark_label(fb, ox, oy, x + in.left + cx, y + in.top + cy, "(10,22)", API_LABEL_ABOVE);
+    api_dimension_h(fb, ox, oy, x + in.left + cx, y + in.top + cy + ch + 6, cw, "w",
+                    API_LABEL_ON);
+}
+
+const ApiFunc api_fc_set_clip = {
+    "fc_set_clip", 0x9A, "Set clip",
+    "int fc_set_clip(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t w, uint16_t h);",
+    { "Drawing then stays inside this rectangle of the target too, cut at",
+      "the pixel (half a glyph): each widget inside its own box. Set target",
+      "clears it, so it never leaks. Graphics mode: clips the screen." },
+    { { "x, y", "corner, in the target part's coordinates" },
+      { "w, h", "size; 0 draws nothing until the clip changes" } },
+    clip_example, true, false, nullptr,
 };

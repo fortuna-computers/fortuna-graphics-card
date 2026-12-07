@@ -303,3 +303,25 @@ void cmd_set_background(Framebuffer *fb, const uint8_t *params)
     }
     gui_set_background(window, params[2]);
 }
+
+// 0x9A: x, y (signed), width, height, in the target part's coordinates.
+// Graphics mode has no target: the screen is window 0's client area, so
+// the rectangle clips the framebuffer directly (until the next mode switch).
+void cmd_set_clip(Framebuffer *fb, const uint8_t *params)
+{
+    GuiRect clip = { get_i16(&params[0]), get_i16(&params[2]), get_u16(&params[4]),
+                     get_u16(&params[6]) };
+    if (gui_active()) {
+        gui_set_clip(clip);
+        return;
+    }
+    // On screen only, so the box's edges fit in 16 bits.
+    int left = clip.x < 0 ? 0 : clip.x, top = clip.y < 0 ? 0 : clip.y;
+    int right = clip.x + clip.w, bottom = clip.y + clip.h;
+    right = right > fb->width ? fb->width : right;
+    bottom = bottom > fb->height ? fb->height : bottom;
+    FbRect box = { 0, 0, 0, 0 };
+    if (left < right && top < bottom)
+        box = (FbRect){ (int16_t)left, (int16_t)top, (int16_t)right, (int16_t)bottom };
+    fb_set_clip(fb, 0, 0, &box, 1);   // one box: kept as the view, not by pointer
+}

@@ -6,6 +6,7 @@
 #include "gui/windows.h"
 #include "gui/zones.h"
 #include "input/input_core.h"
+#include "output/output.h"
 #include "resize.h"
 
 #include <stdint.h>
@@ -22,11 +23,29 @@ enum { SCREEN_WINDOW = 0 };
 // Buttons that can be held (the wheel's never are).
 enum { HELD_BUTTONS = 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT | 1 << INPUT_BUTTON_MIDDLE };
 
+// Double click (protocol.md § Events): a press of the same button within
+// this time and distance of the previous press, on the same window and
+// part, carries flags bit 5. 400 ms at 60 Hz; the clock is the VSync count,
+// read when core 0 turns the input into events.
+enum { DOUBLE_CLICK_VSYNCS = 24, DOUBLE_CLICK_DISTANCE = 4, EVENT_FLAG_DOUBLE = 0x20 };
+
 static bool motion_on;   // graphics mode (window 0); GUI mode asks the window table
+
+// The last press sent as a mouse-button event that can start a double
+// click; armed = false after a double click, so a third press starts over.
+static struct {
+    bool armed;
+    uint8_t button;
+    uint16_t window;
+    GuiPart part;
+    int16_t x, y;   // screen coordinates
+    uint32_t vsync;
+} first_press;
 
 void input_events_reset(void)
 {
     motion_on = false;
+    first_press.armed = false;
     drag_reset();
     resize_reset();
 }
@@ -95,6 +114,7 @@ static struct {
 void input_events_forget_windows(void)
 {
     gui_in = (typeof(gui_in)){};
+    first_press.armed = false;
     drag_reset();
     resize_reset();
 }
@@ -285,6 +305,28 @@ static void drag_button(const InputEvent *ev)
         gui_in.quiet = false;
 }
 
+static int distance(int a, int b)
+{
+    return a > b ? a - b : b - a;
+}
+
+// Whether this press, about to go out to t, is the second of a double
+// click; remembers it as a first press otherwise.
+static bool double_click(const InputEvent *ev, const Target *t)
+{
+    if (!ev->pressed || is_wheel(ev->button))
+        return false;
+    uint32_t now = output_vsync_count();
+    bool second = first_press.armed && first_press.button == ev->button
+                  && first_press.window == t->window && first_press.part == t->part
+                  && distance(first_press.x, ev->x) <= DOUBLE_CLICK_DISTANCE
+                  && distance(first_press.y, ev->y) <= DOUBLE_CLICK_DISTANCE
+                  && now - first_press.vsync <= DOUBLE_CLICK_VSYNCS;
+    first_press = (typeof(first_press)){ !second, ev->button, t->window, t->part, ev->x, ev->y,
+                                         now };
+    return second;
+}
+
 static void send_button(const InputEvent *ev)
 {
     Target t = screen_target(ev);
@@ -322,6 +364,8 @@ static void send_button(const InputEvent *ev)
     uint8_t e[BUTTON_EVENT_SIZE];
     e[0] = EVENT_MOUSE_BUTTON;
     e[1] = event_flags(ev->pressed, ev->modifiers);
+    if (double_click(ev, &t))
+        e[1] |= EVENT_FLAG_DOUBLE;
     put_u16(&e[2], t.window);
     e[4] = (uint8_t)t.part;
     e[5] = ev->button;
