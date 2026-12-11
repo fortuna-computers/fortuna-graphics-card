@@ -314,6 +314,10 @@ static void start_sync(void)
     enum gpio_override polarity = signal->positive_sync ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL;
     gpio_set_outover(HSYNC_PIN, polarity);   // after pio_gpio_init, which resets it
     gpio_set_outover(VSYNC_PIN, polarity);
+    // 12 mA, not the 4 mA default: at 4 mA the monitor kept losing lock (picture on for a
+    // few seconds, then off most of the time) while the signal itself stayed steady.
+    gpio_set_drive_strength(HSYNC_PIN, GPIO_DRIVE_STRENGTH_12MA);
+    gpio_set_drive_strength(VSYNC_PIN, GPIO_DRIVE_STRENGTH_12MA);
 
     load_register(HSYNC_SM, pio_isr, (uint32_t)signal->h_sync - 2);
     load_register(HSYNC_SM, pio_y, (uint32_t)signal->h_back - 3);
