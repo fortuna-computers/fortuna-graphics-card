@@ -22,7 +22,7 @@ add_subdirectory(${FORTUNA_SRC} fortuna_src)
 # The client library: the demo shows the bytes of its example commands.
 add_subdirectory(${FORTUNA_ROOT}/client fortuna_client)
 
-set(FORTUNA_PICO_SOURCES main.c fault.c
+set(FORTUNA_PICO_SOURCES main.c fault.c stdio_wrap.c
     ${FORTUNA_SRC}/output/pico_vga/output_pico_vga.c
     ${FORTUNA_SRC}/output/pico_vga/ddc.c
     ${FORTUNA_SRC}/input/pico2/input_pico2.c
@@ -60,6 +60,8 @@ endforeach ()
 pico_enable_stdio_usb(fortuna 0)
 pico_enable_stdio_uart(fortuna 0)
 pico_enable_stdio_rtt(fortuna 1)
+# fprintf too (stdio_wrap.c): newlib's own formatter lacks %zu and crashed on it.
+target_link_options(fortuna PRIVATE -Wl,--wrap=fprintf)
 
 # malloc returns NULL when out of memory instead of panicking: callers check
 # it, and sysinfo probes the largest free block with failing mallocs.
