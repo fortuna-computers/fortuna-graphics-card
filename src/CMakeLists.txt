@@ -92,6 +92,7 @@ add_library(fortuna_comm OBJECT
     comm/image_commands.c
     comm/input_events.c
     comm/rx_queue.c
+    comm/screenshot.c
     comm/terminal_mode.c
     comm/uart_queue.c)
 target_include_directories(fortuna_comm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

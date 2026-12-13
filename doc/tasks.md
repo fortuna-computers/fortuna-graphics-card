@@ -12,6 +12,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 13.4 Neither bold option is good
 - [x] 13.5 Organize Pico main (read pins at init, etc)
 - [ ] 13.6 Create main page, add user documentation
+- [x] 13.7 Screenshot read-back for the host (0x03 start, 0x04 next, chunk events; asked for by Ace of Clubs)
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
 

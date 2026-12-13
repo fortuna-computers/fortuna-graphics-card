@@ -14,6 +14,7 @@
 #include "image_commands.h"
 #include "images/images.h"
 #include "input_events.h"
+#include "screenshot.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
 #include "terminal_mode.h"
@@ -52,7 +53,7 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     SysInfo info;
     sysinfo_get(&info);
 
-    uint8_t e[EVENT_MAX_SIZE];
+    uint8_t e[EVENT_INFO_SIZE];
     e[0] = EVENT_INFO;
     e[1] = event_flags(false, 0);
     e[2] = PROTOCOL_VERSION;
@@ -83,6 +84,7 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
     unsigned mode = params[0] >> 4;
     unsigned resolution = params[0] & 0x0F;
     fb_clip_none(fb);   // graphics mode's clip rectangle (0x9A) ends with the mode
+    screenshot_reset();
     if (mode == MODE_TERMINAL) {
         gui_leave();
         terminal_mode_enter(fb);
@@ -175,6 +177,7 @@ static void cmd_demo(Framebuffer *fb, const uint8_t *params)
     (void)params;
     gui_leave();
     fb_clip_none(fb);
+    screenshot_reset();
     terminal_mode_leave();
     demo_start(fb);
     // From here on the demo's built-in host reads the events; the SPI side
@@ -211,6 +214,10 @@ static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info, .terminal = true },
     [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch, .terminal = true },
     [0x02] = { .name = "aspect ratio", .param_len = 1, .run = cmd_aspect, .terminal = true },
+    [0x03] = { .name = "screenshot start", .param_len = 8, .run = cmd_screenshot_start },
+    // In terminal mode too: with no capture it answers an empty last chunk,
+    // so a host waiting for a chunk is never left hanging.
+    [0x04] = { .name = "screenshot next", .run = cmd_screenshot_next, .terminal = true },
     [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
                .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
                .end = cmd_upload_image_end, .abort = cmd_upload_image_end },

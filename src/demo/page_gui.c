@@ -834,7 +834,7 @@ static void read_events(void)
         uint8_t byte = comm_local_event_byte();
         if (byte == 0xFF && host.parser.len == 0)
             return;
-        FcEvent ev;
+        static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
         if (fc_parser_feed(&host.parser, byte, &ev))
             handle(&ev);
     }

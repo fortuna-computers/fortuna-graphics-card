@@ -45,7 +45,8 @@ const Command *command_get(uint8_t opcode);
 
 // Whether a command may run in the card's current mode. When not (logged if
 // it is a mistake), the dispatcher reads its bytes and drops them: anything
-// but info, mode switch, demo, echo and no-op in terminal mode; in GUI mode,
+// but info, mode switch, aspect ratio, screenshot next, demo, echo and no-op
+// in terminal mode; in GUI mode,
 // drawing with no target, scroll, or (silently) into an empty or covered
 // part.
 bool command_allowed(uint8_t opcode, const Command *cmd);

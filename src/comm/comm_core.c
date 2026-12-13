@@ -2,6 +2,7 @@
 
 #include "comm_local.h"
 #include "commands.h"
+#include "screenshot.h"
 #include "demo/demo.h"
 #include "dispatch.h"
 #include "drag.h"
@@ -44,6 +45,7 @@ bool comm_core_init(Framebuffer *fb)
     input_events_reset();
     dispatch_reset(fb);
     commands_reset();
+    screenshot_reset();
     demo_ignore_logged = false;
     images_delete_all();   // a card starts with empty slots
     fonts_delete_all();

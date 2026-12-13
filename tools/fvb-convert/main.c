@@ -2,6 +2,7 @@
 //
 //   fvb-convert [OPTIONS] INPUT OUTPUT.fvb
 //   fvb-convert --write-palette FILE.pal
+//   fvb-convert --to-png INPUT.fvb OUTPUT.png
 //
 // By default every opaque pixel must already be a card color (draw with the
 // palette from --write-palette); --dither maps other colors. The output is raw
@@ -9,8 +10,10 @@
 #include "convert.h"
 #include "palette_file.h"
 
+#include "framebuffer/palette.h"
 #include "images/fvb.h"
 #include "stb_image.h"
+#include "stb_image_write.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +26,7 @@ static void usage(void)
     fprintf(stderr,
             "usage: fvb-convert [OPTIONS] INPUT OUTPUT.fvb   (INPUT: PNG, JPG or BMP)\n"
             "       fvb-convert --write-palette FILE.pal      (card palette, JASC-PAL for GrafX2)\n"
+            "       fvb-convert --to-png INPUT.fvb OUTPUT.png (e.g. a card screenshot)\n"
             "options:\n"
             "  --dither=fs        Floyd-Steinberg dithering for colors outside the palette\n"
             "  --dither=ordered   4x4 Bayer dithering\n"
@@ -46,6 +50,98 @@ static int write_palette(const char *path)
     }
     printf("%s: card palette, 16 colors\n", path);
     return EXIT_SUCCESS;
+}
+
+// Reads a whole file; null (logged) on error. *size gets its length.
+static uint8_t *read_file(const char *path, size_t *size)
+{
+    FILE *file = fopen(path, "rb");
+    if (file == nullptr) {
+        perror(path);
+        return nullptr;
+    }
+    uint8_t *bytes = nullptr;
+    size_t len = 0, cap = 0;
+    for (;;) {
+        if (len == cap) {
+            cap = cap ? cap * 2 : 65536;
+            uint8_t *more = realloc(bytes, cap);
+            if (more == nullptr) {
+                fprintf(stderr, "fvb-convert: %s: out of memory\n", path);
+                free(bytes);
+                fclose(file);
+                return nullptr;
+            }
+            bytes = more;
+        }
+        size_t n = fread(bytes + len, 1, cap - len, file);
+        len += n;
+        if (n == 0)
+            break;
+    }
+    bool error = ferror(file);
+    fclose(file);
+    if (error) {
+        fprintf(stderr, "fvb-convert: error reading %s\n", path);
+        free(bytes);
+        return nullptr;
+    }
+    *size = len;
+    return bytes;
+}
+
+// FVB to PNG in the card's palette; the transparent color, if any, becomes
+// alpha 0.
+static int fvb_to_png(const char *input, const char *output)
+{
+    size_t size;
+    uint8_t *file = read_file(input, &size);
+    if (file == nullptr)
+        return EXIT_FAILURE;
+    fvb_header header;
+    if (size < FVB_HEADER_SIZE || !fvb_parse_header(file, &header)) {
+        fprintf(stderr, "fvb-convert: %s: not an FVB file (bad header)\n", input);
+        free(file);
+        return EXIT_FAILURE;
+    }
+    if (header.width == 0 || header.height == 0) {
+        fprintf(stderr, "fvb-convert: %s: empty image (%ux%u), no PNG written\n", input,
+                header.width, header.height);
+        free(file);
+        return EXIT_FAILURE;
+    }
+    size_t count = (size_t)header.width * header.height;
+    uint8_t *indices = malloc(count);
+    uint8_t *rgba = malloc(count * 4);
+    int status = EXIT_FAILURE;
+    if (indices == nullptr || rgba == nullptr) {
+        fprintf(stderr, "fvb-convert: out of memory for a %ux%u image\n", header.width,
+                header.height);
+    } else if (!fvb_decode(&header, file + FVB_HEADER_SIZE, size - FVB_HEADER_SIZE, indices)) {
+        fprintf(stderr, "fvb-convert: %s: %s data doesn't match its %ux%u header "
+                        "(%zu bytes of data)\n",
+                input, header.format == FVB_RLE ? "RLE" : "raw", header.width, header.height,
+                size - FVB_HEADER_SIZE);
+    } else {
+        for (size_t i = 0; i < count; i++) {
+            uint32_t rgb = fb_palette[indices[i] & 0x0F];
+            rgba[i * 4 + 0] = (uint8_t)(rgb >> 16);
+            rgba[i * 4 + 1] = (uint8_t)(rgb >> 8);
+            rgba[i * 4 + 2] = (uint8_t)rgb;
+            rgba[i * 4 + 3] = indices[i] == header.transparent ? 0 : 0xFF;
+        }
+        if (stbi_write_png(output, header.width, header.height, 4, rgba, header.width * 4)) {
+            printf("%s: %ux%u %s -> %s\n", input, header.width, header.height,
+                   header.format == FVB_RLE ? "RLE" : "raw", output);
+            status = EXIT_SUCCESS;
+        } else {
+            fprintf(stderr, "fvb-convert: cannot write %s\n", output);
+        }
+    }
+    free(rgba);
+    free(indices);
+    free(file);
+    return status;
 }
 
 static bool write_fvb(const char *path, const fvb_header *header, const uint8_t *data, size_t size)
@@ -143,6 +239,8 @@ int main(int argc, char **argv)
         const char *arg = argv[i];
         if (strcmp(arg, "--write-palette") == 0 && i + 1 < argc && argc == 3) {
             return write_palette(argv[++i]);
+        } else if (strcmp(arg, "--to-png") == 0 && i == 1 && argc == 4) {
+            return fvb_to_png(argv[2], argv[3]);
         } else if (strcmp(arg, "--dither=fs") == 0) {
             options.dither = DITHER_FLOYD_STEINBERG;
         } else if (strcmp(arg, "--dither=ordered") == 0) {

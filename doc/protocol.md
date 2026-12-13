@@ -6,10 +6,10 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 
 - Bytecode based: one byte identifies the command, and each command has its own parameter format.
 - No generic length field: variable-length commands already state their own size (text length, number of points or pixels, file size, width and height). Version compatibility is checked via the protocol version in the info query.
-- Most commands have no response. The card only sends data to the host for info responses and events.
+- Most commands have no response. The card only sends data to the host for info responses, screenshot chunks and events.
 - Every ready response asserts the interrupt pin.
 - Multi-byte values are little endian.
-- Protocol version number (info query): 3, since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
+- Protocol version number (info query): 4, since the screenshot read-back (0x03, 0x04, event 10); 3 since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
 
 ## Command groups
 
@@ -17,7 +17,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 
 | Range | Group |
 | --- | --- |
-| 0x00–0x0F | Info and initialization |
+| 0x00–0x0F | Info, initialization and screenshot |
 | 0x10–0x1F | Upload |
 | 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
 | 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
@@ -49,7 +49,7 @@ One parameter byte:
 - Upper 4 bits (mode): 0 = terminal, 1 = graphics with single buffer, 2 = graphics with double buffer, 3 = GUI mode (single buffer plus windows, see [GUI mode](#gui-mode); same resolutions as single buffer; rejected while the card reports 0 maximum windows), others reserved. Double buffering doubles framebuffer memory (e.g. about 76 KB at 320x240); the card rejects it if memory is insufficient.
 - Lower 4 bits (resolution): 0 = 640x480, 1 = 640x240, 2 = 320x240 (4:3); 3 = 848x480, 4 = 848x240, 5 = 424x240 (16:9); others reserved. Codes 3–5 need the monitor set to 16:9 (0x02); otherwise the switch is rejected like any resolution the output cannot show. On a 16:9 monitor, codes 0–2 are shown pillarboxed: the 4:3 picture centered on an 848x480 signal with 104 black pixels on each side; the framebuffer and its memory are the same as on a 4:3 monitor. When the host switches to terminal mode, the resolution bits are ignored: the terminal always uses the resolution saved in the setup menu.
 - The switch clears the screen. A rejected switch (reserved values, not enough memory) is logged and leaves the card in its previous mode; the host sees the mode in the info query.
-- In terminal mode the card runs only info (0x00), mode switch (0x01), aspect ratio (0x02), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
+- In terminal mode the card runs only info (0x00), mode switch (0x01), aspect ratio (0x02), screenshot next (0x04, which answers an empty last chunk there), demo (0xF0), echo (0xF3) and no-op (0xFF). Every other command is read in full, so the stream stays in sync, then dropped and logged; no event is sent. Keyboard and mouse go to the terminal, so no keyboard or mouse events are sent either.
 
 ### Monitor aspect ratio (0x02)
 
@@ -59,6 +59,25 @@ One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 - Lasts until reboot. At power-on the card uses the setup menu's choice ("Aspect ratio") saved for that monitor, known by its EDID maker and product codes (task 14.5); Auto, the monitor's shape from its EDID (task 14.2), when it has none; and the value saved for monitors without EDID when the monitor doesn't answer. On the demo's menu, Tab switches between 4:3 and 16:9 the same way, until reboot. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
 - Takes effect at once, in graphics and terminal mode. While a 4:3 resolution is shown, only the signal changes (pillar bars on or off); the framebuffer, its contents and the slots stay as they are. While a 16:9 resolution is shown, 4:3 is rejected and logged: the host switches to a 4:3 resolution first.
 - The info query shows the result in the resolution capabilities (bits 3–5).
+
+### Screenshot (0x03 start, 0x04 next)
+
+Reads the screen back as an FVB file ([images.md](modules/images.md#image-format--fvb-fortuna-vga-bitmap)), in chunk events the host asks for one at a time, so keyboard and mouse events keep flowing between them.
+
+| Opcode | Command | Parameters |
+| --- | --- | --- |
+| 0x03 | Screenshot start | x, y, width, height (16 bits each, unsigned; all four 0 = the whole screen) |
+| 0x04 | Screenshot next | none; the card answers with one screenshot chunk event (type 10) |
+
+- What is captured: the screen as the monitor shows it, at the framebuffer's own resolution (640x240 stays 640x240; no pillar bars): with double buffering the buffer on screen, in GUI mode the windows as composed. Never the mouse pointer, the FPS overlay, the RAM map or the resize rubber band (they are drawn over the picture, not into it). The same picture as the emulator's Ctrl+Shift+F11 screenshot.
+- The rectangle is clipped to the screen. Nothing left (x or y past the screen's edge, width or height 0 but not all four): logged, no capture.
+- The file: the FVB header (transparent color 255), then the rows, RLE or raw: at the start the card counts how large the RLE data would be and takes RLE when it is smaller than raw. Each chunk carries up to 240 bytes of the file, in order, the header first; every chunk but the last is full.
+- The card reads the framebuffer row by row as the chunks go out; no copy of the screen is kept. If the screen changes during the capture, later rows show the newer picture (and the format chosen may no longer be the smaller one; the file is still valid).
+- Start while a capture runs restarts it (logged). A capture the host stops asking for stays until the next start, mode switch (0x01, also a rejected one) or demo (0xF0), which drop it.
+- Next with no capture running (none started, already finished, the rectangle off the screen, dropped by a mode switch) answers an empty last chunk (length 0), logged, so the host never waits for an answer that won't come.
+- Terminal mode: start is dropped and logged, like other commands there; next runs (answering an empty last chunk).
+
+Screenshot chunk event (type 10): type, flags (bit 6 = last chunk; bits 3..0 modifiers, 0 here), length (1 byte, 0–240), then that many bytes of the file. 3–243 bytes. The host writes the data of every chunk out in order until one has the last flag; the result is the FVB file. `fvb-convert --to-png FILE.fvb FILE.png` turns it into a PNG.
 
 ### Upload
 
@@ -80,7 +99,8 @@ One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 
 Event format, the same in every mode:
 
-- First byte: the **type** (0–254; 255 is never used, so an event never starts with 0xFF). Second byte: the **flags**: bit 5 double click (mouse-button presses only, see below), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bits 7..6 reserved (0). Modifiers apply to all event types.
+- First byte: the **type** (0–254; 255 is never used, so an event never starts with 0xFF). Second byte: the **flags**: bit 6 last chunk (screenshot chunks only), bit 5 double click (mouse-button presses only, see below), bit 4 pressed (1) / released (0), bits 3..0 modifiers (bit 0 Shift, bit 1 Ctrl, bit 2 Alt, bit 3 Super), bit 7 reserved (0). Modifiers apply to all event types.
+- Every event is at most 243 bytes (a full screenshot chunk), so a host can store each one with a length byte.
 - Keyboard and mouse events always carry their **window** (16 bits); mouse events also the **part** (1 byte: 0 = client, 1 = frame) and coordinates in that part. Outside GUI mode the whole screen is window 0, part client, in screen coordinates, so the layouts don't depend on the mode.
 
 | Type | Event | Layout after type and flags | Size |
@@ -95,7 +115,8 @@ Event format, the same in every mode:
 | 7 | Resize requested | window, X, Y (signed), width, height: the rubber band's rectangle at release (at least the insets plus one client pixel each way); not sent when it is the window's own rectangle | 12 bytes |
 | 8 | Frame button | window, button N (1 byte), inside (1 byte: 1 = released inside the zone; 1 at the press); flags bit 4 = pressed / released | 6 bytes |
 | 9 | Focus changed | window (the new focus), previous window | 6 bytes |
-| 10–254 | Reserved | | |
+| 10 | Screenshot chunk | length (1 byte, 0–240), then that many bytes of the FVB file; flags bit 6 = last chunk (see [Screenshot](#screenshot-0x03-start-0x04-next)) | 3–243 bytes |
+| 11–254 | Reserved | | |
 
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte. A release carries the same character as its press (Shift let go first: 'A' pressed, 'A' released). Dead keys are composed on the card: the dead key sends zero, the next key's press carries the composed character (´ then a: á), see [input.md](modules/input.md#keyboard-layouts).
 - Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click. The wheel sends one pressed event per notch and no release.

@@ -1,6 +1,6 @@
 // FVB (Fortuna VGA Bitmap): the card's only image format, see
-// doc/modules/images.md. Shared by the PC image converter (encoding) and the
-// card's images module (header parsing; decoding arrives with task 8).
+// doc/modules/images.md. Shared by the PC image converter (encoding; decoding
+// for --to-png), the card's images module (header parsing) and screenshots.
 //
 // Pixels handed to the encoders are palette indices 0-15, one per byte,
 // row by row with no padding (width * height bytes).
@@ -38,3 +38,8 @@ void   fvb_pack_raw(const uint8_t *pixels, uint16_t w, uint16_t h, uint8_t *out)
 // nibble = color; runs never cross a row. out must hold w * h bytes (the worst
 // case); returns the bytes written.
 size_t fvb_encode_rle(const uint8_t *pixels, uint16_t w, uint16_t h, uint8_t *out);
+
+// Decodes the data after the header (size bytes) into pixels, w * h bytes.
+// False when the data doesn't match the header: a wrong size, a run that
+// crosses a row, too few or too many runs.
+bool fvb_decode(const fvb_header *h, const uint8_t *data, size_t size, uint8_t *pixels);

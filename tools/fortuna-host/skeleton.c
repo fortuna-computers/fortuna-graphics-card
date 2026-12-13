@@ -133,10 +133,10 @@ static void pause_1ms(void)
 // Sends cmd, then clocks idle bytes until an event of the wanted type
 // arrives. Other events are printed and skipped; show prints the wanted
 // one too, in its place among them. (No interrupt pin yet, so this polls.)
-static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
-                             FcEventType wanted, FcEvent *out, bool show)
+// Prints nothing for cmd itself (command_and_wait does).
+static bool reply_to(const Link *link, const uint8_t *cmd, size_t len, FcEventType wanted,
+                     FcEvent *out, bool show)
 {
-    print_bytes("send:", cmd, len);
     uint8_t rx[READ_CHUNK];
     uint8_t idle[READ_CHUNK];
     memset(idle, 0xFF, sizeof idle);
@@ -165,6 +165,13 @@ static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
     }
     fprintf(stderr, "no reply from the card (wiring, SPI mode or firmware?)\n");
     return false;
+}
+
+static bool command_and_wait(const Link *link, const uint8_t *cmd, size_t len,
+                             FcEventType wanted, FcEvent *out, bool show)
+{
+    print_bytes("send:", cmd, len);
+    return reply_to(link, cmd, len, wanted, out, show);
 }
 
 static const char *output_name(uint8_t type)
@@ -299,6 +306,62 @@ static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
         return false;
     skip_events(rx, len);
     return true;
+}
+
+// Screenshot (0x03, 0x04): the test picture read back as an FVB file, one
+// chunk per "next", saved in the current directory (fvb-convert --to-png
+// makes a PNG of it). Then a "next" after the end: an empty last chunk.
+static bool step_screenshot(const Link *link)
+{
+    static const char path[] = "fortuna-host-screenshot.fvb";
+    printf("\n== screenshot (0x03 start, 0x04 next): the whole screen to %s\n", path);
+    uint8_t cmd[16];
+    int len = fc_screenshot_start(cmd, sizeof cmd, 0, 0, 0, 0);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    FILE *file = fopen(path, "wb");
+    if (file == nullptr) {
+        perror(path);
+        return false;
+    }
+    len = fc_screenshot_next(cmd, sizeof cmd);
+    print_bytes("send (once per chunk):", cmd, (size_t)len);
+    uint8_t header[9];
+    size_t size = 0;
+    long chunks = 0;
+    FcEvent ev;
+    bool ok = true;
+    do {
+        if (!reply_to(link, cmd, (size_t)len, FC_EV_SCREENSHOT, &ev, false)) {
+            ok = false;
+            break;
+        }
+        const FcScreenshotChunk *c = &ev.screenshot;
+        for (size_t i = 0; i < c->length && size + i < sizeof header; i++)
+            header[size + i] = c->data[i];
+        ok = fwrite(c->data, 1, c->length, file) == c->length;
+        size += c->length;
+        chunks++;
+    } while (ok && !ev.screenshot.last);
+    if (fclose(file) != 0)
+        ok = false;
+    if (!ok) {
+        fprintf(stderr, "screenshot: cannot write %s or no reply\n", path);
+        return false;
+    }
+    if (size < sizeof header || header[0] != 'F' || header[1] != 'B') {
+        fprintf(stderr, "screenshot: %zu bytes, not an FVB file\n", size);
+        return false;
+    }
+    printf("  %ld chunks, %zu bytes: %ux%u, %s; saved to %s\n", chunks, size,
+           header[3] | header[4] << 8, header[5] | header[6] << 8,
+           header[8] == 1 ? "RLE" : "raw", path);
+    if (!reply_to(link, cmd, (size_t)len, FC_EV_SCREENSHOT, &ev, false))
+        return false;
+    printf("  next after the end: %u bytes, %s\n", ev.screenshot.length,
+           ev.screenshot.last ? "last (as expected)" : "NOT last");
+    return ev.screenshot.last && ev.screenshot.length == 0;
 }
 
 // Resync pin: half a line command (0x24 takes 9 parameter bytes) leaves the
@@ -925,7 +988,8 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     printf("\n== mode switch (0x01): 640x480, single buffer\n");
     if (!switch_mode(link, FC_MODE_SINGLE, FC_RESOLUTION_640X480))
         return false;
-    if (!step_picture(link) || !step_info(link) || !step_echo(link) || !step_resync(link) ||
+    if (!step_picture(link) || !step_info(link) || !step_screenshot(link) || !step_echo(link)
+        || !step_resync(link) ||
         !step_defragment(link) || !step_scroll(link))
         return false;
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))

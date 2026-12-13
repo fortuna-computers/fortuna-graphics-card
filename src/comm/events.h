@@ -15,7 +15,7 @@
 #define FORTUNA_EVENT_QUEUE_BYTES 8192
 #endif
 
-#define EVENT_MAX_SIZE 22   // info response: type, flags + 20 bytes
+#define EVENT_MAX_SIZE 243   // screenshot chunk: type, flags, length + 240 bytes
 #define EVENT_IDLE 0xFF
 
 // Event types (first byte of an event; 255 is never used).
@@ -30,9 +30,10 @@ enum {
     EVENT_RESIZE_REQUESTED = 7,
     EVENT_FRAME_BUTTON = 8,
     EVENT_FOCUS_CHANGED = 9,
+    EVENT_SCREENSHOT = 10,
 };
 
-enum { EVENT_EXPOSE_SIZE = 14, EVENT_CONFIGURED_SIZE = 12, EVENT_RESIZE_REQUESTED_SIZE = 12,
+enum { EVENT_INFO_SIZE = 22, EVENT_EXPOSE_SIZE = 14, EVENT_CONFIGURED_SIZE = 12, EVENT_RESIZE_REQUESTED_SIZE = 12,
        EVENT_FRAME_BUTTON_SIZE = 6, EVENT_FOCUS_CHANGED_SIZE = 6 };
 
 // Window parts (mouse and Expose events).
