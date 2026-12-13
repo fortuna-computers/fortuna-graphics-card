@@ -67,3 +67,4 @@ fortuna.cfg.tmp
 
 # Reference-image failure reports, when a test runs from the source tree
 *.fail.png
+fortuna-host-screenshot.fvb
