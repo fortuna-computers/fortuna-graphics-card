@@ -39,5 +39,9 @@ bool drag_ready(void);
 // elsewhere than it started, then the last move. Ends the drag.
 void drag_release(int x, int y);
 
+// Whether the last drag (since drag_start) moved its window, even if it
+// came back or was cancelled: such a press can't start a double click.
+bool drag_moved(void);
+
 // Esc: the window goes back to where the drag started. Ends the drag.
 void drag_cancel(void);

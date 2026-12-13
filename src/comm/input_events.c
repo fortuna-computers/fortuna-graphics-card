@@ -26,15 +26,19 @@ enum { HELD_BUTTONS = 1 << INPUT_BUTTON_LEFT | 1 << INPUT_BUTTON_RIGHT | 1 << IN
 // Double click (protocol.md § Events): a press of the same button within
 // this time and distance of the previous press, on the same window and
 // part, carries flags bit 5. 400 ms at 60 Hz; the clock is the VSync count,
-// read when core 0 turns the input into events.
+// read when core 0 turns the input into events. Move zones too: their
+// first press drags as usual but counts, unless the drag moved the window;
+// their second press is sent (frame part) instead of dragging.
 enum { DOUBLE_CLICK_VSYNCS = 24, DOUBLE_CLICK_DISTANCE = 4, EVENT_FLAG_DOUBLE = 0x20 };
 
 static bool motion_on;   // graphics mode (window 0); GUI mode asks the window table
 
-// The last press sent as a mouse-button event that can start a double
-// click; armed = false after a double click, so a third press starts over.
+// The last press that can start a double click: sent as a mouse-button
+// event, or a move zone's (move_zone); armed = false after a double click,
+// so a third press starts over.
 static struct {
     bool armed;
+    bool move_zone;
     uint8_t button;
     uint16_t window;
     GuiPart part;
@@ -310,21 +314,40 @@ static int distance(int a, int b)
     return a > b ? a - b : b - a;
 }
 
-// Whether this press, about to go out to t, is the second of a double
-// click; remembers it as a first press otherwise.
-static bool double_click(const InputEvent *ev, const Target *t)
+// Whether this press at t (on a move zone or not) is the second of a
+// double click; remembers it as a first press otherwise. Both presses must
+// be of the same kind; a move zone's first press counts only if its drag
+// didn't move the window (drag_moved: that drag is the last one, since
+// any move-zone press in between would have been remembered instead).
+static bool double_click(const InputEvent *ev, const Target *t, bool move_zone)
 {
     if (!ev->pressed || is_wheel(ev->button))
         return false;
     uint32_t now = output_vsync_count();
-    bool second = first_press.armed && first_press.button == ev->button
+    bool second = first_press.armed && first_press.move_zone == move_zone
+                  && !(move_zone && drag_moved()) && first_press.button == ev->button
                   && first_press.window == t->window && first_press.part == t->part
                   && distance(first_press.x, ev->x) <= DOUBLE_CLICK_DISTANCE
                   && distance(first_press.y, ev->y) <= DOUBLE_CLICK_DISTANCE
                   && now - first_press.vsync <= DOUBLE_CLICK_VSYNCS;
-    first_press = (typeof(first_press)){ !second, ev->button, t->window, t->part, ev->x, ev->y,
-                                         now };
+    first_press = (typeof(first_press)){ !second, move_zone, ev->button, t->window, t->part,
+                                         ev->x, ev->y, now };
     return second;
+}
+
+static void send_mouse_button(const InputEvent *ev, const Target *t, bool double_click)
+{
+    uint8_t e[BUTTON_EVENT_SIZE];
+    e[0] = EVENT_MOUSE_BUTTON;
+    e[1] = event_flags(ev->pressed, ev->modifiers);
+    if (double_click)
+        e[1] |= EVENT_FLAG_DOUBLE;
+    put_u16(&e[2], t->window);
+    e[4] = (uint8_t)t->part;
+    e[5] = ev->button;
+    put_u16(&e[6], (uint16_t)t->x);
+    put_u16(&e[8], (uint16_t)t->y);
+    event_push(e, sizeof e);
 }
 
 static void send_button(const InputEvent *ev)
@@ -336,9 +359,15 @@ static void send_button(const InputEvent *ev)
             drag_button(ev);
             return;
         }
-        if (gui_in.on_move_zone) {   // the press: the card drags from here
+        if (gui_in.on_move_zone) {   // the press
             gui_in.on_move_zone = false;
-            gui_in.quiet = true;
+            if (ok && double_click(ev, &t, true)) {
+                // The second of a double click: sent, no drag; its
+                // release and any motion go to the grab as usual.
+                send_mouse_button(ev, &t, true);
+                return;
+            }
+            gui_in.quiet = true;   // the card drags from here
             drag_start(t.window, ev->x, ev->y);
             return;
         }
@@ -361,17 +390,7 @@ static void send_button(const InputEvent *ev)
         if (!ok)
             return;
     }
-    uint8_t e[BUTTON_EVENT_SIZE];
-    e[0] = EVENT_MOUSE_BUTTON;
-    e[1] = event_flags(ev->pressed, ev->modifiers);
-    if (double_click(ev, &t))
-        e[1] |= EVENT_FLAG_DOUBLE;
-    put_u16(&e[2], t.window);
-    e[4] = (uint8_t)t.part;
-    e[5] = ev->button;
-    put_u16(&e[6], (uint16_t)t.x);
-    put_u16(&e[8], (uint16_t)t.y);
-    event_push(e, sizeof e);
+    send_mouse_button(ev, &t, double_click(ev, &t, false));
 }
 
 static void send_motion(const InputEvent *ev)

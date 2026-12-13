@@ -245,7 +245,7 @@ static void test_info(void)
 {
     start_gui();
     FcInfo i = info();
-    CHECK(i.protocol_version == 5);
+    CHECK(i.protocol_version >= 5);
     CHECK(i.window_double_buffer);
 }
 

@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FC_PROTOCOL_VERSION 5
+#define FC_PROTOCOL_VERSION 6
 #define FC_EVENT_MAX_SIZE 243   // a screenshot chunk: 3 + FC_SCREENSHOT_CHUNK_MAX
 #define FC_SCREENSHOT_CHUNK_MAX 240
 
@@ -428,6 +428,11 @@ int fc_defragment(uint8_t *buf, size_t max);
 //   on the same window and part; every press and release still comes as
 //   usual, so a widget acts on the first click and adds the double-click
 //   action on the second. A third quick press counts as a first again.
+//   On a move zone (title bar) the first press drags as usual, and the
+//   second, if the first didn't move the window, comes as a left-button
+//   press on the frame part, marked, in frame coordinates, and doesn't
+//   drag (its release comes too): maximize or restore there. Frame
+//   buttons and resize zones are never marked.
 // - Widgets: fc_set_clip keeps each one inside its own rectangle; set it
 //   after fc_set_target, which clears it.
 // The demo's API reference (fc_demo) has a page on this and a first-window

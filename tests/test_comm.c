@@ -117,7 +117,7 @@ static void test_info_bytes(void)
     comm_test_transfer(tx, rx, sizeof tx);
     CHECK(rx[0] == 3);      // type: info
     CHECK(rx[1] == 0);      // flags
-    CHECK(rx[2] == 5);      // protocol version
+    CHECK(rx[2] == 6);      // protocol version
     CHECK(rx[3] == 0x10);   // graphics single buffer, 640x480
     CHECK(rx[4] == 0x00 && rx[5] == 0x20 && rx[6] == 0x08 && rx[7] == 0x00);   // 520 KiB, little endian
     CHECK(rx[16] == 0x07);   // all three resolutions, single buffer
