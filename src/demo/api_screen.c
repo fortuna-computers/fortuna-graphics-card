@@ -26,7 +26,8 @@ const ApiFunc api_fc_swap = {
     "fc_swap", 0x2C, "Swap buffers",
     "int fc_swap(uint8_t *buf, size_t max);",
     { "Double buffer: shows what was drawn at the next VSync, so there",
-      "is no tearing; later commands wait for it. Single buffer: only waits." },
+      "is no tearing; later commands wait for it. Single buffer: only waits.",
+      "GUI mode: only waits (windows swap with fc_swap_window)." },
     { },
     swap_example, false, false, nullptr,
 };

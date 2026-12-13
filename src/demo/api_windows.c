@@ -122,9 +122,9 @@ const ApiFunc api_fc_configure_window = {
     "int fc_configure_window(uint8_t *buf, size_t max, uint16_t id, int16_t x, int16_t y, "
     "uint16_t w, uint16_t h);",
     { "Moves or resizes the window, keeping its place in the stack. A move",
-      "copies its pixels: only what comes out from under other windows is",
-      "exposed. A resize exposes the whole window. The windows it uncovers",
-      "get Exposes too; no \"configured\" comes back." },
+      "copies its pixels: only what comes out from under others is exposed.",
+      "A resize exposes it all (double-buffered: remakes the buffers). The",
+      "windows it uncovers get Exposes too; no \"configured\" comes back." },
     { { "id", "the window (not the root)" },
       { "x, y", "new outer corner on screen" },
       { "w, h", "new outer size, frame included; not 0" } },
@@ -176,8 +176,9 @@ static void target_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
 const ApiFunc api_fc_set_target = {
     "fc_set_target", 0x94, "Set target",
     "int fc_set_target(uint8_t *buf, size_t max, uint16_t window, FcPart part);",
-    { "Drawing commands (0x20-0x2B) then draw into this part of the window,",
-      "in its coordinates, clipped to it and to what shows of the window.",
+    { "Drawing commands (0x20-0x2B, 0x2E) then draw into this part of the",
+      "window, in its coordinates, clipped to it and to what shows of it;",
+      "a double-buffered client area: into its back buffer, all of it.",
       "GUI mode starts on the root's client area, the whole screen." },
     { { "window", "the window, 0 = the root" },
       { "part", "FC_PART_CLIENT: from the client area's corner; FC_PART_FRAME: from "
