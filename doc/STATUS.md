@@ -25,6 +25,8 @@ Summary of the rounds up to 2026-12-03; details in `status-history.md` (oldest f
 
 ## Next
 
+- **Pico not running (2026-12-13, after commit 37cb346):** `make flash` now fails every time ("timed out while waiting for target halted", "Failed to call ROM function batch", "failed to exit flash XIP mode"); also at SWD 200 kHz, after `make reset`, with an explicit `reset halt`, and with OpenOCD on core 0 only. SWD connects and `reset halt` works (pc 0x88, boot ROM), but the ROM's flash routines hang. Three flashes worked earlier the same day. The first failed attempt probably left the flash half-written (no RTT output since). Next: power-cycle the board and `make flash`; else hold BOOTSEL and copy `platforms/pico2/build/pico2/fortuna.uf2`; if it persists, check the board's 3.3 V and the flash chip (combined board).
+
 - Protocol version 5 (tasks 13.8-13.10): Andre approves or changes the opcodes 0x9B-0x9D, event 11 and info bit 5 (protocol.md). Then on the bench: the Ace of Clubs game library (or `fortuna-host --spi` where a Pi drives SPI): the skeleton's "Double buffer" window should animate smoothly with no VSync missed. `make wasm` on the PC: Double buffer, Swap window, Frame events entries and the "frame shown" log line.
 
 - Task 13.7 on the bench: `fortuna-host --spi` (the screenshot step writes `fortuna-host-screenshot.fvb` in the current directory; `fvb-convert --to-png` it and compare with the screen). `make wasm` on the PC: Screenshot start, then Screenshot next until the log shows "last".
