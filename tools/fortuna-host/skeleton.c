@@ -92,6 +92,9 @@ static void print_input_event(const FcEvent *ev)
     } else if (ev->type == FC_EV_FOCUS_CHANGED) {
         printf("  focus changed: window %u (was %u)\n", ev->window, ev->focus_changed.previous);
         return;
+    } else if (ev->type == FC_EV_FRAME_SHOWN) {
+        printf("  frame shown: window %u at VSync %u\n", ev->window, ev->frame_shown.vsync);
+        return;
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;
@@ -141,10 +144,16 @@ static bool reply_to(const Link *link, const uint8_t *cmd, size_t len, FcEventTy
     uint8_t idle[READ_CHUNK];
     memset(idle, 0xFF, sizeof idle);
 
-    // Events already queued on the card come back during cmd itself.
+    // Events already queued on the card come back during cmd itself, sent
+    // a chunk at a time; then idle bytes until the reply comes.
     const uint8_t *tx = cmd;
-    size_t n = len;
+    size_t left = len;
     for (int attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+        size_t n = left > sizeof rx ? sizeof rx : left;
+        if (left == 0) {
+            tx = idle;
+            n = sizeof idle;
+        }
         if (!link->transfer(tx, rx, n))
             return false;
         for (size_t i = 0; i < n; i++) {
@@ -159,8 +168,12 @@ static bool reply_to(const Link *link, const uint8_t *cmd, size_t len, FcEventTy
             printf("  skipping event:");
             print_input_event(out);
         }
-        tx = idle;
-        n = sizeof idle;
+        if (left > 0) {
+            tx += n;
+            left -= n;
+            attempt--;   // sending isn't waiting
+            continue;
+        }
         pause_1ms();
     }
     fprintf(stderr, "no reply from the card (wiring, SPI mode or firmware?)\n");
@@ -297,7 +310,7 @@ static bool wait_frame(const Link *link, double *next)
 // Sends commands that have no reply; events coming back meanwhile are skipped.
 static bool send_commands(const Link *link, const uint8_t *cmd, size_t len)
 {
-    uint8_t rx[2048];
+    uint8_t rx[4096];
     if (len > sizeof rx) {
         fprintf(stderr, "%zu command bytes, more than one transfer holds\n", len);
         return false;
@@ -679,7 +692,7 @@ static bool step_gui_windows(const Link *link)
            "(0x9A): two framed windows and a popup, drawing clipped; window 2 gets its frame "
            "late; a window passes by, the host repaints what it uncovered; a label in window 2 "
            "is cut at its box\n");
-    uint8_t cmd[2048];
+    uint8_t cmd[4096];
     int len = gui_picture_build(cmd, sizeof cmd);
     if (len < 0 || !send_commands(link, cmd, (size_t)len))
         return false;
@@ -980,6 +993,83 @@ static bool step_input(const Link *link, int seconds)
     return send_commands(link, cmd, (size_t)len);
 }
 
+// One frame of the game step: squares bouncing in the window's client area
+// (254 x 97), drawn into its back buffer and swapped in.
+enum { GAME_SQUARES = 12, GAME_W = 254, GAME_H = 97, GAME_SIZE = 16 };
+
+typedef struct {
+    int x, y, dx, dy;
+} Square;
+
+static int game_frame(Square *sq, uint8_t *buf, size_t max)
+{
+    int len = fc_set_target(buf, max, GUI_PICTURE_GAME, FC_PART_CLIENT);
+    len += fc_clear(buf + len, max - (size_t)len, 0);
+    for (int i = 0; i < GAME_SQUARES; i++) {
+        Square *s = &sq[i];
+        s->x += s->dx;
+        s->y += s->dy;
+        if (s->x < 0 || s->x > GAME_W - GAME_SIZE)
+            s->dx = -s->dx;
+        if (s->y < 0 || s->y > GAME_H - GAME_SIZE)
+            s->dy = -s->dy;
+        len += fc_rect(buf + len, max - (size_t)len, (int16_t)s->x, (int16_t)s->y, GAME_SIZE,
+                       GAME_SIZE, (uint8_t)(9 + i % 7), true);
+    }
+    len += fc_swap_window(buf + len, max - (size_t)len, GUI_PICTURE_GAME);
+    return len;
+}
+
+// Protocol version 5: the GUI picture's double-buffered window animated,
+// one frame per VSync, paced by "frame shown" events (0x9D) instead of an
+// echo round trip: one frame is always waiting on the card for the next
+// VSync while the host builds the one after. The VSync counts show the
+// VSyncs missed.
+static bool step_game_window(const Link *link, int seconds)
+{
+    printf("\n== double-buffered window (0x9B), swap window (0x9C), frame events (0x9D): "
+           "%d s of squares in the \"Double buffer\" window, paced by \"frame shown\"\n",
+           seconds);
+    FcInfo info;
+    if (!read_info(link, &info))
+        return false;
+    if (!info.window_double_buffer) {
+        printf("  the card has no double-buffered windows: skipped\n");
+        return true;
+    }
+    uint8_t cmd[512];
+    int len = fc_frame_events(cmd, sizeof cmd, GUI_PICTURE_GAME, true);
+    print_bytes("send:", cmd, (size_t)len);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    Square sq[GAME_SQUARES];
+    for (int i = 0; i < GAME_SQUARES; i++)
+        sq[i] = (Square){ 10 + i * 19, 5 + i * 7, 1 + i % 3, 1 + (i + 1) % 2 };
+    // One frame ahead: its swap waits on the card for the next VSync.
+    len = game_frame(sq, cmd, sizeof cmd);
+    if (!send_commands(link, cmd, (size_t)len))
+        return false;
+    long frames = 0, bytes = 0, missed = 0;
+    int last = -1;
+    double begin = now_seconds();
+    while (now_seconds() - begin < seconds) {
+        len = game_frame(sq, cmd, sizeof cmd);
+        FcEvent ev;
+        if (!reply_to(link, cmd, (size_t)len, FC_EV_FRAME_SHOWN, &ev, false))
+            return false;
+        if (last >= 0)
+            missed += (uint16_t)(ev.frame_shown.vsync - last) - 1;
+        last = ev.frame_shown.vsync;
+        frames++;
+        bytes += len;
+    }
+    double took = now_seconds() - begin;
+    print_rate("total", frames, bytes, took);
+    printf("  %ld VSyncs missed, %d bytes per frame\n", missed, len);
+    len = fc_frame_events(cmd, sizeof cmd, GUI_PICTURE_GAME, false);
+    return send_commands(link, cmd, (size_t)len);
+}
+
 bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
 {
     fc_parser_init(&stream);
@@ -995,6 +1085,8 @@ bool skeleton_run(const Link *link, int animate_seconds, int input_seconds)
     if (animate_seconds > 0 && !step_animation(link, animate_seconds))
         return false;
     if (!step_modes(link) || !step_wide(link) || !step_gui(link))
+        return false;
+    if (animate_seconds > 0 && !step_game_window(link, animate_seconds))
         return false;
     if (input_seconds > 0 && !step_gui_input(link, input_seconds))
         return false;

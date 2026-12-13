@@ -7,6 +7,7 @@
 #include "dispatch.h"
 #include "drag.h"
 #include "events.h"
+#include "frames.h"
 #include "fonts/fonts.h"
 #include "gui/windows.h"
 #include "framebuffer/slot_memory.h"
@@ -45,6 +46,7 @@ bool comm_core_init(Framebuffer *fb)
     input_events_reset();
     dispatch_reset(fb);
     commands_reset();
+    frames_reset();
     screenshot_reset();
     demo_ignore_logged = false;
     images_delete_all();   // a card starts with empty slots

@@ -9,7 +9,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 - Most commands have no response. The card only sends data to the host for info responses, screenshot chunks and events.
 - Every ready response asserts the interrupt pin.
 - Multi-byte values are little endian.
-- Protocol version number (info query): 4, since the screenshot read-back (0x03, 0x04, event 10); 3 since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
+- Protocol version number (info query): 5, since double-buffered windows (0x9B, 0x9C), frame events (0x9D, event 11) and scroll in GUI mode; 4 since the screenshot read-back (0x03, 0x04, event 10); 3 since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
 
 ## Command groups
 
@@ -22,8 +22,8 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 | 0x20–0x5F | Framebuffer drawing (0x40 opcodes) |
 | 0x60–0x7F | 3D graphics (0x20 opcodes, version 2) |
 | 0x80–0x8F | Surfaces (version 2) |
-| 0x90–0x9A | GUI mode: windows |
-| 0x9B–0xEF | Reserved |
+| 0x90–0x9D | GUI mode: windows (0x9D also in graphics mode) |
+| 0x9E–0xEF | Reserved |
 | 0xF0–0xFF | Special commands |
 
 ### Info (0x00)
@@ -38,7 +38,7 @@ Query command. The response is not sent directly: it goes into the event queue a
 | Available memory | 32 bits | Total free memory, in bytes |
 | Largest free block | 32 bits | Largest contiguous free block, in bytes; the biggest upload that fits |
 | Resolution capabilities | 16 bits | Low byte = resolutions supported with single buffer; high byte = resolutions supported with double buffer. Same bit order in both (bit r = resolution code r of the mode-switch byte: bits 0–2 = the 4:3 resolutions, bits 3–5 = the 16:9 ones, reported only while the monitor is set to 16:9 (0x02); other bits reserved, up to 8 resolutions) |
-| Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bits 5–7 reserved |
+| Device capabilities | 1 byte | Bit 0 = keyboard connected, bit 1 = mouse connected, bits 2–4 = output type (0 = VGA, 1 = DVI, 2 = emulator, others reserved), bit 5 = GUI mode's windows can be double-buffered (0x9B; set on every card with protocol version 5 or later), bits 6–7 reserved |
 | Maximum SPI clock | 16 bits | In kHz (1200 on the Pico 2: drawing keeps up with the link up to about 1.7 MHz without a busy pin; slower chips report less) |
 | Maximum windows | 1 byte | GUI mode's windows, root included (`FORTUNA_GUI_MAX_WINDOWS`); 0 = this card has no GUI mode (32 by default) |
 
@@ -116,7 +116,8 @@ Event format, the same in every mode:
 | 8 | Frame button | window, button N (1 byte), inside (1 byte: 1 = released inside the zone; 1 at the press); flags bit 4 = pressed / released | 6 bytes |
 | 9 | Focus changed | window (the new focus), previous window | 6 bytes |
 | 10 | Screenshot chunk | length (1 byte, 0–240), then that many bytes of the FVB file; flags bit 6 = last chunk (see [Screenshot](#screenshot-0x03-start-0x04-next)) | 3–243 bytes |
-| 11–254 | Reserved | | |
+| 11 | Frame shown | window, VSync count (16 bits): a swap of that window reached the screen at that VSync (see [Frame events](#frame-events-0x9d)) | 6 bytes |
+| 12–254 | Reserved | | |
 
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte. A release carries the same character as its press (Shift let go first: 'A' pressed, 'A' released). Dead keys are composed on the card: the dead key sends zero, the next key's press carries the composed character (´ then a: á), see [input.md](modules/input.md#keyboard-layouts).
 - Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click. The wheel sends one pressed event per notch and no release.
@@ -148,10 +149,10 @@ General rules:
 | 0x29 | Image | X, Y, image slot; draws the whole image |
 | 0x2A | Advanced image | X, Y, image slot, options byte, optional sub-region (X, Y, width, height, 16 bits each) |
 | 0x2B | Raw pixels | X, Y, width, height (16 bits each), then data at two pixels per byte, same as FVB format 0 |
-| 0x2C | Swap buffers | none; swap happens at the next VSync, and the commands after it wait for that VSync. With a single buffer it only waits for the VSync |
+| 0x2C | Swap buffers | none; swap happens at the next VSync, and the commands after it wait for that VSync. With a single buffer it only waits for the VSync. In GUI mode it only waits too (windows swap with 0x9C) and sends no "frame shown" |
 | 0x2D | Show FPS | 1 byte (0 = off, other values = on) |
 
-0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte.
+0x2E — Scroll: X offset and Y offset (signed 16 bits each; positive Y = up, negative Y = down; positive X = left, negative X = right), then background color for the exposed area. Performance: vertical scrolling is a single memory move and is the fastest; horizontal scrolling is slower because each row is moved separately; an odd X offset is slower still, because at 4 bpp every byte must be shifted by half a byte (figures in [performance.md](performance.md)). In graphics mode it moves the whole screen and ignores the clip rectangle (0x9A). In GUI mode it scrolls the target part, see [Scroll in GUI mode](#scroll-in-gui-mode-0x2e).
 
 Advanced image options byte: bit 0 horizontal flip, bit 1 vertical flip, bits 2–3 rotation (0 = 0, 1 = 90, 2 = 180, 3 = 270 degrees clockwise), bit 4 use sub-region (off = whole image), bits 5–7 reserved (nonzero: the command is read but nothing is drawn). The sub-region's 8 bytes follow only when bit 4 is set. A sub-region is clipped to the image; one that misses the image draws nothing.
 
@@ -178,7 +179,7 @@ Show FPS (0x2D): an overlay in the top-right corner, "NNN FPS" in the built-in 7
 
 ### GUI mode
 
-Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10 (0x99 with 17.9, 0x9A with 17.12): until a command is, it is skipped as an unknown opcode.
+Commands for GUI mode (mode 3), the window table the host's window manager drives. The behavior behind them (stacking, clipping, exposure, focus, zones, dragging) is in [gui.md](modules/gui.md). Implemented step by step in tasks 17.2–17.10 (0x99 with 17.9, 0x9A with 17.12; 0x9B–0x9D with tasks 13.8 and 13.9, protocol version 5): until a command is, it is skipped as an unknown opcode.
 
 | Opcode | Command | Parameters |
 | --- | --- | --- |
@@ -193,9 +194,12 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 | 0x98 | Window zone set | id, set (1 byte; 255 = none) |
 | 0x99 | Set background | id, color (1 byte; 255 = none) |
 | 0x9A | Set clip | x, y (signed 16 bits), width, height (16 bits), in the target part's coordinates |
+| 0x9B | Double buffer | id, on (1 byte: 0 = off, other = on) |
+| 0x9C | Swap window | id |
+| 0x9D | Frame events | id, on (1 byte: 0 = off, other = on); in graphics mode window 0 only |
 
 - Window ids are 16 bits, chosen by the host; 0 is the root, created on entering GUI mode.
-- Outside GUI mode, all of them except 0x96 and 0x9A are read, dropped and logged; 0x96 works in graphics mode for window 0 only (another id is dropped and logged), 0x9A clips the screen (see Set clip). In terminal mode all are dropped, as with other commands.
+- Outside GUI mode, all of them except 0x96, 0x9A and 0x9D are read, dropped and logged; 0x96 and 0x9D work in graphics mode for window 0 only (another id is dropped and logged), 0x9A clips the screen (see Set clip). In terminal mode all are dropped, as with other commands.
 - Create flags: bit 0 popup, bit 1 motion events, bit 2 always on top (reserved for a later version: must be 0), bits 3–7 reserved. A reserved bit set drops the create (logged).
 - Create is dropped when: the id is 0 or in use, the table is full, only one of width and height is 0, a popup has insets.
 - Set focus raises the window (popups stay above normal windows) and sends "focus changed" when the focus moves, before the Exposes of what the raise uncovered. Window 0 can be focused. Dropped for an unknown id. A mouse press also raises and focuses the window under the pointer, except a popup, which is only raised.
@@ -204,7 +208,34 @@ Commands for GUI mode (mode 3), the window table the host's window manager drive
 - Entering GUI mode empties every zone set. Window zone set (0x98) is dropped for the root and popups.
 - Set background: the color the card fills the window's newly visible areas with from then on (both parts), as the create's background does; 255 = none (not filled). Nothing is filled or exposed at once: the window manager paints the window if the change should show now. Works on the root too, whose background is black on entering GUI mode (a desktop color there hides the moment between the card's fill and the window manager's repaint). Dropped for an unknown id. The same color again changes nothing.
 - Set clip: from then on, 0x20–0x2B into the target draw only inside the intersection of this rectangle and the part's visible area, cut at the pixel (half a glyph, an image's or raw pixels' edge); 0x20 clear fills only that intersection. Width or height 0: nothing is drawn until the clip changes. The rectangle is in the part's coordinates, so it moves with its window and is kept across window changes. Set target (0x94) always clears it, also onto the same target (that is how the host clears it: a window manager interleaving its clients' drawing behind its own set targets never leaks one client's clip into another's drawing); so do destroying the target window and any mode switch. Exposes, the card's background fills, hit-testing and the window table ignore it. Dropped (logged) when there is no target. In graphics mode (single or double buffer) the screen is window 0's client area: the rectangle clips 0x20–0x2B on the screen until the next mode switch; 0x2E scroll ignores it.
-- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area, within the clip rectangle if one is set). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E is dropped.
+- Drawing commands in GUI mode: 0x20–0x2B draw into the target part (0x20 clear fills the part's visible area, within the clip rectangle if one is set); into a double-buffered window's client area they draw into its back buffer (see below). 0x2C waits for the VSync, as with a single buffer. 0x2D works as before. 0x2E scrolls the target part (see below).
+
+#### Window double buffer (0x9B, 0x9C)
+
+For games and animations in a window: the client area is drawn off screen and shown at a VSync, with no flicker or tearing, and the card repaints it by itself when it shows again.
+
+- **0x9B on** gives the window two buffers the size of its client area: a back buffer (drawn into) and a front buffer (what the screen shows of the client area). Any window can have them, the root and popups too. The frame is never buffered: drawing into it (set target, frame part) goes to the screen as before.
+- **Memory:** 2 × ((w + 1) / 2) × h bytes for a w × h client area, as two blocks of half that, taken from the image and font memory (the info query's available memory and largest free block; each block must fit in a free gap: 0xF4 defragment helps, and may move them). 320 × 240: 2 × 38400 bytes. When they don't fit, 0x9B is rejected and logged and the window stays single-buffered, as uploads are: the host checks the info query first. A mode switch, destroying the window or 0x9B off frees them.
+- **Turning it on:** the screen doesn't change: both buffers get what the client area shows (parts covered by other windows or off the screen: the window's background, black for none). The card then sends one Expose of the whole client area (client part, 0, 0, width, height, count 0), so the host draws a complete first frame and swaps it in. 0x9B on again, or off again, changes nothing (logged).
+- **Drawing:** with the window's client area as the target (0x94), 0x20–0x2B and 0x2E draw into the back buffer, in client coordinates, clipped to the client area and to the clip rectangle (0x9A) if one is set, whatever covers the window on screen (the back buffer is all drawable). 0x20 clear fills the whole back buffer (within the clip rectangle). Set target clears the clip rectangle as usual.
+- **0x9C swap window (id):** at the next VSync the back and front buffers trade places and the card copies the new front buffer to what the client area shows, top rows first, starting in the vertical blanking, so the copy stays ahead of the video and nothing tears (320 × 240: 0.36 ms at an even screen x, 1.8 ms at an odd x, see [performance.md](performance.md); put game windows' client areas at an even x). The commands after it wait for that VSync, as after 0x2C. The new back buffer holds the frame before last (not cleared), as with 0x2C. A window without buffers only waits for the VSync (and sends "frame shown" if asked). Each 0x9C waits for a VSync of its own: two windows swapped one after the other show on two consecutive VSyncs. Dropped and logged, with no wait, for an unknown id or outside GUI mode.
+- **Exposes:** the card repaints a double-buffered client area from its front buffer whenever it shows again (another window moves off it or is destroyed, a raise, a move of the window itself, coming back from off the screen, the card dragging it): no Expose is sent for it. The frame gets its Exposes as usual. The exception: whenever the buffers are made (0x9B on, and a configure or insets change that changes the client area's size), one Expose of the whole client area.
+- **Resize:** a configure (0x92) or set insets (0x95) that changes the client area's size frees both buffers and makes new ones at the new size, filled with the window's background (black for none); the client area shows that until the next swap, and one whole-client Expose goes out. If the new buffers don't fit, the window becomes single-buffered (logged) and gets its Exposes like any window (see [CORNER_CASES.md](CORNER_CASES.md)); the host sees it in the info query's memory, and should turn double buffering back on when it fits. A move, or insets that keep the client size, keep the buffers.
+- **Off:** the buffers are freed; the screen keeps what it shows; from then on drawing goes to the screen and covered parts are exposed as usual.
+
+#### Frame events (0x9D)
+
+- **0x9D (id, on)** turns "frame shown" events on or off for a window; off when it is created. In graphics mode (single or double buffer) only window 0, the screen: it lasts across mode switches, like 0x96's; another id is dropped and logged. In GUI mode any window; an unknown id is dropped and logged.
+- **Frame shown** (event type 11): type, flags (0), window (16 bits), VSync count (16 bits). Sent after each 0x2C in graphics mode (window 0, single buffer too, where 0x2C only waits) and after each 0x9C of that window in GUI mode, once the VSync it waited for has passed and the frame is on screen (after the window's copy). 0x2C in GUI mode sends none.
+- **VSync count:** the card's count of VSyncs since power-on, low 16 bits, of the VSync at which the frame went on screen. Two frames one apart: none missed; two apart: the frame came a VSync late (the host was late, or the card was still drawing). It wraps after about 18 minutes at 60 Hz: compare with 16-bit arithmetic.
+- **Pacing:** a host keeps one frame waiting on the card: it sends frame N + 1 (drawing, then its swap) right after frame N's swap, and frame N + 2 when "frame shown" for N comes. The card draws N + 1 as soon as N is on screen, so a frame is ready at every VSync with no echo (0xF3) round trip. At the advertised 1.2 MHz, a frame is at most about 2500 bytes of commands (see [performance.md](performance.md)).
+- An ordinary event: it goes when the window is destroyed, and can be dropped (the oldest first) when the queue is full.
+
+#### Scroll in GUI mode (0x2E)
+
+- Scrolls the target part (client or frame) within the clip rectangle (0x9A), with graphics mode's signs (positive dx moves the contents left, positive dy up). The area is the part, cut by the clip rectangle if one is set; nothing outside it changes. Dropped and logged with no target; does nothing when the target part shows nothing (covered, or empty).
+- **On screen** (a single-buffered window, or any frame): a pixel takes the one dx to its right and dy below it when both show; otherwise it gets the color. Pixels whose source lies outside the area (the strip scrolled in) are only filled: the host knows them. Pixels whose source lies inside the area but didn't show (under another window, off the screen) are filled and reported as Exposes of that part (in part coordinates, up to 4 rectangles, else one around them, count as usual), after the scroll. Pixels that don't show are not touched.
+- **Double-buffered client area:** the back buffer scrolls, all of it known, so no Exposes; the screen changes at the next 0x9C.
 
 ### Version 2
 

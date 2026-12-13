@@ -2,6 +2,7 @@
 
 #include "bytes.h"
 #include "events.h"
+#include "frames.h"
 #include "gui/windows.h"
 #include "gui/zones.h"
 #include "input_events.h"
@@ -324,4 +325,50 @@ void cmd_set_clip(Framebuffer *fb, const uint8_t *params)
     if (left < right && top < bottom)
         box = (FbRect){ (int16_t)left, (int16_t)top, (int16_t)right, (int16_t)bottom };
     fb_set_clip(fb, 0, 0, &box, 1);   // one box: kept as the view, not by pointer
+}
+
+// 0x9B: id, on. Taken from the image and font memory; when it doesn't fit
+// the window stays as it was (logged).
+void cmd_double_buffer(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    if (!gui_active()) {
+        fprintf(stderr, "comm: double buffer (window %u) dropped: not in GUI mode\n", window);
+        return;
+    }
+    gui_set_double_buffer(window, params[2] != 0);
+}
+
+// 0x9C: id. Waits for the VSync like 0x2C; the flip and copy come after it
+// (frames.c). An unknown window waits for nothing.
+void cmd_swap_window(Framebuffer *fb, const uint8_t *params)
+{
+    uint16_t window = get_u16(params);
+    const char *why = !gui_active()                ? "not in GUI mode"
+                      : !gui_window_exists(window) ? "no such window"
+                                                   : nullptr;
+    if (why != nullptr) {
+        fprintf(stderr, "comm: swap window %u dropped: %s\n", window, why);
+        return;
+    }
+    frames_swap(fb, true, window);
+}
+
+// 0x9D: id, on. In GUI mode any window; in graphics mode only window 0,
+// the screen (its 0x2C swaps), as with motion events.
+void cmd_frame_events(Framebuffer *fb, const uint8_t *params)
+{
+    (void)fb;
+    uint16_t window = get_u16(params);
+    bool on = params[2] != 0;
+    if (gui_active()) {
+        gui_set_frame_events(window, on);
+    } else if (window != 0) {
+        fprintf(stderr, "comm: frame events for window %u dropped: no windows outside GUI "
+                        "mode\n", window);
+    } else {
+        frames_set_graphics_events(on);
+        printf("comm: frame events %s\n", on ? "on" : "off");
+    }
 }

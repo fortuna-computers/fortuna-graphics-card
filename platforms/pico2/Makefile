@@ -12,6 +12,7 @@
 #   make size     show memory usage
 #   make reset    reset the chip over SWD
 #   make clean    remove build/$(BOARD)
+#   make BENCH=1 flash   the frame-budget benchmark instead of the card (bench.c)
 #   make bear     full rebuild under bear to write compile_commands.json (clangd)
 #   make distclean  remove build/ for all boards
 #
@@ -31,7 +32,10 @@ BOARD        = pico2
 PICO_SDK_PATH ?= $(HOME)/pico/pico-sdk
 export PICO_SDK_PATH
 
-BUILD_DIR    = build/$(BOARD)
+# BENCH=1: the frame-budget benchmark (bench.c) in its own build directory;
+# flash it, read the figures with `make log BENCH=1`, then flash the card again.
+BENCH        = 0
+BUILD_DIR    = build/$(BOARD)$(if $(filter 1,$(BENCH)),-bench)
 ELF          = $(BUILD_DIR)/fortuna.elf
 
 # --- Programmer (Raspberry Pi GPIOs, SWD bit-banged by OpenOCD) --------------
@@ -62,7 +66,7 @@ UART_DEV     = /dev/serial0
 .PHONY: all bear check flash log uart size reset clean distclean
 
 all:
-	cmake -S . -B $(BUILD_DIR) -G Ninja -DPICO_BOARD=$(BOARD)
+	cmake -S . -B $(BUILD_DIR) -G Ninja -DPICO_BOARD=$(BOARD) -DFORTUNA_BENCH=$(if $(filter 1,$(BENCH)),ON,OFF)
 	cmake --build $(BUILD_DIR)
 	@$(MAKE) --no-print-directory size
 

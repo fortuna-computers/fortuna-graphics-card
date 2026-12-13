@@ -1,6 +1,7 @@
 // Pico 2 firmware: starts in terminal mode (UART0, GP0/GP1) on VGA. Core 1 runs the video
 // and the USB input; core 0 runs the SPI commands. GPIO10 held low at power-on
 // starts the demo instead, with no host needed.
+#include "bench.h"
 #include "comm/comm.h"
 #include "demo/demo.h"
 #include "framebuffer/framebuffer.h"
@@ -69,6 +70,9 @@ int main(void)
         fail("cannot start VGA output (see the message above)");
     if (!comm_init(&fb))
         fail("cannot start SPI communication (see the message above)");
+#if FORTUNA_BENCH
+    bench_run();
+#endif
     if (demo_pin_low())
         demo_start(&fb);
     else

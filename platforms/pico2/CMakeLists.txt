@@ -29,7 +29,13 @@ set(FORTUNA_PICO_SOURCES main.c fault.c stdio_wrap.c
     ${FORTUNA_SRC}/comm/pico2/comm_pico2.c
     ${FORTUNA_SRC}/sysinfo/pico2/sysinfo_pico2.c
     ${FORTUNA_SRC}/config/pico2/config_storage_pico2.c)
+# make BENCH=1: the frame-budget benchmark (bench.c) instead of the card.
+option(FORTUNA_BENCH "Build the frame-budget benchmark instead of the card" OFF)
+if(FORTUNA_BENCH)
+    list(APPEND FORTUNA_PICO_SOURCES bench.c)
+endif()
 add_executable(fortuna ${FORTUNA_PICO_SOURCES})
+target_compile_definitions(fortuna PRIVATE FORTUNA_BENCH=$<BOOL:${FORTUNA_BENCH}>)
 # tusb_config.h for TinyUSB (USB host for keyboard and mouse) is next to input_pico2.c.
 target_include_directories(fortuna PRIVATE ${FORTUNA_SRC} ${FORTUNA_SRC}/input/pico2)
 target_link_libraries(fortuna PRIVATE

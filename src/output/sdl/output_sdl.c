@@ -425,15 +425,16 @@ bool output_frame(void)
     switch_mode_if_asked();
 
     // Reading the framebuffer out is the VGA's active frame; the VSync
-    // comes after it, at the start of blanking, as on the Pico: a requested
-    // swap takes effect (shown from the next frame on), then the count goes
-    // up. Core 0 draws as soon as it sees either (the demo's next frame, a
-    // window dragged by the card), so it draws while the present waits for
-    // the monitor, not while the framebuffer is read.
+    // comes after it, at the start of blanking, as on the Pico: the VSync
+    // count goes up, then a requested swap takes effect (shown from the next
+    // frame on; "frame shown" reports the count). Core 0 draws as soon as it
+    // sees either (the demo's next frame, a window dragged by the card), so
+    // it draws while the present waits for the monitor, not while the
+    // framebuffer is read.
     upload_framebuffer();
+    SDL_AddAtomicInt(&vsyncs, 1);
     fb_vsync(shown);
     fb_fps_vsync(shown);
-    SDL_AddAtomicInt(&vsyncs, 1);
     SDL_RenderClear(renderer);
     SDL_FRect picture;
     output_sdl_picture(&picture);

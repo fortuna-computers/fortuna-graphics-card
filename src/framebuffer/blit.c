@@ -32,6 +32,24 @@ static void copy_run(Framebuffer *fb, int dst, int y, const uint8_t *src, int fr
             fb_write_pixel(fb, dst, y, packed_pixel(src, from));
         return;
     }
+    if (transparent > 15) {
+        // Nibbles differ: each byte written takes the low nibble of one
+        // source byte and the high nibble of the next (a window's swap
+        // copies whole client areas this way, so it must be quick).
+        fb_count_pixels(fb, (uint64_t)n);
+        if (dst % 2 == 1) {
+            fb_write_pixel(fb, dst++, y, packed_pixel(src, from++));
+            n--;
+        }
+        uint8_t *out = &fb->pixels[y * fb->stride + dst / 2];
+        const uint8_t *in = &src[from / 2];   // pixel `from` is in[0]'s low nibble
+        int bytes = n / 2;
+        for (int i = 0; i < bytes; i++)
+            out[i] = (uint8_t)(in[i] << 4 | in[i + 1] >> 4);
+        if (n % 2 == 1)
+            fb_write_pixel(fb, dst + 2 * bytes, y, packed_pixel(src, from + 2 * bytes));
+        return;
+    }
     for (int i = 0; i < n; i++) {
         uint8_t c = packed_pixel(src, from + i);
         if (c != transparent) {

@@ -65,7 +65,8 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     e[17] = info.resolutions_double;
     e[18] = (uint8_t)((info.keyboard_connected ? 1 : 0)
                       | (info.mouse_connected ? 2 : 0)
-                      | (info.output_type & 7) << 2);
+                      | (info.output_type & 7) << 2
+                      | 1 << 5);   // per-window double buffer (0x9B)
     put_u16(&e[19], info.max_spi_clock_khz);
     e[21] = FORTUNA_GUI_MAX_WINDOWS;
     event_push(e, sizeof e);
@@ -249,7 +250,7 @@ static const Command commands[256] = {
                .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data, .draws = true },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
-    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll, .not_gui = true },
+    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll, .draws = true },
     [0x90] = { .name = "create window", .param_len = 20, .run = cmd_create_window },
     [0x91] = { .name = "destroy window", .param_len = 2, .run = cmd_destroy_window },
     [0x92] = { .name = "configure window", .param_len = 10, .run = cmd_configure_window },
@@ -263,6 +264,9 @@ static const Command commands[256] = {
     [0x98] = { .name = "window zone set", .param_len = 3, .run = cmd_window_zone_set },
     [0x99] = { .name = "set background", .param_len = 3, .run = cmd_set_background },
     [0x9A] = { .name = "set clip", .param_len = 8, .run = cmd_set_clip },
+    [0x9B] = { .name = "double buffer", .param_len = 3, .run = cmd_double_buffer },
+    [0x9C] = { .name = "swap window", .param_len = 2, .run = cmd_swap_window },
+    [0x9D] = { .name = "frame events", .param_len = 3, .run = cmd_frame_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },
@@ -277,10 +281,6 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
                 opcode, cmd->name);
         return false;
     }
-    if (cmd->not_gui && gui_active()) {
-        fprintf(stderr, "comm: 0x%02X %s dropped in GUI mode\n", opcode, cmd->name);
-        return false;
-    }
     if (cmd->draws && gui_active()) {
         if (!gui_has_target()) {
             fprintf(stderr, "comm: 0x%02X %s dropped: no target (set one with 0x94)\n", opcode,
@@ -291,6 +291,11 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
             return false;   // an empty or covered part: nothing to draw, nothing wrong
     }
     return true;
+}
+
+Framebuffer *command_fb(const Command *cmd, Framebuffer *screen)
+{
+    return cmd->draws && gui_active() ? gui_target_fb() : screen;
 }
 
 const Command *command_get(uint8_t opcode)

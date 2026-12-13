@@ -440,16 +440,6 @@ static void test_motion_per_window(void)
     CHECK(events(ev, MAX_EVENTS) == 1 && is_motion(&ev[0], 1, FC_PART_FRAME, 50, 5));
 }
 
-// Scroll isn't window-aware yet: dropped in GUI mode.
-static void test_scroll_dropped(void)
-{
-    start();
-    uint8_t b[8];
-    CHECK(pixel(250, 140) == 1 && pixel(250, 160) == 2);   // window 2's top edge is at 150
-    send(b, fc_scroll(b, sizeof b, 0, 20, 5));
-    CHECK(pixel(250, 140) == 1 && pixel(250, 160) == 2 && pixel(250, 470) == 0);
-}
-
 // ---- Zones (task 17.8) ---------------------------------------------------------
 
 static void define_zones(uint8_t set, const FcZone *zones, uint8_t count)
@@ -1364,7 +1354,6 @@ int main(void)
     test_key_releases();
     test_implicit_grab();
     test_motion_per_window();
-    test_scroll_dropped();
     test_zone_builders_and_parser();
     test_frame_button_click();
     test_frame_button_slide_off();

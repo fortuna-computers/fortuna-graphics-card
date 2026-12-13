@@ -13,6 +13,10 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 13.5 Organize Pico main (read pins at init, etc)
 - [ ] 13.6 Create main page, add user documentation
 - [x] 13.7 Screenshot read-back for the host (0x03 start, 0x04 next, chunk events; asked for by Ace of Clubs)
+- [x] 13.8 Double-buffered windows in GUI mode (0x9B double buffer, 0x9C swap window; asked for by Ace of Clubs' game library)
+- [x] 13.9 "Frame shown" events after swaps (0x9D frame events, event 11), for 60 fps pacing without an echo
+- [x] 13.10 Scroll (0x2E) in GUI mode: the target part within the clip rectangle, back buffers too
+- [x] 13.11 Frame-budget figures measured on the Pico 2 (`make BENCH=1`, doc/performance.md)
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
 

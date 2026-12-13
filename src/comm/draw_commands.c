@@ -1,6 +1,8 @@
 #include "draw_commands.h"
 
 #include "bytes.h"
+#include "frames.h"
+#include "gui/windows.h"
 
 #include <stdio.h>
 
@@ -118,14 +120,24 @@ void cmd_rect(Framebuffer *fb, const uint8_t *params)
 }
 
 // The flip happens at the next VSync; the dispatcher holds the following
-// commands until then (fb_swap_pending).
+// commands until then (fb_swap_pending). In GUI mode it only waits for the
+// VSync (windows swap with 0x9C) and sends no "frame shown".
 void cmd_swap(Framebuffer *fb, const uint8_t *params)
 {
     (void)params;
-    fb_request_swap(fb);
+    if (gui_active())
+        fb_request_swap(fb);
+    else
+        frames_swap(fb, false, 0);
 }
 
+// In GUI mode fb is the target's (gui_target_fb); the window table scrolls
+// the target part.
 void cmd_scroll(Framebuffer *fb, const uint8_t *params)
 {
-    fb_scroll(fb, get_i16(&params[0]), get_i16(&params[2]), params[4]);
+    int16_t dx = get_i16(&params[0]), dy = get_i16(&params[2]);
+    if (gui_active())
+        gui_scroll(dx, dy, params[4]);
+    else
+        fb_scroll(fb, dx, dy, params[4]);
 }

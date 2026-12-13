@@ -88,6 +88,7 @@ add_library(fortuna_comm OBJECT
     comm/draw_commands.c
     comm/events.c
     comm/font_commands.c
+    comm/frames.c
     comm/gui_commands.c
     comm/image_commands.c
     comm/input_events.c

@@ -1,11 +1,24 @@
 #include "windows.h"
 
+#include "framebuffer/slot_memory.h"
 #include "region.h"
 #include "zones.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// A double-buffered window's two client-area buffers (gui_set_double_buffer):
+// drawing goes to the back one, the screen shows the front one. They live
+// in the slot arena, which points at pixels[] to move them (defragment), so
+// they are kept in a table of their own: a Window moves in the stack.
+typedef struct {
+    bool used;
+    uint8_t *pixels[2];   // null while the client area is empty
+    int front;            // index of the one shown
+    uint16_t w, h;        // the client size they were made for
+    bool fresh;           // just made: the next exposure reports the whole client area
+} WindowBuffers;
 
 // A window: its outer rectangle (frame included) and the insets that split
 // it into frame and client area.
@@ -16,6 +29,8 @@ typedef struct {
     uint8_t flags;
     GuiInsets insets;
     uint8_t zone_set;     // GUI_ZONE_SET_NONE: no zones
+    WindowBuffers *buffers;   // null: single-buffered (drawn on screen)
+    bool frame_events;    // "frame shown" after its swaps (gui_set_frame_events)
 } Window;
 
 static struct {
@@ -35,6 +50,9 @@ static struct {
     Region target_region;   // the target part's visible region, the fb's clip
     Region exposed[2];      // scratch: what a change shows of one window, per part
     Region before, copied;  // scratch: what a moved window showed, and kept (configure)
+    WindowBuffers buffers[FORTUNA_GUI_MAX_WINDOWS];
+    Framebuffer view;       // a back buffer as a framebuffer (gui_target_fb)
+    FbRect view_box;        // its clip: the clip rectangle within the client area
 } gui;
 
 static int max_int(int a, int b) { return a > b ? a : b; }
@@ -136,13 +154,18 @@ static void update_clip(void)
                 gui.target_region.count);
 }
 
-static void fill(const Region *area, uint8_t color)
+static void fill_on(Framebuffer *fb, const Region *area, uint8_t color)
 {
     for (int k = 0; k < area->count; k++) {
         const FbRect *b = &area->boxes[k];
-        fb_fill_rect(gui.fb, b->left, b->top, (uint16_t)(b->right - b->left),
+        fb_fill_rect(fb, b->left, b->top, (uint16_t)(b->right - b->left),
                      (uint16_t)(b->bottom - b->top), color);
     }
+}
+
+static void fill(const Region *area, uint8_t color)
+{
+    fill_on(gui.fb, area, color);
 }
 
 // How many Exposes a part's exposed area takes: one per box, or one around
@@ -152,10 +175,138 @@ static int expose_count(const Region *area)
     return area->count > GUI_EXPOSE_RECTS ? 1 : area->count;
 }
 
+// Reports a part's exposed area (screen) in the part's coordinates, *left
+// counting down the window's exposures still to come.
+static void report(const Window *w, GuiPart part, const Region *area, int *left)
+{
+    int ox, oy;
+    part_origin(w, part, &ox, &oy);
+    FbRect whole = region_bounds(area);
+    bool merged = area->count > GUI_EXPOSE_RECTS;
+    for (int k = 0; k < expose_count(area); k++) {
+        const FbRect *b = merged ? &whole : &area->boxes[k];
+        GuiRect r = { (int16_t)(b->left - ox), (int16_t)(b->top - oy),
+                      (uint16_t)(b->right - b->left), (uint16_t)(b->bottom - b->top) };
+        gui.report.expose(w->id, part, r, (uint8_t)--(*left));
+    }
+}
+
+// ---- Double-buffered windows ---------------------------------------------------
+
+static int stride_of(int width)
+{
+    return (width + 1) / 2;
+}
+
+// A window's buffers, if it has some with pixels (not an empty client area).
+static WindowBuffers *buffers_of(const Window *w)
+{
+    return w->buffers != nullptr && w->buffers->pixels[0] != nullptr ? w->buffers : nullptr;
+}
+
+// One of the buffers as a framebuffer of the client's size, no clip.
+static Framebuffer *view_of(WindowBuffers *b, int index)
+{
+    Framebuffer *v = &gui.view;
+    v->width = (int16_t)b->w;
+    v->height = (int16_t)b->h;
+    v->stride = stride_of(b->w);
+    v->pixels = b->pixels[index];
+    v->buffers[0] = v->pixels;
+    v->buffers[1] = nullptr;
+    v->resolution = FB_RES_CUSTOM;
+    fb_clip_none(v);
+    return v;
+}
+
+static void free_buffers(WindowBuffers *b)
+{
+    slot_free((void **)&b->pixels[0]);
+    slot_free((void **)&b->pixels[1]);
+    b->w = b->h = 0;
+}
+
+// (Re)makes both buffers for a client area of `size`, filled with color
+// (the window's background, black for none); none for an empty area.
+// Returns false, after logging, when they don't fit (none left then).
+static bool make_buffers(uint16_t id, WindowBuffers *b, GuiRect size, uint8_t color)
+{
+    free_buffers(b);
+    b->front = 0;
+    if (size.w == 0 || size.h == 0)
+        return true;
+    size_t bytes = (size_t)stride_of(size.w) * size.h;
+    if (!slot_alloc((void **)&b->pixels[0], bytes) || !slot_alloc((void **)&b->pixels[1], bytes)) {
+        free_buffers(b);
+        fprintf(stderr, "gui: window %u: two %ux%u buffers (2 x %zu bytes) don't fit\n", id,
+                size.w, size.h, bytes);
+        return false;
+    }
+    b->w = size.w;
+    b->h = size.h;
+    for (int k = 0; k < 2; k++) {
+        memset(b->pixels[k], 0, bytes);
+        fb_clear(view_of(b, k), color);
+    }
+    return true;
+}
+
+static uint8_t buffer_color(const Window *w)
+{
+    return w->background == GUI_BACKGROUND_NONE ? 0 : w->background;
+}
+
+// Shows the front buffer in `area` (screen boxes within the client area),
+// boxes in the order given.
+static void paint_from_front(const Window *w, const Region *area)
+{
+    const WindowBuffers *b = buffers_of(w);
+    if (b == nullptr)
+        return;
+    int ox, oy;
+    part_origin(w, GUI_PART_CLIENT, &ox, &oy);
+    FbRect inside = on_screen(ox, oy, b->w, b->h);
+    const uint8_t *front = b->pixels[b->front];
+    int stride = stride_of(b->w);
+    fb_clip_none(gui.fb);
+    for (int k = 0; k < area->count; k++) {
+        FbRect r = rect_intersect(area->boxes[k], inside);
+        for (int y = r.top; y < r.bottom; y++)
+            fb_draw_packed(gui.fb, r.left, (int16_t)y, front + (y - oy) * stride, r.left - ox,
+                           r.right - r.left, GUI_BACKGROUND_NONE);
+    }
+}
+
+// Copies what the client area of window i shows into both buffers (turning
+// double buffering on: the screen doesn't change).
+static void copy_screen_to_buffers(int i)
+{
+    const Window *w = &gui.stack[i];
+    WindowBuffers *b = buffers_of(w);
+    if (b == nullptr)
+        return;
+    int ox, oy;
+    part_origin(w, GUI_PART_CLIENT, &ox, &oy);
+    Region *shown = &gui.exposed[GUI_PART_CLIENT];
+    visible(i, GUI_PART_CLIENT, window_box(w), shown);
+    Framebuffer *front = view_of(b, b->front);
+    for (int k = 0; k < shown->count; k++) {
+        const FbRect *r = &shown->boxes[k];
+        for (int y = r->top; y < r->bottom; y++)
+            fb_draw_packed(front, (int16_t)(r->left - ox), (int16_t)(y - oy),
+                           gui.fb->pixels + y * gui.fb->stride, r->left, r->right - r->left,
+                           GUI_BACKGROUND_NONE);
+    }
+    memcpy(b->pixels[b->front ^ 1], b->pixels[b->front], (size_t)stride_of(b->w) * b->h);
+}
+
 // Window i shows what it has of `within` (screen) again, except `kept`
 // (screen; null: nothing), which still holds its pixels: fill it with the
 // background, then report it, client area first, then frame, each in its
-// part's coordinates; the count runs down over both parts.
+// part's coordinates; the count runs down over both parts. A
+// double-buffered client area is painted from its front buffer instead and
+// not reported, unless the buffers were just made: then it is reported
+// whole, as one area.
 static void expose(int i, FbRect within, const Region *kept)
 {
     const Window *w = &gui.stack[i];
@@ -167,7 +318,15 @@ static void expose(int i, FbRect within, const Region *kept)
             if (!region_subtract(&parts[p], kept->boxes[k]))
                 fprintf(stderr, "gui: window %u's exposed area has too many pieces; "
                                 "some of it stays blank\n", w->id);
-    int left = expose_count(&parts[GUI_PART_CLIENT]) + expose_count(&parts[GUI_PART_FRAME]);
+    WindowBuffers *b = buffers_of(w);
+    bool whole_client = b != nullptr && b->fresh;
+    if (b != nullptr) {
+        paint_from_front(w, &parts[GUI_PART_CLIENT]);
+        parts[GUI_PART_CLIENT].count = 0;
+        b->fresh = false;
+    }
+    int left = (whole_client ? 1 : expose_count(&parts[GUI_PART_CLIENT]))
+               + expose_count(&parts[GUI_PART_FRAME]);
     if (left == 0)
         return;
     if (w->background != GUI_BACKGROUND_NONE) {
@@ -175,19 +334,31 @@ static void expose(int i, FbRect within, const Region *kept)
         fill(&parts[GUI_PART_CLIENT], w->background);
         fill(&parts[GUI_PART_FRAME], w->background);
     }
-    for (int p = GUI_PART_CLIENT; p <= GUI_PART_FRAME; p++) {
-        const Region *area = &parts[p];
-        int ox, oy;
-        part_origin(w, (GuiPart)p, &ox, &oy);
-        FbRect whole = region_bounds(area);
-        bool merged = area->count > GUI_EXPOSE_RECTS;
-        for (int k = 0; k < expose_count(area); k++) {
-            const FbRect *b = merged ? &whole : &area->boxes[k];
-            GuiRect r = { (int16_t)(b->left - ox), (int16_t)(b->top - oy),
-                          (uint16_t)(b->right - b->left), (uint16_t)(b->bottom - b->top) };
-            gui.report.expose(w->id, (GuiPart)p, r, (uint8_t)--left);
-        }
+    if (whole_client) {
+        GuiRect r = client_size(w);
+        gui.report.expose(w->id, GUI_PART_CLIENT, r, (uint8_t)--left);
     }
+    report(w, GUI_PART_CLIENT, &parts[GUI_PART_CLIENT], &left);
+    report(w, GUI_PART_FRAME, &parts[GUI_PART_FRAME], &left);
+}
+
+// Window i's client area got a new size (configure, insets): double
+// buffers are made again at that size, reported whole by the next
+// exposure. When they don't fit, the window is single-buffered from now on.
+static void resize_buffers(int i)
+{
+    Window *w = &gui.stack[i];
+    WindowBuffers *b = w->buffers;
+    GuiRect size = client_size(w);
+    if (b == nullptr || (size.w == b->w && size.h == b->h))
+        return;
+    if (!make_buffers(w->id, b, size, buffer_color(w))) {
+        b->used = false;
+        w->buffers = nullptr;
+        fprintf(stderr, "gui: window %u is single-buffered now\n", w->id);
+        return;
+    }
+    b->fresh = true;
 }
 
 void gui_enter(Framebuffer *fb, const GuiReports *reports)
@@ -214,10 +385,22 @@ void gui_enter(Framebuffer *fb, const GuiReports *reports)
     update_clip();
 }
 
+// Gives a window's buffers back (destroy, leaving GUI mode, turned off).
+static void drop_buffers(Window *w)
+{
+    if (w->buffers == nullptr)
+        return;
+    free_buffers(w->buffers);
+    w->buffers->used = false;
+    w->buffers = nullptr;
+}
+
 void gui_leave(void)
 {
     if (!gui.active)
         return;
+    for (int i = 0; i < gui.count; i++)
+        drop_buffers(&gui.stack[i]);
     gui.active = false;
     gui.has_target = false;
     gui.has_clip = false;
@@ -293,8 +476,14 @@ bool gui_create(const GuiWindowSpec *spec)
     for (int i = gui.count; i > at; i--)
         gui.stack[i] = gui.stack[i - 1];
     GuiRect rect = place(spec->rect);
-    gui.stack[at] = (Window){ spec->id, rect, spec->background, spec->flags, spec->insets,
-                              spec->flags & GUI_FLAG_POPUP ? GUI_ZONE_SET_NONE : 0 };
+    gui.stack[at] = (Window){
+        .id = spec->id,
+        .rect = rect,
+        .background = spec->background,
+        .flags = spec->flags,
+        .insets = spec->insets,
+        .zone_set = spec->flags & GUI_FLAG_POPUP ? GUI_ZONE_SET_NONE : 0,
+    };
     gui.count++;
     const GuiInsets *in = &spec->insets;
     bool chosen = memcmp(&rect, &spec->rect, sizeof rect) != 0;
@@ -318,6 +507,7 @@ bool gui_destroy(uint16_t id)
         return false;
     }
     FbRect gone = window_box(&gui.stack[at]);
+    drop_buffers(&gui.stack[at]);
     for (int i = at; i + 1 < gui.count; i++)
         gui.stack[i] = gui.stack[i + 1];
     gui.count--;
@@ -357,6 +547,7 @@ bool gui_set_insets(uint16_t id, GuiInsets insets)
     w->insets = insets;
     printf("gui: window %u: insets %u,%u,%u,%u, exposed again\n", id, insets.top, insets.left,
            insets.bottom, insets.right);
+    resize_buffers(at);
     expose(at, window_box(w), nullptr);
     update_clip();
     return true;
@@ -428,6 +619,7 @@ bool gui_configure(uint16_t id, GuiRect rect)
     } else {
         printf("gui: window %u configured to %d,%d %ux%u, exposed again\n", id, rect.x, rect.y,
                rect.w, rect.h);
+        resize_buffers(at);
     }
 
     // The window first (a move: only what it didn't bring along), then the
@@ -496,9 +688,37 @@ bool gui_has_target(void)
     return gui.has_target;
 }
 
+// The target's buffers, when it is the client area of a double-buffered
+// window (drawing then goes to the back buffer).
+static WindowBuffers *target_buffers(void)
+{
+    if (!gui.has_target || gui.target_part != GUI_PART_CLIENT)
+        return nullptr;
+    int i = find(gui.target_window);
+    return i < 0 ? nullptr : buffers_of(&gui.stack[i]);
+}
+
 bool gui_target_visible(void)
 {
-    return gui.has_target && gui.target_region.count > 0;
+    return gui.has_target && (gui.target_region.count > 0 || target_buffers() != nullptr);
+}
+
+Framebuffer *gui_target_fb(void)
+{
+    WindowBuffers *b = target_buffers();
+    if (b == nullptr)
+        return gui.fb;
+    Framebuffer *v = view_of(b, b->front ^ 1);
+    FbRect all = { 0, 0, (int16_t)b->w, (int16_t)b->h };
+    gui.view_box = all;
+    if (gui.has_clip) {
+        int right = gui.clip.x + gui.clip.w, bottom = gui.clip.y + gui.clip.h;
+        FbRect clip = { (int16_t)max_int(gui.clip.x, 0), (int16_t)max_int(gui.clip.y, 0),
+                        (int16_t)min_int(right, b->w), (int16_t)min_int(bottom, b->h) };
+        gui.view_box = rect_intersect(all, clip);
+    }
+    fb_set_clip(v, 0, 0, &gui.view_box, rect_empty(gui.view_box) ? 0 : 1);
+    return v;
 }
 
 GuiHit gui_hit(int x, int y)
@@ -690,4 +910,218 @@ bool gui_frame_zone(uint16_t window, int x, int y, GuiZone *zone)
         return false;
     const Window *w = &gui.stack[at];
     return gui_zones_find(w->zone_set, w->rect.w, w->rect.h, x, y, zone);
+}
+
+// ---- Double buffering, swaps, frame events -------------------------------------
+
+bool gui_set_double_buffer(uint16_t id, bool on)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: double buffer for window %u dropped: no such window\n", id);
+        return false;
+    }
+    Window *w = &gui.stack[at];
+    if (on == (w->buffers != nullptr)) {
+        printf("gui: window %u: double buffer already %s\n", id, on ? "on" : "off");
+        return true;
+    }
+    if (!on) {
+        drop_buffers(w);
+        printf("gui: window %u: double buffer off\n", id);
+        update_clip();
+        return true;
+    }
+    WindowBuffers *b = gui.buffers;
+    while (b->used)
+        b++;   // one per window at most, so there is always a free one
+    GuiRect size = client_size(w);
+    if (!make_buffers(id, b, size, buffer_color(w))) {
+        fprintf(stderr, "gui: window %u stays single-buffered\n", id);
+        return false;
+    }
+    b->used = true;
+    w->buffers = b;
+    printf("gui: window %u: double buffer on, 2 x %ux%u\n", id, size.w, size.h);
+    copy_screen_to_buffers(at);
+    b->fresh = true;
+    expose(at, client_box(w), nullptr);
+    update_clip();
+    return true;
+}
+
+bool gui_has_double_buffer(uint16_t id)
+{
+    int at = find(id);
+    return at >= 0 && gui.stack[at].buffers != nullptr;
+}
+
+bool gui_window_exists(uint16_t id)
+{
+    return find(id) >= 0;
+}
+
+// Boxes by their top edge, so a copy that starts at the VSync stays ahead
+// of the video, which sends the screen from the top.
+static void sort_by_top(Region *r)
+{
+    for (int k = 1; k < r->count; k++) {
+        FbRect box = r->boxes[k];
+        int at = k;
+        while (at > 0 && r->boxes[at - 1].top > box.top) {
+            r->boxes[at] = r->boxes[at - 1];
+            at--;
+        }
+        r->boxes[at] = box;
+    }
+}
+
+bool gui_swap_window(uint16_t id)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: swap window %u dropped: no such window\n", id);
+        return false;
+    }
+    const Window *w = &gui.stack[at];
+    WindowBuffers *b = buffers_of(w);
+    if (b == nullptr)
+        return true;   // single-buffered: the VSync waited for was all
+    b->front ^= 1;
+    Region *shown = &gui.exposed[GUI_PART_CLIENT];
+    visible(at, GUI_PART_CLIENT, window_box(w), shown);
+    sort_by_top(shown);
+    paint_from_front(w, shown);
+    update_clip();
+    return true;
+}
+
+bool gui_set_frame_events(uint16_t id, bool on)
+{
+    int at = find(id);
+    if (at < 0) {
+        fprintf(stderr, "gui: frame events for window %u dropped: no such window\n", id);
+        return false;
+    }
+    gui.stack[at].frame_events = on;
+    printf("gui: window %u: frame events %s\n", id, on ? "on" : "off");
+    return true;
+}
+
+bool gui_wants_frame_events(uint16_t id)
+{
+    int at = find(id);
+    return at >= 0 && gui.stack[at].frame_events;
+}
+
+// ---- Scroll ----------------------------------------------------------------------
+
+static int clamp16(int v)
+{
+    return v < INT16_MIN ? INT16_MIN : v > INT16_MAX ? INT16_MAX : v;
+}
+
+// r (left, top, right, bottom, as ints) moved by (dx, dy), clamped to what
+// int16 holds: always far beyond the screen, so intersections stay right.
+static FbRect moved(int left, int top, int right, int bottom, int dx, int dy)
+{
+    return (FbRect){ (int16_t)clamp16(left + dx), (int16_t)clamp16(top + dy),
+                     (int16_t)clamp16(right + dx), (int16_t)clamp16(bottom + dy) };
+}
+
+// Scrolls what `shown` (fb's coordinates, disjoint) holds by (dx, dy) with
+// 0x2E's signs: a pixel takes the one dx right and dy below it when that
+// one shows too, else gets color. `area` (ints: l, t, r, b) is where the
+// contents may come from; a pixel whose source is in it but doesn't show
+// (covered, off the screen) can't be known: it is reported to w (when not
+// null), in `part`'s coordinates.
+static void scroll_shown(Framebuffer *fb, const Region *shown, const int area[4], int dx, int dy,
+                         uint8_t color, const Window *w, GuiPart part)
+{
+    // Destinations whose source shows: shown, and shown once moved back.
+    Region *copied = &gui.copied;
+    copied->count = 0;
+    bool too_many = false;
+    for (int a = 0; a < shown->count && !too_many; a++) {
+        for (int k = 0; k < shown->count; k++) {
+            const FbRect *s = &shown->boxes[k];
+            FbRect to = rect_intersect(shown->boxes[a],
+                                       moved(s->left, s->top, s->right, s->bottom, -dx, -dy));
+            if (rect_empty(to))
+                continue;
+            if (copied->count == GUI_REGION_BOXES) {
+                too_many = true;
+                break;
+            }
+            copied->boxes[copied->count++] = to;
+        }
+    }
+    if (too_many) {
+        fprintf(stderr, "gui: scroll copies too many pieces; the whole area is filled\n");
+        copied->count = 0;
+    }
+    static FbRect sources[GUI_REGION_BOXES];   // static: core 0 has a 4 KB stack
+    for (int k = 0; k < copied->count; k++) {
+        const FbRect *c = &copied->boxes[k];
+        sources[k] = moved(c->left, c->top, c->right, c->bottom, dx, dy);
+    }
+    fb_clip_none(fb);
+    if (!fb_copy_rects(fb, sources, copied->count, (int16_t)-dx, (int16_t)-dy))
+        copied->count = 0;
+
+    Region *rest = &gui.exposed[GUI_PART_CLIENT];
+    *rest = *shown;
+    for (int k = 0; k < copied->count && rest->count > 0; k++)
+        if (!region_subtract(rest, copied->boxes[k]))
+            fprintf(stderr, "gui: scroll leaves too many pieces; some keep old pixels\n");
+    fill_on(fb, rest, color);
+    if (w == nullptr)
+        return;
+
+    Region *lost = &gui.exposed[GUI_PART_FRAME];
+    lost->count = 0;
+    FbRect from = moved(area[0], area[1], area[2], area[3], -dx, -dy);
+    for (int k = 0; k < rest->count; k++) {
+        FbRect r = rect_intersect(rest->boxes[k], from);
+        if (!rect_empty(r))
+            lost->boxes[lost->count++] = r;
+    }
+    int left = expose_count(lost);
+    report(w, part, lost, &left);
+}
+
+bool gui_scroll(int dx, int dy, uint8_t color)
+{
+    int i = gui.has_target ? find(gui.target_window) : -1;
+    if (i < 0) {
+        fprintf(stderr, "gui: scroll dropped: no target\n");
+        return false;
+    }
+    if (target_buffers() != nullptr) {
+        Framebuffer *back = gui_target_fb();   // its clip: the clip rectangle in the client
+        Region *shown = &gui.before;
+        region_set(shown, gui.view_box);
+        const int area[4] = { gui.view_box.left, gui.view_box.top, gui.view_box.right,
+                              gui.view_box.bottom };
+        scroll_shown(back, shown, area, dx, dy, color, nullptr, GUI_PART_CLIENT);
+        return true;
+    }
+    // On screen: what the part shows within the clip rectangle (the
+    // target's region); contents come from the part within that rectangle.
+    const Window *w = &gui.stack[i];
+    int x, y;
+    part_origin(w, gui.target_part, &x, &y);
+    GuiRect size = gui_part_area(w->id, gui.target_part);
+    int area[4] = { x, y, x + size.w, y + size.h };
+    if (gui.has_clip) {
+        area[0] = max_int(area[0], x + gui.clip.x);
+        area[1] = max_int(area[1], y + gui.clip.y);
+        area[2] = min_int(area[2], x + gui.clip.x + gui.clip.w);
+        area[3] = min_int(area[3], y + gui.clip.y + gui.clip.h);
+    }
+    Region *shown = &gui.before;
+    *shown = gui.target_region;
+    scroll_shown(gui.fb, shown, area, dx, dy, color, w, gui.target_part);
+    update_clip();
+    return true;
 }

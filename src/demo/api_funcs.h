@@ -14,13 +14,14 @@ extern const ApiFunc api_fc_text, api_fc_image, api_fc_image_advanced, api_fc_ra
 extern const ApiFunc api_fc_upload_image, api_fc_upload_font, api_fc_delete_image,
     api_fc_delete_font;
 // Screen (api_screen.c)
-extern const ApiFunc api_fc_swap, api_fc_show_fps, api_fc_scroll;
+extern const ApiFunc api_fc_swap, api_fc_show_fps, api_fc_scroll, api_fc_double_buffer,
+    api_fc_swap_window, api_fc_frame_events;
 // Card (api_card.c)
 extern const ApiFunc api_fc_motion_events, api_fc_pointer, api_fc_defragment, api_fc_echo,
     api_fc_screenshot_start, api_fc_screenshot_next, api_fc_demo;
 // Events (api_events.c)
 extern const ApiFunc api_fc_parser_feed, api_ev_keyboard, api_ev_mouse_button,
-    api_ev_mouse_motion, api_ev_info, api_ev_echo, api_ev_screenshot;
+    api_ev_mouse_motion, api_ev_info, api_ev_echo, api_ev_screenshot, api_ev_frame_shown;
 // Windows (api_windows.c)
 extern const ApiFunc api_fc_create_window, api_fc_destroy_window, api_fc_configure_window,
     api_fc_set_focus, api_fc_set_target, api_fc_set_insets, api_fc_define_zone_set,

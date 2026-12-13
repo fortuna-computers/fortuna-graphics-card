@@ -4,7 +4,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [tasks]
 
 The host is Fortuna 7, an ESP32-S3 computer whose OS includes a window manager (WM). The WM and the applications run on the host; the card is the X-server-like part: it keeps the window table, clips drawing to windows, hit-tests the mouse and tells the host what to repaint.
 
-Constraints that shape the design: RAM is scarce (a 640x480 4 bpp framebuffer is ~150 KB on a Pico 2) and SPI (~1.2 MHz) can't send a frame per frame. So **windows own no pixels**: they all share the single framebuffer, as in X11 without backing store. Whatever a window loses when it's covered is gone; the card asks the host to redraw it (Expose) when it shows again.
+Constraints that shape the design: RAM is scarce (a 640x480 4 bpp framebuffer is ~150 KB on a Pico 2) and SPI (~1.2 MHz) can't send a frame per frame. So **windows own no pixels**: they all share the single framebuffer, as in X11 without backing store. Whatever a window loses when it's covered is gone; the card asks the host to redraw it (Expose) when it shows again. The exception is a window the host asks to double-buffer (0x9B, protocol version 5, for games): its client area gets a back and a front buffer from the upload memory, and the card repaints it from the front one (see Double-buffered windows).
 
 ## Modes
 
@@ -39,7 +39,17 @@ Constraints that shape the design: RAM is scarce (a 640x480 4 bpp framebuffer is
 - Entering GUI mode targets the root's client area. Setting a target that doesn't exist, or destroying the current target window, leaves no target: drawing commands are then read, dropped and logged until a new target is set.
 - **The card does all the clipping**, from window positions and stacking. The framebuffer clips to a region (`fb_set_clip`: the target part's visible rectangles plus the part's origin), checked by its pixel writers (`fb_set_pixel`, `fb_hline`, `fb_draw_packed`), so every command, streamed text and raw pixels included, runs once, unchanged (Andre's choice in task 17.3, over one clip rectangle and a re-run per rectangle).
 - Visible regions (`src/gui/region.c`) are lists of disjoint rectangles, at most 64 (`GUI_REGION_BOXES`), computed when the windows or the target change: the window's rectangle minus every window above it. If cutting needs more, neighbours sharing an edge are merged; if that's not enough, the smallest rectangles are dropped, never adding area that belongs to another window: a few visible pixels may then go undrawn until the window's next Expose (accepted, see [CORNER_CASES.md](../CORNER_CASES.md)).
-- **Scroll (0x2E) is dropped and logged in GUI mode** until the window-aware version (deferred).
+- **Scroll (0x2E)** scrolls the target part within the clip rectangle (task 13.10, protocol version 5): `gui_scroll` in `src/gui/windows.c`. On screen it copies only where the source and destination pixels both show (the target's region, which already holds the clip; destinations whose source shows: the region intersected with itself moved by the offset, box by box, at most 64 boxes, else nothing is copied and all is filled, logged), with `fb_copy_rects`; the rest of the region gets the color, and the part of that rest whose source lies inside the part (cut by the clip) but didn't show is reported as Exposes. A double-buffered client area scrolls its back buffer the same way, where everything shows, so it reports nothing.
+
+## Double-buffered windows
+
+Task 13.8, protocol version 5 (asked for by Ace of Clubs' game library: a 320x240 game in a window at 60 fps). Behavior in [protocol.md](../protocol.md#window-double-buffer-0x9b-0x9c); this is how the window table does it.
+
+- `gui_set_double_buffer(id, on)` takes two blocks from the slot arena (`slot_alloc`, so the info query's memory counts them and 0xF4 may move them), owned by a `WindowBuffers` entry in a table of its own (a `Window` moves in the stack; the arena keeps a pointer to the owner). The window points at its entry. Both start as a copy of what the client area shows (the rest: background, 0 for none), and one whole-client Expose goes out (`fresh`: the next exposure reports the client area whole, as one rectangle).
+- Drawing: `gui_target_fb()` gives the dispatcher what drawing commands (`.draws` in `commands.c`, 0x20–0x2B and 0x2E) run on: the screen framebuffer, or a `Framebuffer` view of the back buffer (the client's size, clipped to the clip rectangle by `fb_set_clip` with one box), rebuilt at each command, so a defragment between commands is safe. The dispatcher (`command_fb`) keeps it for a list or stream command's items and adds its pixel count to the screen's (the SDL timing model).
+- Exposure: `expose()` paints a double-buffered client area from the front buffer (`paint_from_front`, rows through `fb_draw_packed`, which shifts whole bytes when the nibbles differ) and reports it only when `fresh`. A configure or insets change that changes the client size remakes the buffers (`resize_buffers`), filled with the background, `fresh`; if they don't fit the window is single-buffered from then on (logged).
+- Swap: 0x9C asks the framebuffer for a swap (with GUI mode's single buffer that is only a wait for the VSync, `fb_request_swap`), and `src/comm/frames.c` remembers which window. The dispatcher calls `frames_vsync_passed` whenever no swap is pending: the window's buffers flip (`gui_swap_window`) and the front buffer is copied to what the client area shows, boxes sorted by their top edge so the copy, starting in the vertical blanking, stays ahead of the video. Then the "frame shown" event, if the window asked for them.
+- Frame events: a per-window flag (`gui_set_frame_events`), like motion events; graphics mode's window 0 flag lives in `frames.c`. The VSync count is `output_vsync_count()` read once the swap has happened; every output counts the VSync before it carries out the swap (Pico and SDL changed order for this).
 
 ## Zones
 
@@ -97,7 +107,7 @@ The demo's GUI section (0xF0) is replaced by a desktop that uses this protocol, 
 
 ## Protocol
 
-Approved on 2026-12-02 and moved to [protocol.md](../protocol.md) (task 17.1, protocol version 2): mode 3 in the mode switch, maximum windows in the info query, commands 0x90–0x98 ([GUI mode](../protocol.md#gui-mode)), 0xF1 removed, and the event format with a type byte, flags byte and window, types 5–9 for Expose and window events ([Events](../protocol.md#events)). Protocol version 3 (2026-12-07, tasks 17.12 and 17.13): set clip (0x9A) and the double-click flag (bit 5).
+Approved on 2026-12-02 and moved to [protocol.md](../protocol.md) (task 17.1, protocol version 2): mode 3 in the mode switch, maximum windows in the info query, commands 0x90–0x98 ([GUI mode](../protocol.md#gui-mode)), 0xF1 removed, and the event format with a type byte, flags byte and window, types 5–9 for Expose and window events ([Events](../protocol.md#events)). Protocol version 3 (2026-12-07, tasks 17.12 and 17.13): set clip (0x9A) and the double-click flag (bit 5). Protocol version 5 (2026-12-13, tasks 13.8–13.10, asked for by Ace of Clubs; opcodes and event number chosen by Claude at Andre's request, to be approved): double buffer (0x9B), swap window (0x9C), frame events (0x9D) and the "frame shown" event (type 11), info device bit 5, scroll in GUI mode.
 
 ## Memory (estimates)
 
@@ -106,6 +116,7 @@ Approved on 2026-12-02 and moved to [protocol.md](../protocol.md) (task 17.1, pr
 - Visible-region scratch: 64 rectangles x 8 bytes, 512 bytes.
 - Event queue: 8 KB byte ring (was 64 x 21 bytes, ~1.3 KB).
 - Keys held: 6 x (key code, window), a few bytes.
+- Double-buffered windows: 2 x ((w + 1) / 2) x h bytes each, from the upload memory (slot arena), only while on; the buffer table, 32 x 24 bytes.
 
 ## Deferred to later versions
 
@@ -113,7 +124,6 @@ Not designed yet:
 
 - Save-under for menus and popups.
 - Always on top (flag bit 2 reserved).
-- Scrolling inside a window: a window-aware 0x2E, exposing areas copied from covered parts. Sketch (2026-12-07): scroll the target's visible region within the clip rectangle (0x9A) by (dx, dy); copy only where both source and destination show (as configure's `copy_moved` does for moves), fill the rest with the given color and send Exposes for it (the uncovered strip plus what came from covered parts).
 - Enter/leave events.
 - Mouse cursor shapes.
 - WM-driven placement.

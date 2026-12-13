@@ -212,7 +212,7 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_put32(ex, 346112);         // available
     api_put32(ex, 346112);         // largest block
     api_put16(ex, 0x0707);         // all resolutions, single and double
-    api_put8(ex, 0x03 | 2 << 2);   // keyboard, mouse, emulator
+    api_put8(ex, 0x03 | 2 << 2 | 1 << 5);   // keyboard, mouse, emulator, window buffers
     api_put16(ex, 1200);
     api_put8(ex, 0);               // no GUI mode
     snprintf(ex->call, sizeof ex->call, "the answer to fc_info");
@@ -251,7 +251,7 @@ const ApiFunc api_ev_info = {
     { "The answer to fc_info, 22 bytes. Resolutions: bit n = resolution n",
       "of fc_mode_switch (3-5 only on a 16:9 monitor), single buffer then",
       "double. Devices: bit 0 keyboard, 1 mouse, 2-4 output (0 VGA, 1 DVI,",
-      "2 emulator)." },
+      "2 emulator), 5 windows can be double-buffered (fc_double_buffer)." },
     { { "memory", "total, available, largest free block (bytes)" },
       { "max_spi_clock", "fastest SPI clock the card keeps up with, kHz" },
       { "max_windows", "GUI mode's windows, root included; 0 = no GUI mode" } },
@@ -280,6 +280,33 @@ const ApiFunc api_ev_echo = {
       "in sync." },
     { { "echo", "the byte sent with 0xF3" } },
     echo_example, false, true, nullptr,
+};
+
+// ---- Frame shown -------------------------------------------------------------------
+
+static void frame_shown_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    (void)fb, (void)ox, (void)oy;
+    ex->len = 0;
+    api_put_event_start(ex, EVENT_FRAME_SHOWN, false, 0);
+    api_put16(ex, 2);        // window
+    api_put16(ex, 0x1234);   // VSync count
+    snprintf(ex->call, sizeof ex->call, "after fc_swap_window(buf, max, 2)");
+    api_field(ex, "frame", 1);
+    api_field(ex, "flags", 1);
+    api_field(ex, "window", 2);
+    api_field(ex, "VSync", 2);
+}
+
+const ApiFunc api_ev_frame_shown = {
+    "Frame shown", 0, "event type 11",
+    "typedef struct { uint16_t vsync; } FcFrameShown;   // ev.frame_shown",
+    { "A swap of ev.window (0 in graphics mode) went on screen at this",
+      "VSync, with fc_frame_events on. One apart from the last: no VSync",
+      "missed; two: the frame came a VSync late." },
+    { { "window", "fc_swap_window's; 0 for fc_swap" },
+      { "vsync", "the card's VSync count, low 16 bits" } },
+    frame_shown_example, false, true, nullptr,
 };
 
 // ---- Screenshot chunk ----------------------------------------------------------
