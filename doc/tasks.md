@@ -17,6 +17,7 @@ Numbering: tasks are referred to as `section.item` (e.g. 6.4 = framebuffer resol
 - [x] 13.9 "Frame shown" events after swaps (0x9D frame events, event 11), for 60 fps pacing without an echo
 - [x] 13.10 Scroll (0x2E) in GUI mode: the target part within the clip rectangle, back buffers too
 - [x] 13.11 Frame-budget figures measured on the Pico 2 (`make BENCH=1`, doc/performance.md)
+- [x] 13.12 Setup menu in graphics and GUI mode (Ctrl+F12: aspect ratio, keyboard layout), event 12 "aspect ratio changed" (protocol version 7)
 
 ## 14. Support for 16:9 — [requirements](modules/output.md)
 

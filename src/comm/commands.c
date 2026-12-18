@@ -15,6 +15,7 @@
 #include "images/images.h"
 #include "input_events.h"
 #include "screenshot.h"
+#include "output/aspect.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
 #include "terminal_mode.h"
@@ -139,6 +140,24 @@ static void cmd_aspect(Framebuffer *fb, const uint8_t *params)
     OutputAspect aspect = (OutputAspect)params[0];
     if (output_set_aspect(aspect))
         printf("comm: monitor aspect ratio %s\n", aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
+}
+
+void commands_menu_aspect(Framebuffer *fb, OutputAspect aspect)
+{
+    if (aspect == output_aspect())
+        return;
+    if (aspect == OUTPUT_ASPECT_4_3 && output_resolution_is_wide(fb->resolution)) {
+        FbResolution narrow = output_narrow_resolution(fb->resolution);
+        printf("comm: setup menu: 4:3 needs a 4:3 resolution, switching to %s\n",
+               resolution_names[narrow]);
+        uint8_t mode = (uint8_t)((current_mode(fb) & 0xF0) | narrow);
+        cmd_mode_switch(fb, &mode);
+    }
+    if (!output_set_aspect(aspect))
+        return;   // logged by the output
+    printf("comm: setup menu: monitor aspect ratio %s\n", aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
+    uint8_t e[EVENT_ASPECT_CHANGED_SIZE] = { EVENT_ASPECT_CHANGED, event_flags(false, 0), (uint8_t)aspect };
+    event_push(e, sizeof e);
 }
 
 // 0xF4: compacts the slot memory of images and fonts. They keep their slot

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "framebuffer/framebuffer.h"
+#include "output/output.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -60,3 +61,11 @@ Framebuffer *command_fb(const Command *cmd, Framebuffer *screen);
 bool commands_defragment_waiting(void);
 void commands_run_defragment(void);   // does nothing unless one is waiting
 void commands_reset(void);
+
+// Graphics mode's setup menu (input/graphics_setup.h) closed with this
+// aspect ratio, in graphics or GUI mode: switches the output to it and
+// sends the host an "aspect ratio changed" event (12) when it changed. 4:3
+// while a 16:9 resolution is shown first switches, in the same mode, to the
+// 4:3 resolution with the same rows, as a mode switch (0x01) would: screen
+// cleared, windows and slots emptied.
+void commands_menu_aspect(Framebuffer *fb, OutputAspect aspect);

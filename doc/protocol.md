@@ -9,7 +9,7 @@ Part of the Fortuna requirements; see [overview](overview.md). This is the inter
 - Most commands have no response. The card only sends data to the host for info responses, screenshot chunks and events.
 - Every ready response asserts the interrupt pin.
 - Multi-byte values are little endian.
-- Protocol version number (info query): 6, since a double click on a move zone is sent (see Double click below); 5 since double-buffered windows (0x9B, 0x9C), frame events (0x9D, event 11) and scroll in GUI mode; 4 since the screenshot read-back (0x03, 0x04, event 10); 3 since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
+- Protocol version number (info query): 7, since the "aspect ratio changed" event (12) from the setup menu of graphics and GUI mode; 6 since a double click on a move zone is sent (see Double click below); 5 since double-buffered windows (0x9B, 0x9C), frame events (0x9D, event 11) and scroll in GUI mode; 4 since the screenshot read-back (0x03, 0x04, event 10); 3 since set clip (0x9A) and the double-click flag; 2 since GUI mode's commands and the event format with a type byte, flags byte and window; 1 before (one header byte, 0xF1). Not the same thing as the "Version 2" feature set at the end of this file.
 
 ## Command groups
 
@@ -56,7 +56,7 @@ One parameter byte:
 One parameter byte: 0 = 4:3, 1 = 16:9. Other values are rejected and logged.
 
 - Tells the card the shape of the monitor. On 4:3 the card sends a 640x480 signal and offers resolutions 0–2; on 16:9 it sends an 848x480 signal and offers 0–5, with 0–2 pillarboxed (see the mode switch).
-- Lasts until reboot. At power-on the card uses the setup menu's choice ("Aspect ratio") saved for that monitor, known by its EDID maker and product codes (task 14.5); Auto, the monitor's shape from its EDID (task 14.2), when it has none; and the value saved for monitors without EDID when the monitor doesn't answer. On the demo's menu, Tab switches between 4:3 and 16:9 the same way, until reboot. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
+- Lasts until reboot, or until the user changes it in a setup menu (event 12 in graphics and GUI mode, see [Setup menu](#setup-menu-ctrlf12)). At power-on the card uses the setup menu's choice ("Aspect ratio") saved for that monitor, known by its EDID maker and product codes (task 14.5); Auto, the monitor's shape from its EDID (task 14.2), when it has none; and the value saved for monitors without EDID when the monitor doesn't answer. On the demo's menu, Tab switches between 4:3 and 16:9 the same way, until reboot. The host command always overrides it, since some monitors, switches and adapters report a wrong EDID. The command never saves the value.
 - Takes effect at once, in graphics and terminal mode. While a 4:3 resolution is shown, only the signal changes (pillar bars on or off); the framebuffer, its contents and the slots stay as they are. While a 16:9 resolution is shown, 4:3 is rejected and logged: the host switches to a 4:3 resolution first.
 - The info query shows the result in the resolution capabilities (bits 3–5).
 
@@ -117,13 +117,23 @@ Event format, the same in every mode:
 | 9 | Focus changed | window (the new focus), previous window | 6 bytes |
 | 10 | Screenshot chunk | length (1 byte, 0–240), then that many bytes of the FVB file; flags bit 6 = last chunk (see [Screenshot](#screenshot-0x03-start-0x04-next)) | 3–243 bytes |
 | 11 | Frame shown | window, VSync count (16 bits): a swap of that window reached the screen at that VSync (see [Frame events](#frame-events-0x9d)) | 6 bytes |
-| 12–254 | Reserved | | |
+| 12 | Aspect ratio changed | aspect (1 byte: 0 = 4:3, 1 = 16:9): the user changed it in the card's setup menu (see [Setup menu](#setup-menu-ctrlf12)) | 3 bytes |
+| 13–254 | Reserved | | |
 
 - Keyboard: physical key code in USB HID (1 byte), followed by the character translated by the card's configured layout, in UTF-8 (1 to 4 bytes; the first UTF-8 byte gives the length). Keys with no character (arrows, F1, etc.) send a single zero byte. A release carries the same character as its press (Shift let go first: 'A' pressed, 'A' released). Dead keys are composed on the card: the dead key sends zero, the next key's press carries the composed character (´ then a: á), see [input.md](modules/input.md#keyboard-layouts).
 - Mouse button: button number (1 byte: 0 = left, 1 = right, 2 = middle, 3 = wheel up, 4 = wheel down), then X and Y of the click. The wheel sends one pressed event per notch and no release.
 - Double click: flags bit 5 is set on a press of the left, right or middle button that comes within 400 ms (24 VSyncs) and 4 pixels (each way, on screen) of the previous press of the same button sent as a mouse-button event, on the same window and part. All presses and releases are sent as usual; only the second press is marked, and the press after it counts as a first again (a triple click reads as double, then single). Presses the card keeps (frame buttons, resizes, and the first press on a move zone) are never marked. Move zones (title bars) are the exception that lets a host see a double click there: a left press on a move zone counts as a first press (the card still keeps it and drags), unless that drag moved the window (even if it came back, or Esc sent it back); a left press on the same window's move zone within 400 ms and 4 pixels of it is not kept: it is sent as a mouse-button event on the frame part, in frame coordinates, marked, with no drag, and so are its release and any motion while it is held (to the grab, as usual). A move-zone press and a press sent as a mouse-button event never pair, either way. In graphics mode too (window 0); the wheel is never marked.
 - Mouse motion: X and Y of the pointer, the mouse's own movement (relative X and Y, also where the pointer stops at the screen's edge) and 1 byte of pressed buttons (bit n = button n).
 - Types 5–9 are sent only in GUI mode (tasks 17.2–17.10); see [GUI mode](#gui-mode).
+
+#### Setup menu (Ctrl+F12)
+
+In graphics and GUI mode (not in terminal mode, whose own setup menu has more items, nor in the demo), Ctrl+F12 opens a small setup menu on the card, drawn over the picture as a video overlay: the framebuffer is never touched and host commands keep running underneath (screenshots don't show it). It has two items, **Aspect ratio** (Auto / 4:3 / 16:9, as in the terminal's menu) and **Keyboard** (the layout). Up/Down pick an item, Left/Right change it, Esc, Enter or Ctrl+F12 close it.
+
+- Ctrl+F12 never reaches the host in these modes (Ctrl, pressed and released, does). While the menu is open the host gets no keyboard or mouse events: every key press is the menu's, with its release; keys and buttons held when it opened still send their releases.
+- The keyboard layout applies at once: later keyboard events carry characters from the new layout. No event says so.
+- The aspect ratio applies when the menu closes. If it changed, the card sends event 12 with the new value: from 4:3 to 16:9 only the signal changes (4:3 resolutions now pillarboxed; the host may switch to codes 3–5); from 16:9 to 4:3 while a 16:9 resolution is shown, the card first switches, in the same mode, to the 4:3 resolution with the same rows (848x480 → 640x480, 848x240 → 640x240, 424x240 → 320x240), exactly as a mode switch (0x01) would: screen cleared, windows destroyed (GUI mode: a new root and its Expose), image and font slots emptied. On event 12 a host sends the info query to learn the mode and resolution, and redraws if they changed.
+- Both choices are saved (the aspect ratio for the monitor shown on, as the terminal's menu does) and used at the next power-on. The host's 0x02 still overrides the aspect ratio, without an event.
 
 ### Framebuffer drawing
 

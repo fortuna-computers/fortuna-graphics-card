@@ -95,6 +95,10 @@ static void print_input_event(const FcEvent *ev)
     } else if (ev->type == FC_EV_FRAME_SHOWN) {
         printf("  frame shown: window %u at VSync %u\n", ev->window, ev->frame_shown.vsync);
         return;
+    } else if (ev->type == FC_EV_ASPECT_CHANGED) {
+        printf("  aspect ratio changed in the setup menu: %s\n",
+               ev->aspect == FC_ASPECT_16_9 ? "16:9" : "4:3");
+        return;
     } else if (ev->type == FC_EV_ERROR) {
         printf("  unexpected byte 0x%02X (stream out of sync?)\n", ev->error_byte);
         return;

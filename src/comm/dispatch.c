@@ -274,6 +274,11 @@ static void drop_unfinished(void)
     skipping = false;
 }
 
+bool dispatch_mid_command(void)
+{
+    return list != nullptr || stream != nullptr;
+}
+
 void dispatch_run_local(const uint8_t *bytes, size_t n)
 {
     if (target == nullptr) {

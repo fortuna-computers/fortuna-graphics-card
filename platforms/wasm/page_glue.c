@@ -193,6 +193,10 @@ static void append_event(char *out, int max, int *len, const FcEvent *ev)
         append(out, max, len, "frame shown: window %u at VSync %u\n", ev->window,
                ev->frame_shown.vsync);
         break;
+    case FC_EV_ASPECT_CHANGED:
+        append(out, max, len, "aspect ratio changed in the setup menu: %s\n",
+               ev->aspect == FC_ASPECT_16_9 ? "16:9" : "4:3");
+        break;
     case FC_EV_SCREENSHOT: {
         const FcScreenshotChunk *c = &ev->screenshot;
         append(out, max, len, "screenshot chunk: %u bytes%s", c->length,

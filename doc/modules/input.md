@@ -21,5 +21,5 @@ Used in both modes: terminal input and the translated character in graphics-mode
 
 ## Related
 
-- Layout selection in the setup menu: [terminal.md](terminal.md)
+- Layout selection in the setup menu: [terminal.md](terminal.md); in graphics and GUI mode, the input module's own setup menu (Ctrl+F12, task 13.12, `src/input/graphics_setup.c`): a Core 1 box overlay with Aspect ratio and Keyboard, see [protocol.md § Setup menu](../protocol.md#setup-menu-ctrlf12)
 - Event format sent to the host: [protocol.md § Events](../protocol.md#events)
