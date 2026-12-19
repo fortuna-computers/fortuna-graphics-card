@@ -34,6 +34,7 @@ A 16-color graphics card built on a microcontroller (Pico 2 first), written in C
 | Configuration and storage (task 4) | `doc/modules/config-storage.md` |
 | System information (task 5) | `doc/modules/system-info.md` |
 | GUI mode, windows (task 17) | `doc/modules/gui.md` + `doc/protocol.md` |
+| Frame budget, drawing times on the Pico (bench) | `doc/performance.md` |
 
 Before revisiting a topic, check `doc/DECISIONS.md`.
 

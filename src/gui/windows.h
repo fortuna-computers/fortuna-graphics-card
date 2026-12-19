@@ -169,10 +169,56 @@ bool gui_set_clip(GuiRect clip);
 // Whether a target is set (false: drawing commands are dropped).
 bool gui_has_target(void);
 
-// Whether any of the target part shows (false for an empty part, such as
-// the root's frame, or one covered by other windows): drawing then touches
-// nothing.
+// Whether drawing into the target can change anything: the target is a
+// double-buffered client area (its back buffer), or some of the target
+// part shows (false for an empty part, such as the root's frame, or one
+// covered by other windows).
 bool gui_target_visible(void);
+
+// What drawing commands draw into: the screen framebuffer (clipped to the
+// target), or, when the target is a double-buffered client area, its back
+// buffer as a framebuffer of the client's size, clipped to the clip
+// rectangle. Valid until the windows or the target change (and across a
+// defragment only if asked again).
+Framebuffer *gui_target_fb(void);
+
+// Scroll (0x2E) in the target part, within the clip rectangle, with the
+// command's signs (positive dx: contents move left, positive dy: up).
+// A double-buffered client area scrolls its back buffer, what comes in is
+// filled with color. On screen, pixels are copied only where source and
+// destination both show; the others get color, and those whose source was
+// in the part but didn't show (covered, off the screen) are reported as
+// exposures. Returns false, after logging, when there is no target.
+bool gui_scroll(int dx, int dy, uint8_t color);
+
+// ---- Double buffering (protocol.md § Window double buffer) --------------------
+
+// Turns a window's double buffering on or off. On: two buffers the size of
+// its client area are taken from the slot arena, both holding what the
+// client area shows (covered parts: its background, black for none), and
+// the whole client area is reported as one exposure. From then on the
+// card repaints the client area from the front buffer, without exposures,
+// except when the buffers are made again for a new client size (configure,
+// insets), filled with the background and reported whole; if those don't
+// fit, the window goes back to a single buffer (logged). Off: the buffers
+// are freed, the screen keeps what it shows. Returns false, after logging,
+// for an unknown id or when the buffers don't fit (the window stays as it
+// was). The same state again changes nothing.
+bool gui_set_double_buffer(uint16_t id, bool on);
+
+bool gui_has_double_buffer(uint16_t id);
+bool gui_window_exists(uint16_t id);
+
+// The swap, called at the VSync: the window's back buffer becomes the
+// front one and is copied to what its client area shows, top rows first.
+// A single-buffered window: nothing to do. Returns false, after logging,
+// for an unknown id.
+bool gui_swap_window(uint16_t id);
+
+// "Frame shown" events after the window's swaps: on or off (off when
+// created). Returns false, after logging, for an unknown id.
+bool gui_set_frame_events(uint16_t id, bool on);
+bool gui_wants_frame_events(uint16_t id);
 
 // ---- Focus and input ---------------------------------------------------------
 

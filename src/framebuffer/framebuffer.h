@@ -263,6 +263,21 @@ void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, ui
 void fb_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
 void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
 
+// Dotted horizontal or vertical line: the pixels whose varying coordinate
+// (x along a row, y along a column) is even, in drawing coordinates, so
+// neighbouring lines line up. A single point counts as a row. Returns false
+// and draws nothing for a slanted line.
+bool fb_dotted_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
+
+// Dotted outline (a focus ring): top and bottom rows at x, x + 2, ...; left
+// and right columns at y + 2, y + 4, ... between those rows.
+void fb_dotted_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
+
+// Bevel: top row and left column in top_left, bottom row and right column in
+// bottom_right (which also takes the top-right and bottom-left corners).
+void fb_bevel_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h,
+                   uint8_t top_left, uint8_t bottom_right);
+
 // Radius 0 draws one pixel.
 void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);
 void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);
@@ -278,7 +293,8 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
 // drawn, with command 0x2E's signs: positive dx moves them left, positive dy
 // up (negative: right, down). The exposed area is filled with bg; offsets at
 // or beyond the framebuffer size fill everything. It ignores the clip (GUI
-// mode drops 0x2E). Vertical scrolling is one
+// mode scrolls a window's part with fb_copy_rects instead, gui/windows.c).
+// Vertical scrolling is one
 // memory move; horizontal moves each row, and an odd dx also shifts every
 // byte by half a byte, so it is the slowest.
 void fb_scroll(Framebuffer *fb, int16_t dx, int16_t dy, uint8_t bg);
@@ -297,6 +313,8 @@ bool fb_copy_rects(Framebuffer *fb, const FbRect *boxes, int count, int16_t dx, 
 // two per byte like the framebuffer (first pixel in the high nibble),
 // starting at src's pixel first_pixel, rightwards from (x, y). Pixels of
 // color `transparent` are skipped; a value above 15 (FVB's 255) skips none,
-// and then aligned runs are copied byte by byte. Clipped like everything.
+// and then runs are copied a byte at a time (memcpy when source and
+// destination share their nibble position, a half-byte shift of each byte
+// when not). Clipped like everything.
 void fb_draw_packed(Framebuffer *fb, int16_t x, int16_t y, const uint8_t *src, int first_pixel,
                     int count, uint8_t transparent);

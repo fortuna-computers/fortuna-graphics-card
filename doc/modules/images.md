@@ -10,6 +10,7 @@ Part of the Fortuna requirements; see [overview](../overview.md). Tasks: [done](
 - Drawing from an empty slot does nothing (same for text with an empty font slot).
 - A bad upload (header, size, RLE data) or one that does not fit is drained, logged, and leaves the slot empty. A mode switch empties every slot.
 - Code: `src/images/images.{h,c}`: `images_upload_begin/data/end` (streamed by the dispatcher, so files larger than the receive queue go through), `images_delete`, `images_delete_all`, `images_draw`, `images_draw_ex` (`ImageOptions`). Each image lives in one slot-memory block (`framebuffer/slot_memory.h`) owned by its slot entry; rows are drawn with `fb_draw_packed`, which copies whole bytes when nothing is transparent and the nibbles line up. Flips and rotations go pixel by pixel, over the on-screen part only.
+- Screenshots (0x03, 0x04, [protocol.md § Screenshot](../protocol.md#screenshot-0x03-start-0x04-next)) send the screen back as an FVB file, encoded row by row from the framebuffer as the chunks go out (`src/comm/screenshot.c`; RLE when its size, counted at the start, beats raw). `fvb_decode` (`fvb.h`) turns FVB data back into pixels, for `fvb-convert --to-png` and the tests.
 - Image commands (0x29, 0x2A) honor the transparent color from the FVB header: pixels of that color are not drawn. Images with no transparency (255) are copied directly.
 
 ## Image format — FVB (Fortuna VGA Bitmap)

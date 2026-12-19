@@ -111,7 +111,7 @@ static void test_skeleton_gui_picture(void)
     CHECK(fb_set_mode(&fb, FB_RES_640X480, false));
     CHECK(output_start(&fb));
     CHECK(comm_init(&fb));
-    uint8_t cmd[2048];
+    uint8_t cmd[4096];
     int len = fc_mode_switch(cmd, sizeof cmd, FC_MODE_GUI, FC_RESOLUTION_640X480);
     comm_test_transfer(cmd, nullptr, (size_t)len);
     len = gui_picture_build(cmd, sizeof cmd);
@@ -119,6 +119,12 @@ static void test_skeleton_gui_picture(void)
     if (len > 0)
         comm_test_transfer(cmd, nullptr, (size_t)len);
     CHECK(gui_picture_build(cmd, (size_t)len - 1) == -1);
+    CHECK(fb_get_pixel(&fb, 380, 80) == 0);      // the game window: not swapped in yet
+    CHECK(output_frame());                       // the VSync the swap waits for
+    uint8_t idle = 0xFF;
+    comm_test_transfer(&idle, nullptr, 1);
+    CHECK(fb_get_pixel(&fb, 390, 74) == 9);      // bands scrolled up 8 rows
+    CHECK(fb_get_pixel(&fb, 380, 135) == 4);     // red came in below
     CHECK(fb_get_pixel(&fb, 5, 470) == 1);       // the desktop
     CHECK(fb_get_pixel(&fb, 45, 230) == 7);      // window 1's corner, outside the disc
     CHECK(fb_get_pixel(&fb, 190, 140) == 2);     // the disc

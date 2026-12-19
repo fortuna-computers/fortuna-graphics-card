@@ -23,7 +23,8 @@ static void add(Out *o, int n)
 
 #define AT(o) ((o)->buf + (o)->len), ((o)->max - (o)->len)
 
-enum { WINDOW_1 = 1, WINDOW_2 = 2, POPUP = 3, PASSING = 4, CASCADE_1 = 5, CASCADE_2 = 6 };
+enum { WINDOW_1 = 1, WINDOW_2 = 2, POPUP = 3, PASSING = 4, CASCADE_1 = 5, CASCADE_2 = 6,
+       GAME = GUI_PICTURE_GAME };
 
 static void text(Out *o, int x, int y, uint8_t fg, const char *s)
 {
@@ -204,6 +205,26 @@ int gui_picture_build(uint8_t *buf, size_t max)
     add(&o, fc_clear(AT(&o), 14));
     text(&o, 16, 153, 0, "Set clip: a label longer than its box");
     target(&o, WINDOW_2, FC_PART_CLIENT);
+
+    // A double-buffered window (0x9B, protocol version 5): its client area
+    // is drawn off screen, scrolled there (0x2E: the bands move up 8 rows,
+    // red comes in below) and shown by swap window (0x9C) at the next VSync.
+    // The swap comes last: commands after it would wait for that VSync.
+    create(&o, GAME, GUI_PICTURE_GAME_X, GUI_PICTURE_GAME_Y, GUI_PICTURE_GAME_W,
+           GUI_PICTURE_GAME_H, 0, 0, FRAME);
+    paint_frame(&o, GAME, GUI_PICTURE_GAME_W, GUI_PICTURE_GAME_H, "Double buffer");
+    add(&o, fc_double_buffer(AT(&o), GAME, true));
+    target(&o, GAME, FC_PART_CLIENT);
+    add(&o, fc_clear(AT(&o), 0));
+    for (int i = 0; i < 6; i++)
+        add(&o, fc_rect(AT(&o), 0, (int16_t)(40 + 10 * i), 254, 10, (uint8_t)(9 + i), true));
+    add(&o, fc_scroll(AT(&o), 0, 8, 4));
+    for (int i = 0; i < 8; i++) {
+        add(&o, fc_rect(AT(&o), (int16_t)(8 + 30 * i), 22, 16, 16, (uint8_t)(10 + i % 5), true));
+        add(&o, fc_rect(AT(&o), (int16_t)(12 + 30 * i), 26, 8, 8, 15, true));
+    }
+    text(&o, 6, 4, 15, "drawn off screen, swapped in");
+    add(&o, fc_swap_window(AT(&o), GAME));
 
     return o.full ? -1 : (int)o.len;
 }

@@ -799,6 +799,11 @@ const TerminalSettings *terminal_settings(void)
     return &settings;
 }
 
+OutputAspect terminal_auto_aspect(void)
+{
+    return monitor_auto_aspect();
+}
+
 // Takes settings that keep the screen's cells (font size, resolution). Only
 // what shows is redrawn: the grid for new insets, the cells for a new look,
 // the cursor for a new cursor, nothing for the bell or the UART speed.
@@ -840,6 +845,13 @@ void terminal_set_settings(const TerminalSettings *in)
     apply_settings(s);
     if (s.aspect == OUTPUT_ASPECT_4_3 && output_aspect() != s.aspect)
         output_set_aspect(s.aspect);
+}
+
+void terminal_save_settings(const TerminalSettings *in)
+{
+    terminal_set_settings(in);
+    TerminalSettings stored = monitor_save_choice(&settings);   // the aspect ratio per monitor
+    config_save(&stored);   // what took effect; written only if changed
 }
 
 static void apply_settings(TerminalSettings s)
@@ -932,9 +944,7 @@ static void close_menu(void)
     term.menu_open = false;
     fb_edge_frame_show(term.fb, false);
     TerminalSettings chosen = term.menu_settings;
-    terminal_set_settings(&chosen);   // a new size restarts the terminal, new insets redraw it
-    TerminalSettings stored = monitor_save_choice(&settings);   // the aspect ratio per monitor
-    config_save(&stored);             // what took effect; written only if changed
+    terminal_save_settings(&chosen);   // a new size restarts the terminal, new insets redraw it
     if (term.vt != before || term.rows != rows || term.cols != cols)
         return;
     hide_cursor();

@@ -440,16 +440,6 @@ static void test_motion_per_window(void)
     CHECK(events(ev, MAX_EVENTS) == 1 && is_motion(&ev[0], 1, FC_PART_FRAME, 50, 5));
 }
 
-// Scroll isn't window-aware yet: dropped in GUI mode.
-static void test_scroll_dropped(void)
-{
-    start();
-    uint8_t b[8];
-    CHECK(pixel(250, 140) == 1 && pixel(250, 160) == 2);   // window 2's top edge is at 150
-    send(b, fc_scroll(b, sizeof b, 0, 20, 5));
-    CHECK(pixel(250, 140) == 1 && pixel(250, 160) == 2 && pixel(250, 470) == 0);
-}
-
 // ---- Zones (task 17.8) ---------------------------------------------------------
 
 static void define_zones(uint8_t set, const FcZone *zones, uint8_t count)
@@ -1354,6 +1344,156 @@ static void test_double_click_graphics_mode(void)
     CHECK(click_at(10, 10, INPUT_BUTTON_LEFT) == 1);
 }
 
+// ---- Double click on a move zone (protocol version 6) ----------------------------
+
+// Clicks the left button at (x, y), returns the mouse-button events.
+static int buttons_after_click(int x, int y, FcEvent *ev)
+{
+    FcEvent all[MAX_EVENTS];
+    int n = click(x, y, all), m = 0;
+    for (int i = 0; i < n; i++)
+        if (all[i].type == FC_EV_MOUSE_BUTTON)
+            ev[m++] = all[i];
+    return m;
+}
+
+// The first click on the title bar drags (nothing sent); the second, in
+// time and place, is sent on the frame part, marked, in frame coordinates,
+// with its release, and the window stays; motion while it is held is
+// motion, not a drag. A third press drags again.
+static void test_move_zone_double_click(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    CHECK(buttons_after_click(250, 160, ev) == 0);
+    wait_vsyncs(5);
+    motion(2, true);
+    flush();
+    press_at(252, 161);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_button(&ev[0], 2, FC_PART_FRAME, 0, true, 52, 11));
+    CHECK(ev[0].mouse_button.double_click);
+    pointer_to(300, 200, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_motion(&ev[0], 2, FC_PART_FRAME, 100, 50));
+    CHECK(window2_at(200, 150));
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(n == 1 && is_button(&ev[0], 2, FC_PART_FRAME, 0, false, 100, 50));
+    CHECK(!ev[0].mouse_button.double_click);
+    CHECK(window2_at(200, 150));
+
+    motion(2, false);
+    flush();
+    press_at(252, 161);   // a third: a first again, so it drags
+    pointer_to(272, 181, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    buttons(0);
+    n = events(ev, MAX_EVENTS);
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0);
+    CHECK(n >= 1 && is_configured(&ev[0], 2, 220, 170, 200, 150));
+}
+
+// Too slow: the second press drags.
+static void test_move_zone_slow(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    CHECK(buttons_after_click(250, 160, ev) == 0);
+    wait_vsyncs(25);
+    press_at(250, 160);
+    CHECK(events(ev, MAX_EVENTS) == 0);
+    pointer_to(270, 170, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    CHECK(window2_at(220, 160));
+    buttons(0);
+    int n = events(ev, MAX_EVENTS);
+    CHECK(count_type(ev, n, FC_EV_MOUSE_BUTTON) == 0);
+}
+
+// A first press whose drag moved the window doesn't count, even when the
+// window came back or Esc sent it back: the next quick press drags too.
+static void test_move_zone_first_dragged(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    press_at(250, 160);
+    flush();   // the drag starts: its first move waits for the next VSync
+    pointer_to(270, 160, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    CHECK(window2_at(220, 150));
+    pointer_to(250, 160, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    buttons(0);
+    flush();
+    CHECK(window2_at(200, 150));
+    CHECK(buttons_after_click(250, 160, ev) == 0);
+    CHECK(window2_at(200, 150));
+
+    wait_vsyncs(30);   // Esc: the window goes back
+    press_at(250, 160);
+    flush();
+    pointer_to(290, 160, 1 << INPUT_BUTTON_LEFT);
+    output_frame();
+    flush();
+    CHECK(window2_at(240, 150));
+    input_key(KEY_ESCAPE, true);
+    input_key(KEY_ESCAPE, false);
+    pointer_to(250, 160, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    flush();
+    CHECK(window2_at(200, 150));
+    CHECK(buttons_after_click(250, 160, ev) == 0);
+
+    // 3 px, released before a VSync: the release moves it.
+    wait_vsyncs(30);
+    press_at(250, 160);
+    pointer_to(253, 160, 1 << INPUT_BUTTON_LEFT);
+    buttons(0);
+    flush();
+    CHECK(window2_at(203, 150));
+    CHECK(buttons_after_click(253, 160, ev) == 0);
+    CHECK(window2_at(203, 150));
+}
+
+// Resize zones are never marked: both quick presses resize.
+static void test_resize_zone_double_click(void)
+{
+    start_with_zones();
+    FcEvent ev[MAX_EVENTS];
+    CHECK(buttons_after_click(397, 298, ev) == 0);
+    CHECK(buttons_after_click(397, 298, ev) == 0);
+    CHECK(band_off());
+}
+
+// Two windows' move zones 4 px apart: a press on each doesn't pair; the
+// second window's press is a first, so a quick third there is marked.
+// A move-zone press and an ordinary press on the frame don't pair either.
+static void test_move_zone_other_window(void)
+{
+    start_with_zones();
+    const FcZone whole[] = { { 0, 0, 0, 0, FC_ZONE_MOVE } };
+    define_zones(1, whole, 1);
+    create(3, 200, 0, 200, 150, 3, 0, FRAME);   // its bottom border ends at y 149
+    zone_set(3, 1);
+    flush();
+    FcEvent ev[MAX_EVENTS];
+    CHECK(buttons_after_click(250, 149, ev) == 0);   // window 3: drags nowhere
+    CHECK(buttons_after_click(250, 153, ev) == 0);   // window 2's title: drags too
+    CHECK(buttons_after_click(250, 153, ev) == 2 && ev[0].mouse_button.double_click);
+    CHECK(buttons_after_click(250, 153, ev) == 0);   // a first again
+
+    // Window 2's left border (frame, no zone) right after a move-zone press.
+    wait_vsyncs(30);
+    CHECK(buttons_after_click(203, 160, ev) == 0);
+    CHECK(buttons_after_click(201, 160, ev) == 2 && !ev[0].mouse_button.double_click);
+    CHECK(buttons_after_click(203, 160, ev) == 0);   // and the other way round
+}
+
 int main(void)
 {
     test_builder_and_parser();
@@ -1364,7 +1504,6 @@ int main(void)
     test_key_releases();
     test_implicit_grab();
     test_motion_per_window();
-    test_scroll_dropped();
     test_zone_builders_and_parser();
     test_frame_button_click();
     test_frame_button_slide_off();
@@ -1395,6 +1534,11 @@ int main(void)
     test_double_click_distance();
     test_double_click_same_target();
     test_double_click_graphics_mode();
+    test_move_zone_double_click();
+    test_move_zone_slow();
+    test_move_zone_first_dragged();
+    test_resize_zone_double_click();
+    test_move_zone_other_window();
     fb_free(&card);
     return check_exit_code();
 }

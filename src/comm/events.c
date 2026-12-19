@@ -62,7 +62,9 @@ static int filter(KeepFn *keep, const void *context)
 {
     size_t read = 0, write = 0;
     int removed = 0;
-    uint8_t event[EVENT_MAX_SIZE];
+    // Static: EVENT_MAX_SIZE is 243, too much for core 0's 4 KB stack on
+    // every event_push; comm_lock (held by the callers) guards it.
+    static uint8_t event[EVENT_MAX_SIZE];
     while (read < used) {
         size_t len = ring_at(read);
         for (size_t i = 0; i < len; i++)
@@ -85,7 +87,7 @@ static int filter(KeepFn *keep, const void *context)
 
 static bool has_window(const uint8_t *event)
 {
-    return event[0] != EVENT_INFO && event[0] != EVENT_ECHO;
+    return event[0] != EVENT_INFO && event[0] != EVENT_ECHO && event[0] != EVENT_SCREENSHOT;
 }
 
 static uint16_t window_of(const uint8_t *event)

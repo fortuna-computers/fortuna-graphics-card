@@ -1,4 +1,4 @@
-// Drawing commands 0x20-0x27 and 0x2E (scroll) end to end: the client library builds the bytes,
+// Drawing commands 0x20-0x27, 0x2E (scroll) and 0x2F-0x31 (dotted, bevel) end to end: the client library builds the bytes,
 // the test emulator runs them, and the result must equal the framebuffer
 // primitive called directly. Also: exact wire layout of each builder, list
 // commands streaming through a queue smaller than them, commands split
@@ -68,6 +68,12 @@ static void test_builder_bytes(void)
                     (const uint8_t[]){ 0x23, 2, 0, 1, 0, 2, 0, 3, 4, 0, 5, 0, 6 }, 13));
     CHECK(bytes_are(b, fc_polyline(b, sizeof b, pts, 2, 8, true),
                     (const uint8_t[]){ 0x25, 2, 0, 8, 1, 1, 0, 2, 0, 0xFF, 0xFF, 3, 0 }, 13));
+    CHECK(bytes_are(b, fc_dotted_line(b, sizeof b, 1, 2, -1, 0x1234, 5),
+                    (const uint8_t[]){ 0x2F, 1, 0, 2, 0, 0xFF, 0xFF, 0x34, 0x12, 5 }, 10));
+    CHECK(bytes_are(b, fc_dotted_rect(b, sizeof b, -2, 3, 0xFFFF, 4, 9),
+                    (const uint8_t[]){ 0x30, 0xFE, 0xFF, 3, 0, 0xFF, 0xFF, 4, 0, 9 }, 10));
+    CHECK(bytes_are(b, fc_bevel_rect(b, sizeof b, 1, -2, 3, 0x0102, 15, 8),
+                    (const uint8_t[]){ 0x31, 1, 0, 0xFE, 0xFF, 3, 0, 2, 1, 15, 8 }, 11));
     CHECK(bytes_are(b, fc_scroll(b, sizeof b, -3, 0x0102, 6),
                     (const uint8_t[]){ 0x2E, 0xFD, 0xFF, 2, 1, 6 }, 6));
 }
@@ -87,6 +93,10 @@ static void test_builder_limits(void)
     CHECK(fc_pixels_colored(b, 7, px, 1) == -1);
     CHECK(fc_polyline(b, 12, pts, 2, 0, false) == -1);
     CHECK(fc_scroll(b, 5, 0, 0, 0) == -1);
+    CHECK(fc_dotted_line(b, 9, 0, 0, 0, 0, 0) == -1);
+    CHECK(fc_dotted_rect(b, 9, 0, 0, 0, 0, 0) == -1);
+    CHECK(fc_bevel_rect(b, 10, 0, 0, 0, 0, 0, 0) == -1);
+    CHECK(fc_bevel_rect(b, 11, 0, 0, 0, 0, 0, 0) == 11);
     CHECK(fc_clear(nullptr, 10, 0) == -1);
     CHECK(fc_pixels(b, sizeof b, nullptr, 1, 0) == -1);
     CHECK(fc_pixels(b, sizeof b, nullptr, 0, 0) == 4);   // empty list is fine
@@ -133,6 +143,24 @@ static void test_rect(void)
     fb_rect(&expected, INT16_MIN, 10, UINT16_MAX, 5, 9);
     CHECK(same());
     CHECK(fb_get_pixel(&card, 0, 10) == 9);
+}
+
+static void test_dotted_and_bevel(void)
+{
+    reset();
+    uint8_t b[16];
+    send(b, fc_bevel_rect(b, sizeof b, -3, 2, 40, 20, 15, 8));
+    send(b, fc_dotted_rect(b, sizeof b, 3, 5, 31, 13, 1));
+    send(b, fc_dotted_line(b, sizeof b, 63, 30, -9, 30, 4));
+    send(b, fc_dotted_line(b, sizeof b, 41, 50, 41, -1, 4));
+    send(b, fc_dotted_line(b, sizeof b, 0, 0, 10, 10, 4));   // slanted: dropped
+    send(b, fc_pixel(b, sizeof b, 1, 1, 6));                 // the stream goes on
+    fb_bevel_rect(&expected, -3, 2, 40, 20, 15, 8);
+    fb_dotted_rect(&expected, 3, 5, 31, 13, 1);
+    fb_dotted_line(&expected, 63, 30, -9, 30, 4);
+    fb_dotted_line(&expected, 41, 50, 41, -1, 4);
+    fb_set_pixel(&expected, 1, 1, 6);
+    CHECK(same());
 }
 
 // Scroll moves what earlier commands drew: same result as fb_scroll.
@@ -326,6 +354,7 @@ int main(void)
     test_clear_and_pixel();
     test_line();
     test_rect();
+    test_dotted_and_bevel();
     test_circle();
     test_scroll();
     test_pixel_lists();

@@ -1,5 +1,5 @@
-// API reference, the card: mouse-motion events, the pointer, defragment and
-// the demo.
+// API reference, the card: mouse-motion events, the pointer, defragment,
+// echo, screenshots and the demo.
 #include "api_doc.h"
 #include "api_funcs.h"
 #include "fortuna_client.h"
@@ -97,6 +97,57 @@ const ApiFunc api_fc_echo = {
       "queued before it: a host checks the command stream is in sync." },
     { { "byte", "any value; it comes back in ev.echo" } },
     echo_example, false, false, nullptr,
+};
+
+static void screenshot_start_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    ex->len = fc_screenshot_start(ex->bytes, sizeof ex->bytes, 160, 120, 320, 240);
+    snprintf(ex->call, sizeof ex->call, "fc_screenshot_start(buf, max, 160, 120, 320, 240);");
+    api_field(ex, "shot", 1);
+    api_field(ex, "x", 2);
+    api_field(ex, "y", 2);
+    api_field(ex, "width", 2);
+    api_field(ex, "height", 2);
+    // The 640x480 screen at 1/4 size, the captured rectangle filled.
+    fb_rect(fb, (int16_t)(ox + 8), (int16_t)(oy + 1), 160, 120, C_WHITE);
+    fb_fill_rect(fb, (int16_t)(ox + 48), (int16_t)(oy + 31), 80, 60, C_SKY);
+    api_label(fb, ox, oy, 176, 4, "the screen,");
+    api_label(fb, ox, oy, 176, 20, "1/4 size");
+    api_label(fb, ox, oy, 176, 48, "captured:");
+    api_label(fb, ox, oy, 176, 64, "320x240");
+    api_label(fb, ox, oy, 176, 80, "at 160,120");
+}
+
+const ApiFunc api_fc_screenshot_start = {
+    "fc_screenshot_start", 0x03, "Screenshot start",
+    "int fc_screenshot_start(uint8_t *buf, size_t max, uint16_t x, uint16_t y, "
+    "uint16_t w, uint16_t h);",
+    { "Captures the screen as shown (no pointer, no FPS) as an FVB file,",
+      "RLE or raw, whichever is smaller; nothing comes back yet: ask for",
+      "it with fc_screenshot_next. A start restarts a capture; a mode",
+      "switch drops it. Graphics and GUI modes." },
+    { { "x, y", "top-left corner on the screen" },
+      { "w, h", "size, clipped to the screen; all four 0 = the whole screen" } },
+    screenshot_start_example, true, false, nullptr,
+};
+
+static void screenshot_next_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    (void)fb, (void)ox, (void)oy;
+    ex->len = fc_screenshot_next(ex->bytes, sizeof ex->bytes);
+    snprintf(ex->call, sizeof ex->call, "fc_screenshot_next(buf, max);");
+    api_field(ex, "next", 1);
+}
+
+const ApiFunc api_fc_screenshot_next = {
+    "fc_screenshot_next", 0x04, "Screenshot next",
+    "int fc_screenshot_next(uint8_t *buf, size_t max);",
+    { "The card answers with one screenshot chunk event: the next 240",
+      "bytes of the file at most. Ask again until a chunk is the last;",
+      "events still come in between. With no capture running: an empty",
+      "last chunk. Rows are read as they go: later ones may be newer." },
+    { },
+    screenshot_next_example, false, false, nullptr,
 };
 
 static void demo_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)

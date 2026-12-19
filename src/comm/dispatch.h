@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PROTOCOL_VERSION 3
+#define PROTOCOL_VERSION 8
 
 // Sets the framebuffer the drawing commands draw into and forgets any
 // command half received.
@@ -27,6 +27,10 @@ void dispatch_run(void);
 // for the VSync here) is dropped and logged. Refused, logged, while a host
 // list or stream command is still arriving.
 void dispatch_run_local(const uint8_t *bytes, size_t n);
+
+// Whether a host list or stream command is halfway through (its items or
+// data still arriving): nothing else may change the mode until it ends.
+bool dispatch_mid_command(void);
 
 // Acts on a resync pulse (rxq_resync), if one came: drops the bytes received
 // before it and abandons a list or stream command cut off by it (logged).

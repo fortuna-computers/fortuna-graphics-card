@@ -62,3 +62,35 @@ size_t fvb_encode_rle(const uint8_t *pixels, uint16_t w, uint16_t h, uint8_t *ou
     }
     return (size_t)(out - start);
 }
+
+bool fvb_decode(const fvb_header *h, const uint8_t *data, size_t size, uint8_t *pixels)
+{
+    if (h->format == FVB_RAW) {
+        if (size != fvb_raw_size(h->width, h->height))
+            return false;
+        for (uint16_t y = 0; y < h->height; y++) {
+            const uint8_t *row = data + (size_t)y * ((h->width + 1) / 2);
+            for (uint16_t x = 0; x < h->width; x++)
+                *pixels++ = x % 2 == 0 ? row[x / 2] >> 4 : row[x / 2] & 0x0F;
+        }
+        return true;
+    }
+    if (h->format != FVB_RLE)
+        return false;
+    size_t at = 0;
+    for (uint16_t y = 0; y < h->height; y++) {
+        int x = 0;
+        while (x < h->width) {
+            if (at == size)
+                return false;
+            int run = (data[at] >> 4) + 1;
+            if (x + run > h->width)
+                return false;   // a run crossing into the next row
+            for (int i = 0; i < run; i++)
+                *pixels++ = data[at] & 0x0F;
+            x += run;
+            at++;
+        }
+    }
+    return at == size;
+}

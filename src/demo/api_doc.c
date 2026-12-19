@@ -425,7 +425,7 @@ void api_put_event_start(ApiExample *ex, uint8_t type, bool pressed, uint8_t mod
 
 bool api_parse_event(const ApiExample *ex, FcEvent *out)
 {
-    FcParser p;
+    static FcParser p;   // static: 250 bytes, and core 0 has a 4 KB stack
     fc_parser_init(&p);
     bool done = false;
     for (int i = 0; i < ex->len; i++)

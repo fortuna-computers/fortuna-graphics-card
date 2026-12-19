@@ -117,3 +117,13 @@ const TerminalSettings *terminal_settings(void);
 // to the input module (in both modes), the aspect ratio to the output (in
 // both modes; 16:9 before a restart, 4:3 after), the rest redraws the screen.
 void terminal_set_settings(const TerminalSettings *settings);
+
+// terminal_set_settings, then saves what took effect as the setup menu does
+// when it closes: the aspect ratio for the monitor shown on (by its EDID),
+// the rest in the settings area (config module; written only if changed).
+// Graphics mode's setup menu saves through it too.
+void terminal_save_settings(const TerminalSettings *settings);
+
+// The aspect ratio the setup menu's Auto gives: the monitor's shape from
+// its EDID, 4:3 without one.
+OutputAspect terminal_auto_aspect(void);

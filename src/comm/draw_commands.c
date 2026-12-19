@@ -1,6 +1,8 @@
 #include "draw_commands.h"
 
 #include "bytes.h"
+#include "frames.h"
+#include "gui/windows.h"
 
 #include <stdio.h>
 
@@ -117,15 +119,47 @@ void cmd_rect(Framebuffer *fb, const uint8_t *params)
         fb_rect(fb, x, y, w, h, color);
 }
 
+// A slanted dotted line is dropped (protocol.md), logged so the host's bug shows.
+void cmd_dotted_line(Framebuffer *fb, const uint8_t *params)
+{
+    int16_t x0 = get_i16(&params[0]), y0 = get_i16(&params[2]);
+    int16_t x1 = get_i16(&params[4]), y1 = get_i16(&params[6]);
+    if (!fb_dotted_line(fb, x0, y0, x1, y1, params[8]))
+        fprintf(stderr, "comm: dotted line (%d,%d)-(%d,%d) ignored: neither horizontal nor vertical\n",
+                x0, y0, x1, y1);
+}
+
+void cmd_dotted_rect(Framebuffer *fb, const uint8_t *params)
+{
+    fb_dotted_rect(fb, get_i16(&params[0]), get_i16(&params[2]), get_u16(&params[4]),
+                   get_u16(&params[6]), params[8]);
+}
+
+void cmd_bevel_rect(Framebuffer *fb, const uint8_t *params)
+{
+    fb_bevel_rect(fb, get_i16(&params[0]), get_i16(&params[2]), get_u16(&params[4]),
+                  get_u16(&params[6]), params[8], params[9]);
+}
+
 // The flip happens at the next VSync; the dispatcher holds the following
-// commands until then (fb_swap_pending).
+// commands until then (fb_swap_pending). In GUI mode it only waits for the
+// VSync (windows swap with 0x9C) and sends no "frame shown".
 void cmd_swap(Framebuffer *fb, const uint8_t *params)
 {
     (void)params;
-    fb_request_swap(fb);
+    if (gui_active())
+        fb_request_swap(fb);
+    else
+        frames_swap(fb, false, 0);
 }
 
+// In GUI mode fb is the target's (gui_target_fb); the window table scrolls
+// the target part.
 void cmd_scroll(Framebuffer *fb, const uint8_t *params)
 {
-    fb_scroll(fb, get_i16(&params[0]), get_i16(&params[2]), params[4]);
+    int16_t dx = get_i16(&params[0]), dy = get_i16(&params[2]);
+    if (gui_active())
+        gui_scroll(dx, dy, params[4]);
+    else
+        fb_scroll(fb, dx, dy, params[4]);
 }

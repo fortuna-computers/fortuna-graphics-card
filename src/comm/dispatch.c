@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "commands.h"
 #include "demo/demo.h"
+#include "frames.h"
 #include "rx_queue.h"
 #include "terminal_mode.h"
 
@@ -10,6 +11,7 @@
 #include <stdio.h>
 
 static Framebuffer *target;
+static Framebuffer *drawn;   // what the current command draws into (command_fb)
 static bool trace;
 
 // Where the command bytes come from: the SPI receive queue, or a buffer
@@ -60,6 +62,7 @@ static bool skipping;
 void dispatch_reset(Framebuffer *fb)
 {
     target = fb;
+    drawn = fb;
     list = nullptr;
     items_left = 0;
     stream = nullptr;
@@ -91,7 +94,7 @@ void dispatch_resync(void)
         return;
     const Command *cut = list != nullptr ? list : stream;
     if (cut != nullptr && cut->abort != nullptr && !skipping)
-        cut->abort(target);
+        cut->abort(drawn);
     fprintf(stderr, "comm: resync: %zu unrun byte%s dropped%s%s\n", dropped,
             dropped == 1 ? "" : "s", cut != nullptr ? ", cut off: " : "",
             cut != nullptr ? cut->name : "");
@@ -100,6 +103,18 @@ void dispatch_resync(void)
     stream = nullptr;
     stream_left = 0;
     skipping = false;
+}
+
+// The SDL emulator's timing model counts the pixels written into the screen
+// framebuffer; a back buffer's (GUI mode) are added there.
+static void count_work(void)
+{
+#if FORTUNA_WORK_COUNTERS
+    if (drawn != target) {
+        target->pixels_drawn += drawn->pixels_drawn;
+        drawn->pixels_drawn = 0;
+    }
+#endif
 }
 
 // Unknown bytes come in bursts (wrong SPI mode, lost sync), so a run of them
@@ -129,11 +144,12 @@ static bool run_list_items(void)
         uint8_t item[COMMAND_MAX_ITEM];
         read_bytes(item, list->item_len);
         if (!skipping)
-            list->item(target, item);
+            list->item(drawn, item);
         items_left--;
     }
     if (list->end != nullptr && !skipping)
-        list->end(target);
+        list->end(drawn);
+    count_work();
     list = nullptr;
     return true;
 }
@@ -153,11 +169,12 @@ static bool run_stream(void)
             n = stream_left;
         read_bytes(chunk, n);
         if (!skipping)
-            stream->stream(target, chunk, n);
+            stream->stream(drawn, chunk, n);
         stream_left -= (uint32_t)n;
     }
     if (stream->end != nullptr && !skipping)
-        stream->end(target);
+        stream->end(drawn);
+    count_work();
     stream = nullptr;
     return true;
 }
@@ -196,8 +213,10 @@ static bool run_command(size_t *skipped, uint8_t *first_skipped)
     if (trace && opcode != 0xFF)
         print_command(opcode, cmd, params);
     skipping = !command_allowed(opcode, cmd);
+    drawn = skipping ? target : command_fb(cmd, target);
     if (!skipping)
-        cmd->run(target, params);
+        cmd->run(drawn, params);
+    count_work();
     if (cmd->item_len > 0) {
         list = cmd;
         items_left = get_u16(params);
@@ -226,6 +245,7 @@ void dispatch_run(void)
         // be shown: they wait for the VSync.
         if (fb_swap_pending(target))
             break;
+        frames_vsync_passed();   // a window's flip, "frame shown"
         // After 0xF0 the rest belongs to the demo (comm_core_run drops it).
         if (demo_running())
             break;
@@ -245,13 +265,18 @@ static void drop_unfinished(void)
     if (cut == nullptr)
         return;
     if (cut->abort != nullptr && !skipping)
-        cut->abort(target);
+        cut->abort(drawn);
     fprintf(stderr, "comm: local command cut off: %s\n", cut->name);
     list = nullptr;
     items_left = 0;
     stream = nullptr;
     stream_left = 0;
     skipping = false;
+}
+
+bool dispatch_mid_command(void)
+{
+    return list != nullptr || stream != nullptr;
 }
 
 void dispatch_run_local(const uint8_t *bytes, size_t n)

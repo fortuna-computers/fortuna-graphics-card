@@ -16,10 +16,14 @@ enum {
     RESIZE_REQUESTED_SIZE = 12,
     FRAME_BUTTON_SIZE = 6,
     FOCUS_CHANGED_SIZE = 6,
+    FRAME_SHOWN_SIZE = 6,
+    ASPECT_CHANGED_SIZE = 3,
+    SCREENSHOT_MIN_SIZE = 3,   // type, flags, length; then length bytes
 };
 static_assert(INFO_SIZE <= FC_EVENT_MAX_SIZE && ECHO_SIZE <= FC_EVENT_MAX_SIZE
               && KEY_MAX_SIZE <= FC_EVENT_MAX_SIZE && MOUSE_MOTION_SIZE <= FC_EVENT_MAX_SIZE
-              && EXPOSE_SIZE <= FC_EVENT_MAX_SIZE);
+              && EXPOSE_SIZE <= FC_EVENT_MAX_SIZE
+              && SCREENSHOT_MIN_SIZE + FC_SCREENSHOT_CHUNK_MAX <= FC_EVENT_MAX_SIZE);
 
 static int put_bytes(uint8_t *buf, size_t max, const uint8_t *bytes, size_t n)
 {
@@ -73,6 +77,21 @@ static int put_payload(uint8_t *buf, size_t max, size_t head, const uint8_t *dat
     for (size_t i = 0; i < n; i++)
         buf[head + i] = data[i];
     return (int)(head + n);
+}
+
+int fc_screenshot_start(uint8_t *buf, size_t max, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    uint8_t cmd[9] = { 0x03 };
+    uint8_t *p = put_u16(&cmd[1], x);
+    p = put_u16(p, y);
+    p = put_u16(p, w);
+    put_u16(p, h);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_screenshot_next(uint8_t *buf, size_t max)
+{
+    return put_bytes(buf, max, (const uint8_t[]){ 0x04 }, 1);
 }
 
 int fc_upload_image(uint8_t *buf, size_t max, uint16_t slot, const uint8_t *fvb, uint32_t size)
@@ -249,6 +268,43 @@ int fc_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, uint
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_dotted_line(uint8_t *buf, size_t max, int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+                   uint8_t color)
+{
+    uint8_t cmd[10] = { 0x2F };
+    uint8_t *p = put_i16(&cmd[1], x0);
+    p = put_i16(p, y0);
+    p = put_i16(p, x1);
+    p = put_i16(p, y1);
+    *p = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_dotted_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width,
+                   uint16_t height, uint8_t color)
+{
+    uint8_t cmd[10] = { 0x30 };
+    uint8_t *p = put_i16(&cmd[1], x);
+    p = put_i16(p, y);
+    p = put_u16(p, width);
+    p = put_u16(p, height);
+    *p = color;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_bevel_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width,
+                  uint16_t height, uint8_t top_left, uint8_t bottom_right)
+{
+    uint8_t cmd[11] = { 0x31 };
+    uint8_t *p = put_i16(&cmd[1], x);
+    p = put_i16(p, y);
+    p = put_u16(p, width);
+    p = put_u16(p, height);
+    *p++ = top_left;
+    *p = bottom_right;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_swap(uint8_t *buf, size_t max)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0x2C }, 1);
@@ -385,6 +441,29 @@ int fc_set_clip(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t w, uint
     return put_bytes(buf, max, cmd, sizeof cmd);
 }
 
+int fc_double_buffer(uint8_t *buf, size_t max, uint16_t id, bool on)
+{
+    uint8_t cmd[4] = { 0x9B };
+    put_u16(&cmd[1], id);
+    cmd[3] = on ? 1 : 0;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_swap_window(uint8_t *buf, size_t max, uint16_t id)
+{
+    uint8_t cmd[3] = { 0x9C };
+    put_u16(&cmd[1], id);
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
+int fc_frame_events(uint8_t *buf, size_t max, uint16_t window, bool on)
+{
+    uint8_t cmd[4] = { 0x9D };
+    put_u16(&cmd[1], window);
+    cmd[3] = on ? 1 : 0;
+    return put_bytes(buf, max, cmd, sizeof cmd);
+}
+
 int fc_pointer(uint8_t *buf, size_t max, bool show)
 {
     return put_bytes(buf, max, (const uint8_t[]){ 0xF2, show ? 1 : 0 }, 2);
@@ -448,6 +527,12 @@ static size_t event_size(const uint8_t *e, size_t len)
     case FC_EV_RESIZE_REQUESTED: return RESIZE_REQUESTED_SIZE;
     case FC_EV_FRAME_BUTTON: return FRAME_BUTTON_SIZE;
     case FC_EV_FOCUS_CHANGED: return FOCUS_CHANGED_SIZE;
+    case FC_EV_FRAME_SHOWN: return FRAME_SHOWN_SIZE;
+    case FC_EV_ASPECT_CHANGED: return ASPECT_CHANGED_SIZE;
+    case FC_EV_SCREENSHOT:
+        // A length over the maximum is a broken stream: stop at the maximum.
+        return len < SCREENSHOT_MIN_SIZE ? SCREENSHOT_MIN_SIZE
+             : SCREENSHOT_MIN_SIZE + (e[2] < FC_SCREENSHOT_CHUNK_MAX ? e[2] : FC_SCREENSHOT_CHUNK_MAX);
     default:         return 0;
     }
 }
@@ -485,6 +570,7 @@ static void decode(const uint8_t *e, FcEvent *out)
             .output_type = (e[18] >> 2) & 7,
             .max_spi_clock_khz = get_u16(&e[19]),
             .max_windows = e[21],
+            .window_double_buffer = (e[18] & 0x20) != 0,
         };
         break;
     case FC_EV_ECHO:
@@ -552,6 +638,19 @@ static void decode(const uint8_t *e, FcEvent *out)
     case FC_EV_FOCUS_CHANGED:
         out->window = get_u16(&e[2]);
         out->focus_changed = (FcFocusChanged){ .previous = get_u16(&e[4]) };
+        break;
+    case FC_EV_FRAME_SHOWN:
+        out->window = get_u16(&e[2]);
+        out->frame_shown = (FcFrameShown){ .vsync = get_u16(&e[4]) };
+        break;
+    case FC_EV_ASPECT_CHANGED:
+        out->aspect = e[2] == FC_ASPECT_16_9 ? FC_ASPECT_16_9 : FC_ASPECT_4_3;
+        break;
+    case FC_EV_SCREENSHOT:
+        out->screenshot.last = (e[1] & 0x40) != 0;
+        out->screenshot.length = e[2] < FC_SCREENSHOT_CHUNK_MAX ? e[2] : FC_SCREENSHOT_CHUNK_MAX;
+        for (int i = 0; i < out->screenshot.length; i++)
+            out->screenshot.data[i] = e[3 + i];
         break;
     default:
         break;

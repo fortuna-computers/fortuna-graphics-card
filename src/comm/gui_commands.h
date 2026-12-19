@@ -1,4 +1,4 @@
-// GUI mode's commands (0x90-0x9A, protocol.md § GUI mode): parameter bytes
+// GUI mode's commands (0x90-0x9D, protocol.md § GUI mode): parameter bytes
 // in, window-table calls (gui/windows.h) out; exposures back out as Expose
 // events. Run by the dispatcher through commands.c.
 #pragma once
@@ -34,3 +34,6 @@ void cmd_define_zone_set_end(Framebuffer *fb);
 void cmd_window_zone_set(Framebuffer *fb, const uint8_t *params);  // 0x98
 void cmd_set_background(Framebuffer *fb, const uint8_t *params);   // 0x99
 void cmd_set_clip(Framebuffer *fb, const uint8_t *params);         // 0x9A (graphics mode too)
+void cmd_double_buffer(Framebuffer *fb, const uint8_t *params);    // 0x9B
+void cmd_swap_window(Framebuffer *fb, const uint8_t *params);      // 0x9C
+void cmd_frame_events(Framebuffer *fb, const uint8_t *params);     // 0x9D (graphics mode too)

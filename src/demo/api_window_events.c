@@ -43,7 +43,7 @@ static void expose_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "part", 1);
     rect_fields(ex);
     api_field(ex, "count", 1);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[3][64];
@@ -81,7 +81,7 @@ static void configured_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(ex->call, sizeof ex->call, "window 3, placed by the card at its default size");
     window_fields(ex, "configured");
     rect_fields(ex);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[2][64];
@@ -116,7 +116,7 @@ static void resize_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(ex->call, sizeof ex->call, "the rubber band let go at 260 x 150");
     window_fields(ex, "resize req.");
     rect_fields(ex);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[3][64];
@@ -154,7 +154,7 @@ static void frame_button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy
     window_fields(ex, "frame button");
     api_field(ex, "button", 1);
     api_field(ex, "inside", 1);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[3][64];
@@ -190,7 +190,7 @@ static void focus_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     snprintf(ex->call, sizeof ex->call, "a click on window 2 while window 1 had the focus");
     window_fields(ex, "focus");
     api_field(ex, "previous", 2);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[2][64];

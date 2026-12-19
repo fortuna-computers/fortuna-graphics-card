@@ -251,6 +251,22 @@ static void test_each_command(void)
                     (uint16_t)strlen(text)));
     CHECK(drew_in_clip());
 
+    repaint();
+    send(b, fc_dotted_line(b, sizeof b, -1, CLIP_Y + 4, WIN_W - 1, CLIP_Y + 4, INK));
+    CHECK(drew_in_clip());
+    CHECK(pixel(WIN_X + CLIP_X, WIN_Y + CLIP_Y + 4) == INK);
+    CHECK(pixel(WIN_X + CLIP_X + 1, WIN_Y + CLIP_Y + 4) == BG);
+
+    repaint();
+    send(b, fc_dotted_rect(b, sizeof b, CLIP_X - 2, CLIP_Y - 2, CLIP_W + 4, CLIP_H + 4, INK));
+    CHECK(area_is(WIN_X, WIN_Y, WIN_W, WIN_H, BG));   // the ring is all outside
+
+    repaint();
+    send(b, fc_bevel_rect(b, sizeof b, CLIP_X - 1, CLIP_Y, CLIP_W + 2, CLIP_H + 1, INK, 2));
+    CHECK(area_is(WIN_X + CLIP_X, WIN_Y + CLIP_Y, CLIP_W, 1, INK));   // top row only
+    CHECK(area_is(WIN_X + CLIP_X, WIN_Y + CLIP_Y + 1, CLIP_W, CLIP_H - 1, BG));
+    CHECK(pixel(WIN_X + CLIP_X - 1, WIN_Y + CLIP_Y) == BG);
+
     upload_solid(0, 120, 80);   // at (-20, -20): over the whole clip
     repaint();
     send(b, fc_image(b, sizeof b, -20, -20, 0));
@@ -270,6 +286,21 @@ static void test_each_command(void)
     send(raw, fc_raw_pixels(raw, max, 1, 1, RW, RH, packed));   // odd x: half-byte edges
     free(raw);
     CHECK(drew_in_clip() && area_is(WIN_X + CLIP_X, WIN_Y + CLIP_Y, CLIP_W, CLIP_H, INK));
+}
+
+// A dotted line's parity is in the target's coordinates: on a window at an
+// odd screen x, the dots land on odd screen columns.
+static void test_dotted_parity_in_target(void)
+{
+    start_card(FC_MODE_GUI);
+    create((FcWindow){ .id = 2, .x = 301, .y = 51, .w = 20, .h = 20, .background = BG });
+    flush();
+    set_target(2, FC_PART_CLIENT);
+    uint8_t b[16];
+    send(b, fc_dotted_line(b, sizeof b, 0, 0, 19, 0, INK));
+    send(b, fc_dotted_line(b, sizeof b, 0, 1, 0, 19, INK));
+    CHECK(pixel(301, 51) == INK && pixel(302, 51) == BG && pixel(303, 51) == INK);
+    CHECK(pixel(301, 52) == BG && pixel(301, 53) == INK);
 }
 
 // Text is cut at the pixel: a glyph straddling the clip's left edge shows
@@ -445,6 +476,7 @@ int main(void)
 {
     test_builder();
     test_each_command();
+    test_dotted_parity_in_target();
     test_text_cut_mid_glyph();
     test_covered_window();
     test_frame_part();

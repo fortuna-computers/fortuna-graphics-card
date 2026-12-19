@@ -156,9 +156,9 @@ static void __not_in_flash_func(dma_handler)(void)
         current_line = 0;
         if (!in_vblank())   // the last line ended but the screen is elsewhere: lines were missed
             out_of_step = true;
+        vsyncs++;   // before the swap: "frame shown" reports this VSync (comm frames.c)
         if (flip_at_vsync)
             fb_vsync(fb);
-        vsyncs++;
     }
     int next_line = current_line + 1;
     if (next_line == SCREEN_LINES) {

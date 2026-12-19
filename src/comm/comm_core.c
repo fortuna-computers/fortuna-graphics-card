@@ -2,15 +2,20 @@
 
 #include "comm_local.h"
 #include "commands.h"
+#include "screenshot.h"
 #include "demo/demo.h"
 #include "dispatch.h"
 #include "drag.h"
 #include "events.h"
+#include "frames.h"
 #include "fonts/fonts.h"
 #include "gui/windows.h"
 #include "framebuffer/slot_memory.h"
 #include "images/images.h"
+#include "input/graphics_setup.h"
 #include "input/input_core.h"
+#include "input/layout.h"
+#include "output/aspect.h"
 #include "input_events.h"
 #include "resize.h"
 #include "rx_queue.h"
@@ -44,6 +49,8 @@ bool comm_core_init(Framebuffer *fb)
     input_events_reset();
     dispatch_reset(fb);
     commands_reset();
+    frames_reset();
+    screenshot_reset();
     demo_ignore_logged = false;
     images_delete_all();   // a card starts with empty slots
     fonts_delete_all();
@@ -165,6 +172,62 @@ static void run_terminal(void)
         uart_ignore_logged = false;
 }
 
+// ---- graphics mode's setup menu (input/graphics_setup.h) ---------------------
+
+// What the menu starts from: the saved choice, unless the host set another
+// aspect ratio (0x02), as the terminal's menu does.
+static GraphicsSetupChoice setup_choice_now(const TerminalSettings *s)
+{
+    GraphicsSetupAspect aspect = s->aspect_auto ? GRAPHICS_SETUP_AUTO
+                               : s->aspect == OUTPUT_ASPECT_16_9 ? GRAPHICS_SETUP_16_9
+                                                                 : GRAPHICS_SETUP_4_3;
+    if (output_aspect() != s->aspect)
+        aspect = output_aspect() == OUTPUT_ASPECT_16_9 ? GRAPHICS_SETUP_16_9 : GRAPHICS_SETUP_4_3;
+    return (GraphicsSetupChoice){ .aspect = aspect, .layout = s->layout };
+}
+
+// The menu closed: the output takes the aspect ratio (graphics and GUI mode:
+// maybe a 4:3 resolution and an event for the host), the terminal's settings
+// take both, and they are saved. Waits while a host list or stream command
+// is halfway through or a swap is pending, which a mode switch would cut.
+static void apply_setup_menu(void)
+{
+    static bool waiting;
+    static GraphicsSetupChoice choice;
+    if (!waiting)
+        waiting = graphics_setup_take_result(&choice);
+    if (!waiting)
+        return;
+    if (demo_running()) {
+        fprintf(stderr, "comm: setup menu closed while the demo runs, choice dropped\n");
+        waiting = false;
+        return;
+    }
+    if (dispatch_mid_command() || fb_swap_pending(card_fb))
+        return;
+    waiting = false;
+
+    TerminalSettings s = *terminal_settings();
+    s.layout = choice.layout < LAYOUT_COUNT ? choice.layout : 0;
+    s.aspect_auto = choice.aspect == GRAPHICS_SETUP_AUTO;
+    s.aspect = choice.aspect == GRAPHICS_SETUP_AUTO   ? terminal_auto_aspect()
+             : choice.aspect == GRAPHICS_SETUP_16_9 ? OUTPUT_ASPECT_16_9
+                                                    : OUTPUT_ASPECT_4_3;
+    if (s.aspect == OUTPUT_ASPECT_4_3)
+        s.resolution = output_narrow_resolution(s.resolution);   // the terminal's, as its menu does
+    if (!terminal_mode_active())
+        commands_menu_aspect(card_fb, s.aspect);
+    terminal_save_settings(&s);
+}
+
+static void graphics_setup_pass(void)
+{
+    const TerminalSettings *s = terminal_settings();
+    graphics_setup_publish(!demo_running() && !terminal_mode_active(), setup_choice_now(s),
+                           terminal_auto_aspect());
+    apply_setup_menu();
+}
+
 void comm_core_run(void)
 {
     dispatch_resync();
@@ -181,6 +244,7 @@ void comm_core_run(void)
         dispatch_run();
     }
     resize_step();   // in every mode: a mode switch ends a resize
+    graphics_setup_pass();
 
     uint32_t lost_bytes = rxq_take_dropped();
     if (lost_bytes > 0)

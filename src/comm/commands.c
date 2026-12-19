@@ -14,6 +14,8 @@
 #include "image_commands.h"
 #include "images/images.h"
 #include "input_events.h"
+#include "screenshot.h"
+#include "output/aspect.h"
 #include "output/output.h"
 #include "sysinfo/sysinfo.h"
 #include "terminal_mode.h"
@@ -52,7 +54,7 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     SysInfo info;
     sysinfo_get(&info);
 
-    uint8_t e[EVENT_MAX_SIZE];
+    uint8_t e[EVENT_INFO_SIZE];
     e[0] = EVENT_INFO;
     e[1] = event_flags(false, 0);
     e[2] = PROTOCOL_VERSION;
@@ -64,7 +66,8 @@ static void cmd_info(Framebuffer *fb, const uint8_t *params)
     e[17] = info.resolutions_double;
     e[18] = (uint8_t)((info.keyboard_connected ? 1 : 0)
                       | (info.mouse_connected ? 2 : 0)
-                      | (info.output_type & 7) << 2);
+                      | (info.output_type & 7) << 2
+                      | 1 << 5);   // per-window double buffer (0x9B)
     put_u16(&e[19], info.max_spi_clock_khz);
     e[21] = FORTUNA_GUI_MAX_WINDOWS;
     event_push(e, sizeof e);
@@ -83,6 +86,7 @@ static void cmd_mode_switch(Framebuffer *fb, const uint8_t *params)
     unsigned mode = params[0] >> 4;
     unsigned resolution = params[0] & 0x0F;
     fb_clip_none(fb);   // graphics mode's clip rectangle (0x9A) ends with the mode
+    screenshot_reset();
     if (mode == MODE_TERMINAL) {
         gui_leave();
         terminal_mode_enter(fb);
@@ -138,6 +142,24 @@ static void cmd_aspect(Framebuffer *fb, const uint8_t *params)
         printf("comm: monitor aspect ratio %s\n", aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
 }
 
+void commands_menu_aspect(Framebuffer *fb, OutputAspect aspect)
+{
+    if (aspect == output_aspect())
+        return;
+    if (aspect == OUTPUT_ASPECT_4_3 && output_resolution_is_wide(fb->resolution)) {
+        FbResolution narrow = output_narrow_resolution(fb->resolution);
+        printf("comm: setup menu: 4:3 needs a 4:3 resolution, switching to %s\n",
+               resolution_names[narrow]);
+        uint8_t mode = (uint8_t)((current_mode(fb) & 0xF0) | narrow);
+        cmd_mode_switch(fb, &mode);
+    }
+    if (!output_set_aspect(aspect))
+        return;   // logged by the output
+    printf("comm: setup menu: monitor aspect ratio %s\n", aspect == OUTPUT_ASPECT_16_9 ? "16:9" : "4:3");
+    uint8_t e[EVENT_ASPECT_CHANGED_SIZE] = { EVENT_ASPECT_CHANGED, event_flags(false, 0), (uint8_t)aspect };
+    event_push(e, sizeof e);
+}
+
 // 0xF4: compacts the slot memory of images and fonts. They keep their slot
 // numbers; only their place in memory changes. Done on the next run, with
 // busy up (commands.h). Atomic: the Pico's SPI interrupt reads it for the pin.
@@ -175,6 +197,7 @@ static void cmd_demo(Framebuffer *fb, const uint8_t *params)
     (void)params;
     gui_leave();
     fb_clip_none(fb);
+    screenshot_reset();
     terminal_mode_leave();
     demo_start(fb);
     // From here on the demo's built-in host reads the events; the SPI side
@@ -211,6 +234,10 @@ static const Command commands[256] = {
     [0x00] = { .name = "info", .run = cmd_info, .terminal = true },
     [0x01] = { .name = "mode switch", .param_len = 1, .run = cmd_mode_switch, .terminal = true },
     [0x02] = { .name = "aspect ratio", .param_len = 1, .run = cmd_aspect, .terminal = true },
+    [0x03] = { .name = "screenshot start", .param_len = 8, .run = cmd_screenshot_start },
+    // In terminal mode too: with no capture it answers an empty last chunk,
+    // so a host waiting for a chunk is never left hanging.
+    [0x04] = { .name = "screenshot next", .run = cmd_screenshot_next, .terminal = true },
     [0x10] = { .name = "upload image", .param_len = 6, .run = cmd_upload_image,
                .stream_len = cmd_upload_image_len, .stream = cmd_upload_image_data,
                .end = cmd_upload_image_end, .abort = cmd_upload_image_end },
@@ -242,7 +269,10 @@ static const Command commands[256] = {
                .stream_len = cmd_raw_pixels_len, .stream = cmd_raw_pixels_data, .draws = true },
     [0x2C] = { .name = "swap buffers", .run = cmd_swap },
     [0x2D] = { .name = "show FPS", .param_len = 1, .run = cmd_show_fps },
-    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll, .not_gui = true },
+    [0x2E] = { .name = "scroll", .param_len = 5, .run = cmd_scroll, .draws = true },
+    [0x2F] = { .name = "dotted line", .param_len = 9, .run = cmd_dotted_line, .draws = true },
+    [0x30] = { .name = "dotted rect", .param_len = 9, .run = cmd_dotted_rect, .draws = true },
+    [0x31] = { .name = "bevel rect", .param_len = 10, .run = cmd_bevel_rect, .draws = true },
     [0x90] = { .name = "create window", .param_len = 20, .run = cmd_create_window },
     [0x91] = { .name = "destroy window", .param_len = 2, .run = cmd_destroy_window },
     [0x92] = { .name = "configure window", .param_len = 10, .run = cmd_configure_window },
@@ -256,6 +286,9 @@ static const Command commands[256] = {
     [0x98] = { .name = "window zone set", .param_len = 3, .run = cmd_window_zone_set },
     [0x99] = { .name = "set background", .param_len = 3, .run = cmd_set_background },
     [0x9A] = { .name = "set clip", .param_len = 8, .run = cmd_set_clip },
+    [0x9B] = { .name = "double buffer", .param_len = 3, .run = cmd_double_buffer },
+    [0x9C] = { .name = "swap window", .param_len = 2, .run = cmd_swap_window },
+    [0x9D] = { .name = "frame events", .param_len = 3, .run = cmd_frame_events },
     [0xF0] = { .name = "demo", .run = cmd_demo, .terminal = true },
     [0xF2] = { .name = "mouse pointer", .param_len = 1, .run = cmd_pointer },
     [0xF3] = { .name = "echo", .param_len = 1, .run = cmd_echo, .terminal = true },
@@ -270,10 +303,6 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
                 opcode, cmd->name);
         return false;
     }
-    if (cmd->not_gui && gui_active()) {
-        fprintf(stderr, "comm: 0x%02X %s dropped in GUI mode\n", opcode, cmd->name);
-        return false;
-    }
     if (cmd->draws && gui_active()) {
         if (!gui_has_target()) {
             fprintf(stderr, "comm: 0x%02X %s dropped: no target (set one with 0x94)\n", opcode,
@@ -284,6 +313,11 @@ bool command_allowed(uint8_t opcode, const Command *cmd)
             return false;   // an empty or covered part: nothing to draw, nothing wrong
     }
     return true;
+}
+
+Framebuffer *command_fb(const Command *cmd, Framebuffer *screen)
+{
+    return cmd->draws && gui_active() ? gui_target_fb() : screen;
 }
 
 const Command *command_get(uint8_t opcode)

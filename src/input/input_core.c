@@ -1,6 +1,7 @@
 #include "input_core.h"
 
 #include "framebuffer/pointer.h"
+#include "graphics_setup.h"
 #include "layout.h"
 #include "memmap/memmap.h"
 
@@ -29,6 +30,7 @@ static atomic_uint dropped;
 
 static Framebuffer *pointer_fb;
 static uint8_t held;   // Core 1 only
+static uint8_t buttons_sent;   // held buttons whose press was sent (not while the setup menu was open)
 static atomic_bool mouse_connected;
 
 // Keyboard, Core 1 only but for the atomics.
@@ -45,7 +47,9 @@ void input_core_init(Framebuffer *fb)
 {
     pointer_fb = fb;
     memmap_reset();
+    graphics_setup_reset();
     held = 0;
+    buttons_sent = 0;
     atomic_store(&head, 0);
     atomic_store(&tail, 0);
     atomic_store(&dropped, 0);
@@ -197,8 +201,12 @@ void input_key(uint8_t hid, bool pressed)
         ch = press_chars[hid];
         press_chars[hid] = 0;
     }
-    // The RAM map (Ctrl+Shift+F12) is Core 1's own: its keys stop here.
-    if (memmap_key(pointer_fb, hid, pressed, modifiers()))
+    // The RAM map (Ctrl+Shift+F12) and graphics mode's setup menu (Ctrl+F12)
+    // are Core 1's own: their keys stop here. An open menu takes every key
+    // first, so the map can't open over it.
+    if (!graphics_setup_is_open() && memmap_key(pointer_fb, hid, pressed, modifiers()))
+        return;
+    if (graphics_setup_key(pointer_fb, hid, pressed, modifiers()))
         return;
     push((InputEvent){
         .type = INPUT_KEY,
@@ -217,8 +225,20 @@ void input_keyboard_connected(bool connected)
     atomic_store_explicit(&keyboard_connected, connected, memory_order_relaxed);
 }
 
+// While graphics mode's setup menu is open the mouse is the menu's (it
+// ignores it): presses and motion are dropped, and only the releases of
+// buttons whose press was sent go through.
 static void push_button(uint8_t button, bool pressed)
 {
+    uint8_t bit = (uint8_t)(1u << button);
+    if (graphics_setup_is_open() && (pressed || !(buttons_sent & bit)))
+        return;
+    if (bit & HELD_BUTTONS) {
+        if (pressed)
+            buttons_sent |= bit;
+        else
+            buttons_sent &= (uint8_t)~bit;
+    }
     push((InputEvent){
         .type = INPUT_MOUSE_BUTTON,
         .pressed = pressed,
@@ -260,15 +280,17 @@ void input_mouse_report(int16_t dx, int16_t dy, int8_t wheel, uint8_t buttons)
     }
     if (dx != 0 || dy != 0) {
         fb_pointer_move(pointer_fb, dx, dy);
-        push((InputEvent){
-            .type = INPUT_MOUSE_MOTION,
-            .modifiers = modifiers(),
-            .x = pointer_fb->pointer.x,
-            .y = pointer_fb->pointer.y,
-            .dx = dx,
-            .dy = dy,
-            .buttons = (uint8_t)(buttons & HELD_BUTTONS),
-        });
+        if (!graphics_setup_is_open()) {   // the setup menu's mouse
+            push((InputEvent){
+                .type = INPUT_MOUSE_MOTION,
+                .modifiers = modifiers(),
+                .x = pointer_fb->pointer.x,
+                .y = pointer_fb->pointer.y,
+                .dx = dx,
+                .dy = dy,
+                .buttons = (uint8_t)(buttons & HELD_BUTTONS),
+            });
+        }
     }
     update_buttons(buttons);
 

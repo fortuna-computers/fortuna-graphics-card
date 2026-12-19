@@ -84,7 +84,7 @@ static void keyboard_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "window", 2);
     api_field(ex, "HID key", 1);
     api_field(ex, "char, UTF-8", 1);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[4][48];
@@ -128,7 +128,7 @@ static void button_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "button", 1);
     api_field(ex, "x", 2);
     api_field(ex, "y", 2);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[4][48];
@@ -177,7 +177,7 @@ static void motion_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "dx", 2);
     api_field(ex, "dy", 2);
     api_field(ex, "buttons", 1);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[3][48];
@@ -212,7 +212,7 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_put32(ex, 346112);         // available
     api_put32(ex, 346112);         // largest block
     api_put16(ex, 0x0707);         // all resolutions, single and double
-    api_put8(ex, 0x03 | 2 << 2);   // keyboard, mouse, emulator
+    api_put8(ex, 0x03 | 2 << 2 | 1 << 5);   // keyboard, mouse, emulator, window buffers
     api_put16(ex, 1200);
     api_put8(ex, 0);               // no GUI mode
     snprintf(ex->call, sizeof ex->call, "the answer to fc_info");
@@ -227,7 +227,7 @@ static void info_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
     api_field(ex, "devices", 1);
     api_field(ex, "SPI kHz", 2);
     api_field(ex, "windows", 1);
-    FcEvent ev;
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
     if (!api_parse_event(ex, &ev))
         return;
     char l[5][48];
@@ -251,7 +251,7 @@ const ApiFunc api_ev_info = {
     { "The answer to fc_info, 22 bytes. Resolutions: bit n = resolution n",
       "of fc_mode_switch (3-5 only on a 16:9 monitor), single buffer then",
       "double. Devices: bit 0 keyboard, 1 mouse, 2-4 output (0 VGA, 1 DVI,",
-      "2 emulator)." },
+      "2 emulator), 5 windows can be double-buffered (fc_double_buffer)." },
     { { "memory", "total, available, largest free block (bytes)" },
       { "max_spi_clock", "fastest SPI clock the card keeps up with, kHz" },
       { "max_windows", "GUI mode's windows, root included; 0 = no GUI mode" } },
@@ -280,4 +280,71 @@ const ApiFunc api_ev_echo = {
       "in sync." },
     { { "echo", "the byte sent with 0xF3" } },
     echo_example, false, true, nullptr,
+};
+
+// ---- Frame shown -------------------------------------------------------------------
+
+static void frame_shown_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    (void)fb, (void)ox, (void)oy;
+    ex->len = 0;
+    api_put_event_start(ex, EVENT_FRAME_SHOWN, false, 0);
+    api_put16(ex, 2);        // window
+    api_put16(ex, 0x1234);   // VSync count
+    snprintf(ex->call, sizeof ex->call, "after fc_swap_window(buf, max, 2)");
+    api_field(ex, "frame", 1);
+    api_field(ex, "flags", 1);
+    api_field(ex, "window", 2);
+    api_field(ex, "VSync", 2);
+}
+
+const ApiFunc api_ev_frame_shown = {
+    "Frame shown", 0, "event type 11",
+    "typedef struct { uint16_t vsync; } FcFrameShown;   // ev.frame_shown",
+    { "A swap of ev.window (0 in graphics mode) went on screen at this",
+      "VSync, with fc_frame_events on. One apart from the last: no VSync",
+      "missed; two: the frame came a VSync late." },
+    { { "window", "fc_swap_window's; 0 for fc_swap" },
+      { "vsync", "the card's VSync count, low 16 bits" } },
+    frame_shown_example, false, true, nullptr,
+};
+
+// ---- Screenshot chunk ----------------------------------------------------------
+
+static void screenshot_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    // A 16x2 capture in one chunk: the FVB header, then three RLE runs.
+    static const uint8_t file[] = { 'F', 'B', 1, 16, 0, 2, 0, 255, 1, 0xF1, 0x74, 0x71 };
+    ex->len = 0;
+    api_put_event_start(ex, EVENT_SCREENSHOT, false, 0);
+    ex->bytes[1] = 0x40;   // last chunk
+    api_put8(ex, sizeof file);
+    for (size_t i = 0; i < sizeof file; i++)
+        api_put8(ex, file[i]);
+    snprintf(ex->call, sizeof ex->call, "an answer to fc_screenshot_next");
+    api_field(ex, "shot", 1);
+    api_field(ex, "flags", 1);
+    api_field(ex, "length", 1);
+    api_field(ex, "FVB header", 9);
+    api_field(ex, "runs", 3);
+    static FcEvent ev;   // static: about 250 bytes, and core 0 has a 4 KB stack
+    if (!api_parse_event(ex, &ev))
+        return;
+    char l[2][48];
+    snprintf(l[0], sizeof l[0], "last %s, length %d", bool_text(ev.screenshot.last),
+             ev.screenshot.length);
+    snprintf(l[1], sizeof l[1], "data: \"FB\", 16x2, RLE, 3 runs");
+    const char *lines[] = { "ev.screenshot:", l[0], l[1] };
+    api_show_lines(fb, ox, oy, lines, 3);
+}
+
+const ApiFunc api_ev_screenshot = {
+    "Screenshot chunk", 0, "event type 10",
+    "FcScreenshotChunk screenshot;   // ev.screenshot: last, length, data[240]",
+    { "The answer to fc_screenshot_next: the next piece of the FVB file,",
+      "up to 240 bytes, header first. Flags bit 6: the last chunk. Write",
+      "the pieces out in order; an empty last chunk: no capture running.",
+      "fvb-convert --to-png turns the file into a PNG." },
+    { { "last", "the file is complete" }, { "length", "bytes in data, 0-240" } },
+    screenshot_example, true, true, nullptr,
 };

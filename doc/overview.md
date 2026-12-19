@@ -77,7 +77,7 @@ C code that builds the SPI commands so the host never handles raw bytes (e.g. a 
 
 ## Support tools (PC)
 
-- **Image converter** (`fvb-convert`, `build/pc/tools/`): converts PNG, JPG or BMP to FVB. Without options every pixel must be a card color (draw with `tools/fvb-convert/fortuna.pal`, a JASC-PAL palette for GrafX2); `--dither=fs` or `--dither=ordered` map other colors. Transparency from alpha (`--transparent N` or the PNG color key); raw or RLE, whichever is smaller.
+- **Image converter** (`fvb-convert`, `build/pc/tools/`): converts PNG, JPG or BMP to FVB. Without options every pixel must be a card color (draw with `tools/fvb-convert/fortuna.pal`, a JASC-PAL palette for GrafX2); `--dither=fs` or `--dither=ordered` map other colors. Transparency from alpha (`--transparent N` or the PNG color key); raw or RLE, whichever is smaller. `fvb-convert --to-png FILE.fvb FILE.png` goes the other way (a screenshot read back with 0x03/0x04, any FVB), in the card's palette, the transparent color as alpha 0.
 - **Font converter** (`fvf-convert`): converts a font drawn in PNG, plus a text description of its Unicode ranges, to FVF; `--c NAME` writes a built-in font's C source (`make fonts`).
 - **Test host** (`tools/fortuna-host`, the skeleton): simple application that simulates the host and connects to the card (SPI on the bench Pi by default, `--tcp` for the emulator); uses the client library, testing both at once.
 - **Keyboard layout converter** (`xkb-convert`, `make layouts`): reads Linux XKB layouts (xkeyboard-config) and the Compose file through libxkbcommon and generates the layout and dead-key tables built into the firmware (`src/input/layouts/`, checked in). Built only where libxkbcommon is installed.

@@ -13,11 +13,13 @@ static struct {
     int grab_dx, grab_dy;    // the pointer from the window's corner at the press
     int x, y;                // the pointer now
     uint32_t vsync;          // output_vsync_count() at the last move (or the press)
+    bool moved;              // the window moved since the press (even if it came back)
 } drag;
 
 void drag_reset(void)
 {
     drag.moving = false;
+    drag.moved = false;
 }
 
 bool drag_moving(void)
@@ -38,6 +40,7 @@ void drag_start(uint16_t window, int x, int y)
     drag.x = x;
     drag.y = y;
     drag.vsync = output_vsync_count();
+    drag.moved = false;
     printf("comm: window %u: drag started at %d,%d\n", window, drag.start.x, drag.start.y);
 }
 
@@ -111,7 +114,13 @@ void drag_step(void)
     if (!move_due(&now, &to) || !beam_past(now, to))
         return;
     gui_configure(drag.window, to);
+    drag.moved = true;
     drag.vsync = output_vsync_count();
+}
+
+bool drag_moved(void)
+{
+    return drag.moved;
 }
 
 void drag_release(int x, int y)
@@ -130,8 +139,10 @@ void drag_release(int x, int y)
         printf("comm: window %u: dragged to %d,%d\n", drag.window, to.x, to.y);
         gui_commands_send_configured(drag.window, to);   // before the last move's Exposes
     }
-    if (!same_place(to, now))
+    if (!same_place(to, now)) {
         gui_configure(drag.window, to);
+        drag.moved = true;
+    }
 }
 
 void drag_cancel(void)
