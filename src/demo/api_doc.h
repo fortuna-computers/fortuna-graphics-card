@@ -57,7 +57,7 @@ typedef struct {
 // The reference's sections in reading order (api_index.c), each with its
 // entries in page order; the web site's generator (tools/site-api) reads
 // them too.
-enum { API_MAX_ENTRIES = 10 };
+enum { API_MAX_ENTRIES = 11 };
 
 typedef struct {
     const ApiFunc *func;

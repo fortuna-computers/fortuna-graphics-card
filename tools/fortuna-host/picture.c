@@ -156,6 +156,16 @@ int picture_build(uint8_t *buf, size_t max)
     for (int16_t i = 0; i < 8; i++)
         ADD(fc_line, 490, 455, (int16_t)(500 + i * 16), 405, (uint8_t)(i + 8));
 
+    // Widgets (0x2F-0x31), between the fonts and the cyan disc: a raised
+    // button with a focus ring, a sunken box, dotted separators.
+    ADD(fc_rect, 286, 344, 58, 22, 5, true);
+    ADD(fc_bevel_rect, 286, 344, 58, 22, 15, 1);
+    ADD(fc_dotted_rect, 289, 347, 52, 16, 0);
+    ADD(fc_rect, 286, 374, 58, 22, 3, true);
+    ADD(fc_bevel_rect, 286, 374, 58, 22, 1, 15);
+    ADD(fc_dotted_line, 286, 404, 343, 404, 15);
+    ADD(fc_dotted_line, 314, 466, 314, 410, 15);
+
     FcPoint dots[16 * 4];
     FcPixel rainbow[16 * 4];
     for (int16_t i = 0; i < 16 * 4; i++) {

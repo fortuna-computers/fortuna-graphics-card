@@ -1,4 +1,5 @@
-// Framebuffer task 6.3: clear, line, rectangle, circle, polyline, polygon.
+// Framebuffer task 6.3: clear, line, rectangle, circle, polyline, polygon;
+// dotted line, dotted rectangle and bevel (0x2F-0x31).
 #include "check.h"
 #include "reference.h"
 #include "row_text.h"
@@ -345,6 +346,105 @@ static void test_fill_covers_outline(void)
     }
 }
 
+// Dots on even x along a row, even y along a column, whichever end starts.
+static void test_dotted_line(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 8, 6));
+    CHECK(fb_dotted_line(&fb, 1, 0, 6, 0, 1));     // odd start: first dot at 2
+    CHECK(fb_dotted_line(&fb, 6, 1, 0, 1, 2));     // reversed, even start
+    CHECK(fb_dotted_line(&fb, 7, 5, 7, 1, 3));     // vertical, reversed: y 2, 4
+    CHECK(fb_dotted_line(&fb, 3, 2, 3, 2, 4));     // point, odd x: nothing
+    CHECK(fb_dotted_line(&fb, 4, 3, 4, 3, 5));     // point, even x
+    CHECK(!fb_dotted_line(&fb, 0, 2, 2, 4, 6));    // slanted: nothing
+    CHECK_ROW(&fb, 0, "00101010");
+    CHECK_ROW(&fb, 1, "20202020");
+    CHECK_ROW(&fb, 2, "00000003");
+    CHECK_ROW(&fb, 3, "00005000");
+    CHECK_ROW(&fb, 4, "00000003");
+    CHECK_ROW(&fb, 5, "00000000");
+
+    // Off-screen starts keep the parity: negative odd and even coordinates.
+    fb_clear(&fb, 0);
+    CHECK(fb_dotted_line(&fb, -5, 0, 20, 0, 7));
+    CHECK(fb_dotted_line(&fb, 1, -6, 1, 30, 8));
+    CHECK(fb_dotted_line(&fb, INT16_MIN, 5, INT16_MAX, 5, 9));
+    CHECK_ROW(&fb, 0, "78707070");
+    CHECK_ROW(&fb, 1, "00000000");
+    CHECK_ROW(&fb, 2, "08000000");
+    CHECK_ROW(&fb, 4, "08000000");
+    CHECK_ROW(&fb, 5, "90909090");
+    fb_free(&fb);
+}
+
+// Ace of Clubs' focus ring: rows from x, columns from y + 2, inside the rows.
+static void test_dotted_rect(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 9, 7));
+    fb_dotted_rect(&fb, 1, 0, 7, 7, 0xC);
+    CHECK_ROW(&fb, 0, "0c0c0c0c0");
+    CHECK_ROW(&fb, 1, "000000000");
+    CHECK_ROW(&fb, 2, "0c00000c0");
+    CHECK_ROW(&fb, 3, "000000000");
+    CHECK_ROW(&fb, 4, "0c00000c0");
+    CHECK_ROW(&fb, 5, "000000000");
+    CHECK_ROW(&fb, 6, "0c0c0c0c0");
+
+    fb_clear(&fb, 0);
+    fb_dotted_rect(&fb, 0, 0, 4, 1, 1);    // 1 tall: one row
+    fb_dotted_rect(&fb, 6, 0, 1, 6, 2);    // 1 wide: x 6 at y 0, 2, 4, 5
+    fb_dotted_rect(&fb, 0, 2, 0, 3, 3);    // zero width: nothing
+    fb_dotted_rect(&fb, 0, 3, 3, 2, 4);    // 2 tall: two rows, no column dots
+    CHECK_ROW(&fb, 0, "101000200");
+    CHECK_ROW(&fb, 1, "000000000");
+    CHECK_ROW(&fb, 2, "000000200");
+    CHECK_ROW(&fb, 3, "404000000");
+    CHECK_ROW(&fb, 4, "404000200");
+    CHECK_ROW(&fb, 5, "000000200");
+
+    // Clipped top-left: dots still counted from the corner (-3, -3).
+    fb_clear(&fb, 0);
+    fb_dotted_rect(&fb, -3, -3, 7, 9, 5);
+    CHECK_ROW(&fb, 0, "000000000");
+    CHECK_ROW(&fb, 1, "000500000");
+    CHECK_ROW(&fb, 2, "000000000");
+    CHECK_ROW(&fb, 3, "000500000");
+    CHECK_ROW(&fb, 5, "050500000");
+    fb_free(&fb);
+}
+
+// Top and left first, then bottom and right over them: only the top-left
+// corner keeps the first color.
+static void test_bevel_rect(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 7, 5));
+    fb_bevel_rect(&fb, 1, 1, 5, 3, 0xF, 0x8);
+    CHECK_ROW(&fb, 0, "0000000");
+    CHECK_ROW(&fb, 1, "0ffff80");
+    CHECK_ROW(&fb, 2, "0f00080");
+    CHECK_ROW(&fb, 3, "0888880");
+    CHECK_ROW(&fb, 4, "0000000");
+
+    fb_clear(&fb, 0);
+    fb_bevel_rect(&fb, 0, 0, 1, 1, 1, 2);    // 1x1: the second color
+    fb_bevel_rect(&fb, 2, 0, 3, 1, 1, 2);    // 1 tall: the bottom row wins
+    fb_bevel_rect(&fb, 6, 0, 1, 3, 1, 2);    // 1 wide: the right column wins
+    fb_bevel_rect(&fb, 0, 4, 0, 1, 1, 2);    // zero width: nothing
+    CHECK_ROW(&fb, 0, "2022202");
+    CHECK_ROW(&fb, 1, "0000002");
+    CHECK_ROW(&fb, 2, "0000002");
+    CHECK_ROW(&fb, 4, "0000000");
+
+    fb_clear(&fb, 0);
+    fb_bevel_rect(&fb, -2, -2, 5, 5, 3, 4);  // clipped: bottom and right show
+    CHECK_ROW(&fb, 0, "0040000");
+    CHECK_ROW(&fb, 1, "0040000");
+    CHECK_ROW(&fb, 2, "4440000");
+    fb_free(&fb);
+}
+
 static void test_line_reference(void)
 {
     Framebuffer fb = {};
@@ -406,6 +506,25 @@ static void test_polygon_reference(void)
     fb_free(&fb);
 }
 
+// A widget-library look: a raised and a sunken bevel, a focus ring inside
+// the raised one, dotted separators meeting from both ends, a clipped ring.
+static void test_dotted_bevel_reference(void)
+{
+    Framebuffer fb = {};
+    CHECK(fb_init(&fb, 48, 32));
+    fb_fill_rect(&fb, 0, 0, 48, 32, 7);
+    fb_bevel_rect(&fb, 2, 2, 20, 12, 15, 8);     // raised
+    fb_dotted_rect(&fb, 4, 4, 16, 8, 0);
+    fb_bevel_rect(&fb, 26, 2, 19, 12, 8, 15);    // sunken, odd width
+    fb_dotted_line(&fb, 2, 18, 23, 18, 1);
+    fb_dotted_line(&fb, 45, 18, 24, 18, 4);     // lines up with the first
+    fb_dotted_line(&fb, 24, 20, 24, 30, 1);
+    fb_dotted_rect(&fb, 30, 21, 25, 15, 12);    // clipped right and bottom
+    fb_bevel_rect(&fb, -3, 22, 10, 7, 15, 0);   // clipped left
+    CHECK(reference_match(&fb, "dotted_bevel"));
+    fb_free(&fb);
+}
+
 int main(void)
 {
     test_clear();
@@ -427,5 +546,9 @@ int main(void)
     test_rect_reference();
     test_circle_reference();
     test_polygon_reference();
+    test_dotted_line();
+    test_dotted_rect();
+    test_bevel_rect();
+    test_dotted_bevel_reference();
     return check_exit_code();
 }

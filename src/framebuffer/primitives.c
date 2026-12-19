@@ -218,3 +218,76 @@ bool fb_fill_polygon(Framebuffer *fb, const FbPoint *points, int count, uint8_t 
         fb_line(fb, points[count - 1].x, points[count - 1].y, points[0].x, points[0].y, color);
     return true;
 }
+
+// First dot at or after limit, for dots at first, first + 2, ...
+static int next_dot(int first, int limit)
+{
+    return first >= limit ? first : first + ((limit - first + 1) & ~1);
+}
+
+// Dots x0, x0 + 2, ... up to x1 (inclusive) of row y.
+static void dotted_row(Framebuffer *fb, int x0, int x1, int y, uint8_t color)
+{
+    const FbRect *v = &fb->clip.view;
+    if (y < v->top || y >= v->bottom)
+        return;
+    int last = min_int(x1, v->right - 1);
+    for (int x = next_dot(x0, v->left); x <= last; x += 2)
+        fb_set_pixel(fb, (int16_t)x, (int16_t)y, color);
+}
+
+// Dots y0, y0 + 2, ... up to y1 (inclusive) of column x.
+static void dotted_column(Framebuffer *fb, int x, int y0, int y1, uint8_t color)
+{
+    const FbRect *v = &fb->clip.view;
+    if (x < v->left || x >= v->right)
+        return;
+    int last = min_int(y1, v->bottom - 1);
+    for (int y = next_dot(y0, v->top); y <= last; y += 2)
+        fb_set_pixel(fb, (int16_t)x, (int16_t)y, color);
+}
+
+static int even_at_or_after(int n) { return n + (n & 1); }
+
+bool fb_dotted_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
+{
+    if (y0 == y1) {
+        dotted_row(fb, even_at_or_after(min_int(x0, x1)), max_int(x0, x1), y0, color);
+        return true;
+    }
+    if (x0 != x1)
+        return false;
+    dotted_column(fb, x0, even_at_or_after(min_int(y0, y1)), max_int(y0, y1), color);
+    return true;
+}
+
+void fb_dotted_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color)
+{
+    if (w == 0 || h == 0)
+        return;
+    int right = x + w - 1, bottom = y + h - 1;
+    dotted_row(fb, x, right, y, color);
+    if (bottom != y)
+        dotted_row(fb, x, right, bottom, color);
+    dotted_column(fb, x, y + 2, bottom - 1, color);
+    if (right != x)
+        dotted_column(fb, right, y + 2, bottom - 1, color);
+}
+
+// Top, left, bottom, right in that order: the top-right and bottom-left
+// corners end up in the second color.
+void fb_bevel_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h,
+                   uint8_t top_left, uint8_t bottom_right)
+{
+    if (w == 0 || h == 0)
+        return;
+    int right = x + w - 1, bottom = y + h - 1;
+    int first = max_int(y, fb->clip.view.top);
+    int last = min_int(bottom, fb->clip.view.bottom - 1);
+    span(fb, x, right, y, top_left);
+    for (int row = first; row <= last; row++)
+        plot(fb, x, row, top_left);
+    span(fb, x, right, bottom, bottom_right);
+    for (int row = first; row <= last; row++)
+        plot(fb, right, row, bottom_right);
+}

@@ -265,7 +265,7 @@ static bool step_echo(const Link *link)
 // info query afterwards confirms the card got through them.
 static bool step_picture(const Link *link)
 {
-    printf("\n== test picture (drawing commands 0x20-0x27, 0x2E; images 0x10, 0x12, 0x29-0x2B; "
+    printf("\n== test picture (drawing commands 0x20-0x27, 0x2E, 0x2F-0x31; images 0x10, 0x12, 0x29-0x2B; "
            "fonts 0x11, 0x13, 0x28)\n");
     uint8_t cmd[4096];
     uint8_t rx[sizeof cmd];

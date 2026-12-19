@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PROTOCOL_VERSION 7
+#define PROTOCOL_VERSION 8
 
 // Sets the framebuffer the drawing commands draw into and forgets any
 // command half received.

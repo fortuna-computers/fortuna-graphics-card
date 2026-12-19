@@ -263,6 +263,21 @@ void fb_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, ui
 void fb_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
 void fb_fill_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
 
+// Dotted horizontal or vertical line: the pixels whose varying coordinate
+// (x along a row, y along a column) is even, in drawing coordinates, so
+// neighbouring lines line up. A single point counts as a row. Returns false
+// and draws nothing for a slanted line.
+bool fb_dotted_line(Framebuffer *fb, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color);
+
+// Dotted outline (a focus ring): top and bottom rows at x, x + 2, ...; left
+// and right columns at y + 2, y + 4, ... between those rows.
+void fb_dotted_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h, uint8_t color);
+
+// Bevel: top row and left column in top_left, bottom row and right column in
+// bottom_right (which also takes the top-right and bottom-left corners).
+void fb_bevel_rect(Framebuffer *fb, int16_t x, int16_t y, uint16_t w, uint16_t h,
+                   uint8_t top_left, uint8_t bottom_right);
+
 // Radius 0 draws one pixel.
 void fb_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);
 void fb_fill_circle(Framebuffer *fb, int16_t cx, int16_t cy, uint16_t r, uint8_t color);

@@ -1,5 +1,5 @@
-// API reference, drawing (0x20-0x27): clear, pixels, line, polyline,
-// circle, rectangle. One table of values per example feeds the call, the
+// API reference, drawing (0x20-0x27, 0x2F-0x31): clear, pixels, line,
+// polyline, circle, rectangle, dotted line, dotted rectangle, bevel. One table of values per example feeds the call, the
 // bytes (built by the client library) and the picture.
 #include "api_doc.h"
 #include "api_funcs.h"
@@ -286,4 +286,109 @@ const ApiFunc api_fc_rect = {
     { { "x, y", "top-left corner" }, { "width", "in pixels" }, { "height", "in pixels" },
       { "color", "palette index 0-15" }, { "filled", "false: outline only" } },
     rect_example, true, false, nullptr,
+};
+
+// ---- Dotted line --------------------------------------------------------------
+
+static void dotted_line_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    const int16_t x0 = 24, y0 = 60, x1 = 264, y1 = 60;
+    const uint8_t color = C_WHITE;
+    ex->len = fc_dotted_line(ex->bytes, sizeof ex->bytes, x0, y0, x1, y1, color);
+    snprintf(ex->call, sizeof ex->call, "fc_dotted_line(buf, max, %d, %d, %d, %d, %d);", x0, y0,
+             x1, y1, color);
+    api_field(ex, "dotted line", 1);
+    api_field(ex, "x0", 2);
+    api_field(ex, "y0", 2);
+    api_field(ex, "x1", 2);
+    api_field(ex, "y1", 2);
+    api_field(ex, "color", 1);
+    fb_dotted_line(fb, (int16_t)(ox + x0), (int16_t)(oy + y0), (int16_t)(ox + x1),
+                   (int16_t)(oy + y1), color);
+    fb_dotted_line(fb, (int16_t)(ox + 144), (int16_t)(oy + 66), (int16_t)(ox + 144),
+                   (int16_t)(oy + 106), C_YELLOW);   // a second one, lined up
+    api_mark_point(fb, ox, oy, x0, y0, API_LABEL_ABOVE);
+    api_mark_point(fb, ox, oy, x1, y1, API_LABEL_ABOVE);
+}
+
+const ApiFunc api_fc_dotted_line = {
+    "fc_dotted_line", 0x2F, "Dotted line",
+    "int fc_dotted_line(uint8_t *buf, size_t max, int16_t x0, int16_t y0, int16_t x1, "
+    "int16_t y1, uint8_t color);",
+    { "Every other pixel of a horizontal or vertical line: those whose",
+      "x (or y) is even, so dotted lines line up. A slanted line is",
+      "ignored. For separators, and focus rings drawn line by line." },
+    { { "x0, y0", "start" }, { "x1, y1", "end: same x or same y" },
+      { "color", "palette index 0-15" } },
+    dotted_line_example, true, false, nullptr,
+};
+
+// ---- Dotted rectangle -----------------------------------------------------------
+
+static void dotted_rect_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    const int16_t x = 48, y = 22;
+    const uint16_t w = 160, h = 72;
+    const uint8_t color = C_WHITE;
+    ex->len = fc_dotted_rect(ex->bytes, sizeof ex->bytes, x, y, w, h, color);
+    snprintf(ex->call, sizeof ex->call, "fc_dotted_rect(buf, max, %d, %d, %u, %u, %d);", x, y, w,
+             h, color);
+    api_field(ex, "dotted rect", 1);
+    api_field(ex, "x", 2);
+    api_field(ex, "y", 2);
+    api_field(ex, "width", 2);
+    api_field(ex, "height", 2);
+    api_field(ex, "color", 1);
+    fb_dotted_rect(fb, (int16_t)(ox + x), (int16_t)(oy + y), w, h, color);
+    api_mark_point(fb, ox, oy, x, y, API_LABEL_ABOVE);
+    api_dimension_h(fb, ox, oy, x, y + h + 8, w, "w", API_LABEL_ON);
+    api_dimension_v(fb, ox, oy, x + w + 6, y, h, "h");
+}
+
+const ApiFunc api_fc_dotted_rect = {
+    "fc_dotted_rect", 0x30, "Dotted rectangle",
+    "int fc_dotted_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, "
+    "uint16_t height, uint8_t color);",
+    { "A focus ring: every other pixel of a rectangle's border. Top",
+      "and bottom rows at x, x+2, ...; the sides at y+2, y+4, ...",
+      "between them. One command instead of a list of dots." },
+    { { "x, y", "top-left corner" }, { "width", "in pixels" }, { "height", "in pixels" },
+      { "color", "palette index 0-15" } },
+    dotted_rect_example, true, false, nullptr,
+};
+
+// ---- Bevel rectangle ------------------------------------------------------------
+
+static void bevel_rect_example(ApiExample *ex, Framebuffer *fb, int ox, int oy)
+{
+    const int16_t x = 48, y = 22;
+    const uint16_t w = 160, h = 72;
+    const uint8_t light = C_WHITE, dark = C_RED;
+    ex->len = fc_bevel_rect(ex->bytes, sizeof ex->bytes, x, y, w, h, light, dark);
+    snprintf(ex->call, sizeof ex->call, "fc_bevel_rect(buf, max, %d, %d, %u, %u, %d, %d);", x, y,
+             w, h, light, dark);
+    api_field(ex, "bevel rect", 1);
+    api_field(ex, "x", 2);
+    api_field(ex, "y", 2);
+    api_field(ex, "width", 2);
+    api_field(ex, "height", 2);
+    api_field(ex, "top-left", 1);
+    api_field(ex, "bottom-right", 1);
+    fb_fill_rect(fb, (int16_t)(ox + x), (int16_t)(oy + y), w, h, C_SKY);
+    fb_bevel_rect(fb, (int16_t)(ox + x), (int16_t)(oy + y), w, h, light, dark);
+    api_mark_point(fb, ox, oy, x, y, API_LABEL_ABOVE);
+    api_dimension_h(fb, ox, oy, x, y + h + 8, w, "w", API_LABEL_ON);
+    api_dimension_v(fb, ox, oy, x + w + 6, y, h, "h");
+}
+
+const ApiFunc api_fc_bevel_rect = {
+    "fc_bevel_rect", 0x31, "Bevel rectangle",
+    "int fc_bevel_rect(uint8_t *buf, size_t max, int16_t x, int16_t y, uint16_t width, "
+    "uint16_t height, uint8_t top_left, uint8_t bottom_right);",
+    { "A button's edge in one command: top row and left column in",
+      "top_left, bottom row and right column in bottom_right. Light",
+      "then dark looks raised; swap them for sunken." },
+    { { "x, y", "top-left corner" }, { "width", "in pixels" }, { "height", "in pixels" },
+      { "top_left", "top row, left column" }, { "bottom_right", "bottom row, right column" } },
+    bevel_rect_example, true, false, nullptr,
 };

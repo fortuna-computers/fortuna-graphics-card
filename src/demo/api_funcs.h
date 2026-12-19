@@ -7,7 +7,8 @@
 extern const ApiFunc api_fc_info, api_fc_mode_switch, api_fc_aspect_ratio;
 // Drawing (api_drawing.c)
 extern const ApiFunc api_fc_clear, api_fc_pixel, api_fc_pixels, api_fc_pixels_colored,
-    api_fc_line, api_fc_polyline, api_fc_circle, api_fc_rect;
+    api_fc_line, api_fc_polyline, api_fc_circle, api_fc_rect, api_fc_dotted_line,
+    api_fc_dotted_rect, api_fc_bevel_rect;
 // Text & images (api_text_images.c)
 extern const ApiFunc api_fc_text, api_fc_image, api_fc_image_advanced, api_fc_raw_pixels;
 // Uploads (api_uploads.c)

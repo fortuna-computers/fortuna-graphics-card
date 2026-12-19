@@ -196,11 +196,11 @@ static void test_keyboard_navigation(void)
     CHECK(shown_matches("demo_api_00"));
 
     int pages = api_page_count();
-    CHECK(pages == 58);
+    CHECK(pages == 61);
     for (int i = 0; i < pages; i++)   // to the last page, and one more: it stays
         key(KEY_PAGE_DOWN);
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_57"));   // the connector
+    CHECK(shown_matches("demo_api_60"));   // the connector
     key(KEY_ESCAPE);      // up to its section, Hardware
     run_frames(2);
     CHECK(shown_matches("demo_api_section_10"));
@@ -208,7 +208,7 @@ static void test_keyboard_navigation(void)
     key(KEY_DOWN);        // the second, the window manager
     key(KEY_ENTER);
     CHECK(on_api_page());
-    CHECK(shown_matches("demo_api_56"));
+    CHECK(shown_matches("demo_api_59"));
     key(KEY_ESCAPE);      // Guides, with that entry selected
     run_frames(2);
     CHECK(shown_matches("demo_api_section_wm"));
@@ -267,7 +267,7 @@ static void test_mouse_navigation(void)
     click_at(320, 90);    // the Drawing tile
     run_frames(2);
     CHECK(shown_matches("demo_api_section_01"));
-    click_at(100, 200);   // fc_line, its fifth row
+    click_at(100, 174);   // fc_line, its fifth row (28 px rows: 11 entries)
     CHECK(on_api_page());
     CHECK(shown_matches("demo_api_07"));
 

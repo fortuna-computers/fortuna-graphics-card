@@ -32,7 +32,7 @@ typedef struct {
     // frees its slot). Null when there is nothing to undo; end is not called.
     void (*abort)(Framebuffer *fb);
     bool terminal;   // also runs in terminal mode; others are skipped there (bytes read, logged)
-    bool draws;      // draws into the GUI target (0x20-0x2B, 0x2E)
+    bool draws;      // draws into the GUI target (0x20-0x2B, 0x2E, 0x2F-0x31)
 } Command;
 
 enum {
